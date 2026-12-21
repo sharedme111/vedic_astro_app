@@ -99,7 +99,11 @@ def generate_interpretations(
     # 2. Running Dasa Reading
     md_lord = running_dasa.get("mahadasa", "")
     ad_lord = running_dasa.get("antardasa", "")
-    dasa_reading = ""
+    span_txt = running_dasa.get("mahadasa_period", "")
+    dasa_reading = (
+        f"Reference date ({running_dasa.get('date', 'today')}) falls outside the 120-year Vimshottari "
+        f"Dasa cycle ({span_txt}). Inspect the Mahadasa schedule below for historical or future periods."
+    )
     if md_lord in planets and ad_lord in planets:
         md_h = p_houses[md_lord]
         ad_h = p_houses[ad_lord]

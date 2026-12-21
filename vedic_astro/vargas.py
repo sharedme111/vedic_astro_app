@@ -186,22 +186,43 @@ _VIMSOPAKA_WEIGHTS = {
 }
 
 
-def _dignity_factor_vimsopaka(planet: str, sign_idx: int) -> float:
-    """Fractional dignity weight out of 20 (BPHS Ch. 7 v.17-18)."""
+def _dignity_factor_vimsopaka(planet: str, sign_idx: int, planets: dict = None) -> float:
+    """
+    Fractional dignity weight out of 20 (BPHS Ch. 7 v.17-18):
+      Own/Exalted=20, Adhimitra=18, Mitra=15, Sama=10, Satru=7, Adhisatru=5.
+    """
     if sign_idx in PLANET_OWN_SIGNS.get(planet, []):
         return 20.0 / 20.0
     if PLANET_EXALTATION.get(planet, (-1, 0))[0] == sign_idx:
         return 20.0 / 20.0
     lord = SIGN_LORDS[sign_idx]
+    if lord == planet:
+        return 20.0 / 20.0
+
     if lord in NATURAL_FRIENDS.get(planet, set()):
-        return 15.0 / 20.0
+        nat = 1
     elif lord in NATURAL_ENEMIES.get(planet, set()):
-        return 7.0 / 20.0
+        nat = -1
     else:
-        return 10.0 / 20.0
+        nat = 0
+
+    if planets and planet in planets and lord in planets:
+        # Tatkalika (temporary) relationship from Rasi chart (2,3,4,10,11,12 = Friend)
+        rel_h = ((planets[lord]["sign_index"] - planets[planet]["sign_index"]) % 12) + 1
+        temp = 1 if rel_h in (2, 3, 4, 10, 11, 12) else -1
+        comp = nat + temp
+        if comp == 2:   return 18.0 / 20.0  # Adhimitra (Great Friend)
+        if comp == 1:   return 15.0 / 20.0  # Mitra (Friend)
+        if comp == 0:   return 10.0 / 20.0  # Sama (Neutral)
+        if comp == -1:  return 7.0 / 20.0   # Satru (Enemy)
+        return 5.0 / 20.0                   # Adhisatru (Great Enemy)
+
+    if nat == 1:   return 15.0 / 20.0
+    if nat == -1:  return 7.0 / 20.0
+    return 10.0 / 20.0
 
 
-def compute_vimsopaka_bala(vargas: dict) -> dict:
+def compute_vimsopaka_bala(vargas: dict, planets: dict = None) -> dict:
     """Compute Shadvarga, Saptavarga, Dasavarga, and Shodasavarga Vimsopaka Bala (out of 20) for all 9 planets."""
     out = {}
     for p in list(vargas["D-1"]["planets"].keys()):
@@ -210,7 +231,7 @@ def compute_vimsopaka_bala(vargas: dict) -> dict:
             total = 0.0
             for vkey, w in weights.items():
                 s_idx = vargas[vkey]["planets"][p]
-                total += w * _dignity_factor_vimsopaka(p, s_idx)
+                total += w * _dignity_factor_vimsopaka(p, s_idx, planets=planets)
             p_scores[scheme] = round(total, 2)
         # Vargottama check (D-1 sign == D-9 sign)
         p_scores["vargottama"] = (vargas["D-1"]["planets"][p] == vargas["D-9"]["planets"][p])

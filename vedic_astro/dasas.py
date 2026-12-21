@@ -1,17 +1,16 @@
 """
 Vedic Dasa Systems:
-  - Vimshottari Dasa (120 years: Mahadasa, Antardasa, Pratyantardasa - BPHS Ch. 46)
-  - Ashtottari Dasa (108 years - BPHS Ch. 46)
+  - Vimshottari Dasa (120 years from birth: Mahadasa, Antardasa, Pratyantardasa - BPHS Ch. 46)
   - Yogini Dasa (36 years, 8 Yoginis - BPHS Ch. 46)
   - Parasari/Jaimini Chara Dasa (Rasi Dasa - BPHS Ch. 46 / PVR Narasimha Rao Ch. 17)
 """
 
 import datetime
 from .constants import (
-    SIGNS, SIGN_LORDS, SIGN_CO_LORDS, VIMSHOTTARI_ORDER, VIMSHOTTARI_YEARS,
-    PLANET_EXALTATION, PLANET_DEBILITATION, PLANETS_9,
+    SIGNS, VIMSHOTTARI_ORDER, PLANET_EXALTATION, PLANET_DEBILITATION,
 )
 from .ephemeris import norm360
+from .special_points import stronger_co_lord
 
 
 def _add_years(dt: datetime.datetime, years: float, year_days: float = 365.2425) -> datetime.datetime:
@@ -26,29 +25,33 @@ def compute_vimshottari(
 ) -> dict:
     """
     Compute full 120-year Vimshottari Mahadasa & Antardasa (and optional Pratyantardasa)
-    timeline starting from birth.
+    timeline covering the complete 120 years from birth.
     """
     nak_span = 360.0 / 27.0
     moon_lon = norm360(moon_lon)
-    nak_idx = int(moon_lon // nak_span)
-    traversed_frac = (moon_lon - nak_idx * nak_span) / nak_span
+    nak_idx = min(26, max(0, int(moon_lon // nak_span)))
+    traversed_frac = max(0.0, min(1.0 - 1e-12, (moon_lon - nak_idx * nak_span) / nak_span))
     remaining_frac = 1.0 - traversed_frac
 
     start_idx = nak_idx % 9
     first_lord, first_years = VIMSHOTTARI_ORDER[start_idx]
     balance_years = first_years * remaining_frac
 
-    # Exact theoretical start of the birth Mahadasa (prior to birth)
+    # Exact theoretical start of the birth Mahadasa (prior to birth) & 120-year horizon
     md_cursor = _add_years(birth_dt, -(first_years - balance_years), year_days)
+    horizon_dt = _add_years(birth_dt, 120.0, year_days)
     mahadasas = []
 
-    for i in range(9):
+    # 10th wrapping remainder Mahadasa completes the exact 120-year window from birth
+    total_slots = 10 if traversed_frac > 1e-6 else 9
+
+    for i in range(total_slots):
         idx = (start_idx + i) % 9
         md_lord, md_yrs = VIMSHOTTARI_ORDER[idx]
         md_start = md_cursor
-        md_end = _add_years(md_start, md_yrs, year_days)
+        md_end_full = _add_years(md_start, md_yrs, year_days)
+        md_end = min(md_end_full, horizon_dt) if i == 9 else md_end_full
 
-        # Compute 9 Antardasas inside this Mahadasa
         antardasas = []
         ad_cursor = md_start
         for j in range(9):
@@ -56,55 +59,65 @@ def compute_vimshottari(
             ad_lord, ad_base_yrs = VIMSHOTTARI_ORDER[ad_idx]
             ad_yrs = (md_yrs * ad_base_yrs) / 120.0
             ad_start = ad_cursor
-            ad_end = _add_years(ad_start, ad_yrs, year_days)
+            ad_end_full = _add_years(ad_start, ad_yrs, year_days)
+            ad_end = min(ad_end_full, md_end)
 
-            ad_entry = {
-                "lord": ad_lord,
-                "start": max(ad_start, birth_dt).strftime("%Y-%m-%d"),
-                "end": ad_end.strftime("%Y-%m-%d"),
-                "start_dt": max(ad_start, birth_dt),
-                "end_dt": ad_end,
-                "years": round(ad_yrs, 4),
-            }
+            if ad_end > birth_dt and ad_start < md_end:
+                eff_ad_start = max(ad_start, birth_dt)
+                eff_ad_yrs = (ad_end - eff_ad_start).total_seconds() / (86400.0 * year_days)
+                ad_entry = {
+                    "lord": ad_lord,
+                    "start": eff_ad_start.strftime("%Y-%m-%d"),
+                    "end": ad_end.strftime("%Y-%m-%d"),
+                    "start_dt": eff_ad_start,
+                    "end_dt": ad_end,
+                    "years": round(eff_ad_yrs, 4),
+                }
 
-            if include_pratyantardasa and ad_end > birth_dt:
-                pads = []
-                pad_cursor = ad_start
-                for k in range(9):
-                    pad_idx = (ad_idx + k) % 9
-                    pad_lord, pad_base_yrs = VIMSHOTTARI_ORDER[pad_idx]
-                    pad_yrs = (ad_yrs * pad_base_yrs) / 120.0
-                    pad_start = pad_cursor
-                    pad_end = _add_years(pad_start, pad_yrs, year_days)
-                    if pad_end > birth_dt:
-                        pads.append({
-                            "lord": pad_lord,
-                            "start": max(pad_start, birth_dt).strftime("%Y-%m-%d"),
-                            "end": pad_end.strftime("%Y-%m-%d"),
-                            "days": round(pad_yrs * year_days, 1),
-                        })
-                    pad_cursor = pad_end
-                ad_entry["pratyantardasas"] = pads
+                if include_pratyantardasa:
+                    pads = []
+                    pad_cursor = ad_start
+                    for k in range(9):
+                        pad_idx = (ad_idx + k) % 9
+                        pad_lord, pad_base_yrs = VIMSHOTTARI_ORDER[pad_idx]
+                        pad_yrs = (ad_yrs * pad_base_yrs) / 120.0
+                        pad_start = pad_cursor
+                        pad_end = min(_add_years(pad_start, pad_yrs, year_days), ad_end)
+                        if pad_end > birth_dt and pad_start < ad_end:
+                            eff_pad_start = max(pad_start, birth_dt)
+                            pads.append({
+                                "lord": pad_lord,
+                                "start": eff_pad_start.strftime("%Y-%m-%d"),
+                                "end": pad_end.strftime("%Y-%m-%d"),
+                                "days": round((pad_end - eff_pad_start).total_seconds() / 86400.0, 1),
+                            })
+                        pad_cursor = _add_years(pad_start, pad_yrs, year_days)
+                    ad_entry["pratyantardasas"] = pads
 
-            if ad_end > birth_dt:
                 antardasas.append(ad_entry)
-            ad_cursor = ad_end
+            ad_cursor = ad_end_full
 
+        eff_md_start = max(md_start, birth_dt)
+        eff_md_yrs = (md_end - eff_md_start).total_seconds() / (86400.0 * year_days)
         mahadasas.append({
             "lord": md_lord,
             "full_years": md_yrs,
-            "start": max(md_start, birth_dt).strftime("%Y-%m-%d"),
+            "effective_years": round(eff_md_yrs, 4),
+            "is_remainder": (i == 9),
+            "start": eff_md_start.strftime("%Y-%m-%d"),
             "end": md_end.strftime("%Y-%m-%d"),
-            "start_dt": max(md_start, birth_dt),
+            "start_dt": eff_md_start,
             "end_dt": md_end,
             "antardasas": antardasas,
         })
-        md_cursor = md_end
+        md_cursor = md_end_full
 
     return {
         "system": "Vimshottari Dasa (120 years)",
         "birth_balance_lord": first_lord,
         "birth_balance_years": round(balance_years, 4),
+        "span_start": birth_dt.strftime("%Y-%m-%d"),
+        "span_end": horizon_dt.strftime("%Y-%m-%d"),
         "mahadasas": mahadasas,
     }
 
@@ -124,7 +137,13 @@ def find_running_dasa(vimshottari: dict, target_dt: datetime.datetime = None) ->
                         "antardasa": ad["lord"],
                         "antardasa_period": f"{ad['start']} to {ad['end']}",
                     }
-    return {"date": target_dt.strftime("%Y-%m-%d"), "mahadasa": "Outside 120y range", "antardasa": ""}
+    return {
+        "date": target_dt.strftime("%Y-%m-%d"),
+        "mahadasa": "Outside 120y range",
+        "mahadasa_period": f"{vimshottari.get('span_start', '')} to {vimshottari.get('span_end', '')}",
+        "antardasa": "",
+        "antardasa_period": "",
+    }
 
 
 # Yogini Dasa (36 years, BPHS Ch. 46)
@@ -144,8 +163,8 @@ def compute_yogini_dasa(birth_dt: datetime.datetime, moon_lon: float, cycles: in
     """Compute Yogini Dasa (36-year cycle x 3 = 108 years). Formula: (Nakshatra_1_27 + 3) % 8."""
     nak_span = 360.0 / 27.0
     moon_lon = norm360(moon_lon)
-    nak_idx = int(moon_lon // nak_span)  # 0..26
-    traversed = (moon_lon - nak_idx * nak_span) / nak_span
+    nak_idx = min(26, max(0, int(moon_lon // nak_span)))  # 0..26
+    traversed = max(0.0, min(1.0 - 1e-12, (moon_lon - nak_idx * nak_span) / nak_span))
     remaining = 1.0 - traversed
 
     # 1-indexed nakshatra: (nak_num + 3) mod 8; 1=Mangala(0)..0=Sankata(7)
@@ -188,21 +207,11 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
     ninth_sign = (asc_sign + 8) % 12
     step = 1 if ninth_sign in odd_footed else -1
 
-    def _stronger_lord(s: int) -> str:
-        if s not in SIGN_CO_LORDS:
-            return SIGN_LORDS[s]
-        p1, p2 = SIGN_CO_LORDS[s]
-        c1 = sum(1 for p in PLANETS_9 if planets[p]["sign_index"] == planets[p1]["sign_index"])
-        c2 = sum(1 for p in PLANETS_9 if planets[p]["sign_index"] == planets[p2]["sign_index"])
-        if c1 != c2:
-            return p1 if c1 > c2 else p2
-        return p1 if planets[p1]["degree_in_sign"] >= planets[p2]["degree_in_sign"] else p2
-
     cursor = birth_dt
     periods = []
     for i in range(12):
         s = (asc_sign + i * step) % 12
-        lord = _stronger_lord(s)
+        lord = stronger_co_lord(s, planets)
         l_sign = planets[lord]["sign_index"]
         # Count forward for Vishamapada signs, backward for Samapada signs
         if l_sign == s:

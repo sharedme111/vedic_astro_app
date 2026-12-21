@@ -45,13 +45,24 @@ def dms_str(deg: float) -> str:
 
 
 def sign_dms_str(lon: float, sign_names=None) -> str:
-    """Format zodiacal longitude as e.g. '14 Sc 18'22"'."""
+    """Format zodiacal longitude as e.g. '14°18\'22\" Sc' with exact arcsecond carry across sign boundaries."""
     from .constants import SIGN_SHORT
     names = sign_names or SIGN_SHORT
-    lon = norm360(lon)
-    sign_idx = int(lon // 30.0)
-    in_sign = lon - sign_idx * 30.0
-    return f"{dms_str(in_sign)} {names[sign_idx]}"
+    total_sec = int(round(norm360(lon) * 3600.0)) % (360 * 3600)
+    sign_idx = total_sec // (30 * 3600)
+    rem = total_sec % (30 * 3600)
+    d = rem // 3600
+    m = (rem % 3600) // 60
+    s = rem % 60
+    return f"{d:02d}°{m:02d}'{s:02d}\" {names[sign_idx]}"
+
+
+def validate_coordinates(lat_deg: float, lon_deg: float):
+    """Validate geographic latitude [-90, 90] and longitude [-180, 180]."""
+    if not (-90.0 <= lat_deg <= 90.0):
+        raise ValueError(f"Latitude must be between -90 and 90 degrees, got {lat_deg}")
+    if not (-180.0 <= lon_deg <= 180.0):
+        raise ValueError(f"Longitude must be between -180 and 180 degrees, got {lon_deg}")
 
 
 def julian_day(year: int, month: int, day: int, ut_hours: float = 0.0) -> float:
@@ -482,6 +493,7 @@ def compute_ascendant_and_mc(jd_ut: float, lat_deg: float, lon_deg: float, ayana
     lat_deg: North positive (+), South negative (-).
     lon_deg: East positive (+), West negative (-).
     """
+    validate_coordinates(lat_deg, lon_deg)
     year_dec = 2000.0 + (jd_ut - 2451545.0) / 365.25
     jd_tt = jd_ut + delta_t_seconds(year_dec) / 86400.0
     T = (jd_tt - 2451545.0) / 36525.0
@@ -493,7 +505,8 @@ def compute_ascendant_and_mc(jd_ut: float, lat_deg: float, lon_deg: float, ayana
     gast = norm360(gmst_degrees(jd_ut) + dpsi * math.cos(eps))
     lst_deg = norm360(gast + lon_deg)
     ramc = lst_deg * DEG2RAD
-    phi = lat_deg * DEG2RAD
+    # Guard exact poles (±90 deg) against tan(pi/2) singularity
+    phi = max(-89.9999, min(89.9999, lat_deg)) * DEG2RAD
 
     # Tropical Ascendant:
     # tan(Asc) = cos(RAMC) / (-(sin(RAMC)*cos(eps) + tan(phi)*sin(eps)))
@@ -527,6 +540,7 @@ def compute_sunrise_sunset(
     Compute local Sunrise and Sunset datetime objects (standard upper-limb refraction -0.8333 deg)
     using NOAA / Meeus solar equations.
     """
+    validate_coordinates(lat_deg, lon_deg)
     jd_noon_ut = julian_day(year, month, day, 12.0 - tz_offset_hours)
     T = (jd_noon_ut - 2451545.0) / 36525.0
 
@@ -547,7 +561,7 @@ def compute_sunrise_sunset(
 
     sun_lon_trop, _ = sun_tropical_longitude(T)
     decl = math.asin(math.sin(eps) * math.sin(sun_lon_trop * DEG2RAD))
-    lat_rad = lat_deg * DEG2RAD
+    lat_rad = max(-89.9999, min(89.9999, lat_deg)) * DEG2RAD
     zenith = 90.8333 * DEG2RAD  # Upper limb + atmospheric refraction
 
     cos_ha = (math.cos(zenith) / (math.cos(lat_rad) * math.cos(decl))) - math.tan(lat_rad) * math.tan(decl)

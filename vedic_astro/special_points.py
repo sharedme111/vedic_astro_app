@@ -5,7 +5,10 @@ Based on BPHS Ch. 3, 25, 29, 32 and P.V.R. Narasimha Rao Ch. 6, 8, 9.
 """
 
 import datetime
-from .constants import SIGNS, SIGN_LORDS, SIGN_CO_LORDS, PLANETS_7, PLANETS_9, WEEKDAY_LORDS
+from .constants import (
+    SIGNS, SIGN_LORDS, SIGN_CO_LORDS, PLANETS_7, PLANETS_9,
+    PLANET_EXALTATION, PLANET_OWN_SIGNS,
+)
 from .ephemeris import norm360, compute_ascendant_and_mc, datetime_to_jd
 
 
@@ -33,18 +36,33 @@ def compute_gulika_mandi(
     lon_deg: float,
     tz_offset_hours: float,
     ayanamsa_mode: str = "lahiri",
+    vedic_sunrise_dt: datetime.datetime = None,
+    vedic_sunset_dt: datetime.datetime = None,
+    next_sunrise_dt: datetime.datetime = None,
 ) -> dict:
     """
     Compute Gulika (Saturn's portion start) and Mandi (middle/end convention) per BPHS Ch. 3.
-    Divides day (sunrise->sunset) or night (sunset->next sunrise) into 8 equal segments.
+    Divides day (vedic_sunrise -> vedic_sunset) or night (vedic_sunset -> next_sunrise) into 8 equal segments.
     Saturn's segment index (1..8) by weekday (Sun=0..Sat=6):
       Day:   Sun:7, Mon:6, Tue:5, Wed:4, Thu:3, Fri:2, Sat:1
       Night: Sun:3, Mon:2, Tue:1, Wed:7, Thu:6, Fri:5, Sat:4
     """
-    is_day = sunrise_dt <= dt_local < sunset_dt
-    vedic_date = dt_local.date()
-    if dt_local < sunrise_dt:
-        vedic_date -= datetime.timedelta(days=1)
+    if vedic_sunrise_dt is not None and vedic_sunset_dt is not None:
+        v_sr = vedic_sunrise_dt
+        v_ss = vedic_sunset_dt
+        nxt_sr = next_sunrise_dt if next_sunrise_dt is not None else (v_sr + datetime.timedelta(days=1))
+    else:
+        if dt_local < sunrise_dt:
+            v_sr = sunrise_dt - datetime.timedelta(days=1)
+            v_ss = sunset_dt - datetime.timedelta(days=1)
+            nxt_sr = sunrise_dt
+        else:
+            v_sr = sunrise_dt
+            v_ss = sunset_dt
+            nxt_sr = sunrise_dt + datetime.timedelta(days=1)
+
+    is_day = v_sr <= dt_local < v_ss
+    vedic_date = v_sr.date()
     # Python weekday: Mon=0..Sun=6 -> convert to Sun=0..Sat=6
     sun_wd = (vedic_date.weekday() + 1) % 7
 
@@ -52,18 +70,12 @@ def compute_gulika_mandi(
     night_portions = [3, 2, 1, 7, 6, 5, 4]
 
     if is_day:
-        start_base = sunrise_dt
-        span_sec = (sunset_dt - sunrise_dt).total_seconds()
+        start_base = v_sr
+        span_sec = max(60.0, (v_ss - v_sr).total_seconds())
         portion = day_portions[sun_wd]
     else:
-        if dt_local >= sunset_dt:
-            start_base = sunset_dt
-            next_sr = sunrise_dt + datetime.timedelta(days=1)
-            span_sec = (next_sr - sunset_dt).total_seconds()
-        else:
-            prev_ss = sunset_dt - datetime.timedelta(days=1)
-            start_base = prev_ss
-            span_sec = (sunrise_dt - prev_ss).total_seconds()
+        start_base = v_ss
+        span_sec = max(60.0, (nxt_sr - v_ss).total_seconds())
         portion = night_portions[sun_wd]
 
     seg_sec = span_sec / 8.0
@@ -81,7 +93,7 @@ def compute_gulika_mandi(
 
 def compute_special_lagnas(
     dt_local: datetime.datetime,
-    sunrise_dt: datetime.datetime,
+    vedic_sunrise_dt: datetime.datetime,
     asc_lon: float,
     sun_lon_sunrise: float,
     moon_lon: float,
@@ -89,8 +101,9 @@ def compute_special_lagnas(
     """
     Compute Bhava Lagna (BL), Hora Lagna (HL), Ghati Lagna (GL), and Sree Lagna (SL).
     (BPHS Ch. 5 & P.V.R. Narasimha Rao Ch. 6).
+    `vedic_sunrise_dt` is the exact sunrise starting the Vedic day (yesterday's sunrise if born before dawn).
     """
-    elapsed_min = (dt_local - sunrise_dt).total_seconds() / 60.0
+    elapsed_min = (dt_local - vedic_sunrise_dt).total_seconds() / 60.0
     if elapsed_min < 0:
         elapsed_min += 1440.0
     ghatis = elapsed_min / 24.0  # 1 Ghati = 24 minutes
@@ -154,21 +167,51 @@ def compute_chara_karakas(planets: dict, scheme: int = 8) -> list:
     return out
 
 
-def _stronger_co_lord(sign_idx: int, planets: dict) -> str:
-    """Determine stronger lord for Scorpio (Mars/Ketu) or Aquarius (Saturn/Rahu) per Jaimini/Rath."""
+def stronger_co_lord(sign_idx: int, planets: dict) -> str:
+    """
+    Determine stronger co-lord for Scorpio (Mars/Ketu) or Aquarius (Saturn/Rahu)
+    per Jaimini Sutras & P.V.R. Narasimha Rao (Ch. 9 & Ch. 17):
+      1. If one co-lord occupies the sign itself and the other does not, choose the one NOT in its own sign.
+      2. Planet conjoined with more planets (in its sign) is stronger.
+      3. Planet in exaltation / own sign dignity outranks ordinary placement.
+      4. Higher degree advancement in sign (measured backwards 30 - deg for Rahu/Ketu).
+    """
     if sign_idx not in SIGN_CO_LORDS:
         return SIGN_LORDS[sign_idx]
     p1, p2 = SIGN_CO_LORDS[sign_idx]
     s1 = planets[p1]["sign_index"]
     s2 = planets[p2]["sign_index"]
-    # Rule 1: One in own sign -> choose the other (wait: for Arudha/Chara, planet in own sign doesn't give distance;
-    # standard PVR rule: planet with more conjoined planets is stronger)
+
+    # Rule 1: One in own sign_idx, the other outside -> pick the outside co-lord
+    if (s1 == sign_idx) != (s2 == sign_idx):
+        return p2 if s1 == sign_idx else p1
+
+    # Rule 2: More conjoined planets
     c1 = sum(1 for p in PLANETS_9 if planets[p]["sign_index"] == s1)
     c2 = sum(1 for p in PLANETS_9 if planets[p]["sign_index"] == s2)
     if c1 != c2:
         return p1 if c1 > c2 else p2
-    # Rule 2: Exalted/higher degree
-    return p1 if planets[p1]["degree_in_sign"] >= planets[p2]["degree_in_sign"] else p2
+
+    # Rule 3: Exaltation > Own Sign > Other
+    def _dig_rank(pl: str, s_i: int) -> int:
+        if PLANET_EXALTATION.get(pl, (-1, 0))[0] == s_i:
+            return 2
+        if s_i in PLANET_OWN_SIGNS.get(pl, []):
+            return 1
+        return 0
+
+    r1, r2 = _dig_rank(p1, s1), _dig_rank(p2, s2)
+    if r1 != r2:
+        return p1 if r1 > r2 else p2
+
+    # Rule 4: Degree advancement (nodes move backwards: 30 - deg)
+    adv1 = 30.0 - planets[p1]["degree_in_sign"] if p1 in ("Rahu", "Ketu") else planets[p1]["degree_in_sign"]
+    adv2 = 30.0 - planets[p2]["degree_in_sign"] if p2 in ("Rahu", "Ketu") else planets[p2]["degree_in_sign"]
+    return p1 if adv1 >= adv2 else p2
+
+
+# Backward-compatible alias
+_stronger_co_lord = stronger_co_lord
 
 
 def compute_arudha_padas(asc_sign: int, planets: dict) -> dict:
@@ -180,7 +223,7 @@ def compute_arudha_padas(asc_sign: int, planets: dict) -> dict:
     padas = {}
     for h in range(1, 13):
         h_sign = (asc_sign + h - 1) % 12
-        lord = _stronger_co_lord(h_sign, planets)
+        lord = stronger_co_lord(h_sign, planets)
         l_sign = planets[lord]["sign_index"]
         dist = (l_sign - h_sign) % 12
         arudha = (l_sign + dist) % 12

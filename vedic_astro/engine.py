@@ -7,7 +7,7 @@ import json
 from .constants import SIGNS, SIGN_LORDS, NAKSHATRAS, PLANETS_9, PLANETS_7
 from .ephemeris import (
     datetime_to_jd, compute_all_planets, compute_ascendant_and_mc,
-    compute_sunrise_sunset, sign_dms_str, dms_str, norm360,
+    compute_sunrise_sunset, validate_coordinates, sign_dms_str, dms_str, norm360,
 )
 from .panchanga import compute_panchanga
 from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info
@@ -75,6 +75,7 @@ class VedicHoroscope:
             self.tz_offset = resolve_tz_offset(self.tz_name, birth_dt, "")
         self.latitude = float(latitude)
         self.longitude = float(longitude)
+        validate_coordinates(self.latitude, self.longitude)
         self.ayanamsa_mode = ayanamsa
         self.true_node = true_node
         self.karaka_scheme = karaka_scheme
@@ -118,8 +119,25 @@ class VedicHoroscope:
             self.latitude, self.longitude, self.tz_offset,
         )
 
-        # Sun longitude at sunrise (for Bhava/Hora/Ghati Lagnas)
-        sr_jd = datetime_to_jd(self.sunrise_dt, self.tz_offset)
+        # Exact Vedic-day sunrise/sunset boundaries (before-sunrise births belong to previous Vedic day)
+        if self.birth_dt < self.sunrise_dt:
+            prev_d = self.birth_dt.date() - datetime.timedelta(days=1)
+            self.vedic_sunrise_dt, self.vedic_sunset_dt = compute_sunrise_sunset(
+                prev_d.year, prev_d.month, prev_d.day,
+                self.latitude, self.longitude, self.tz_offset,
+            )
+            self.next_sunrise_dt = self.sunrise_dt
+        else:
+            self.vedic_sunrise_dt = self.sunrise_dt
+            self.vedic_sunset_dt = self.sunset_dt
+            next_d = self.birth_dt.date() + datetime.timedelta(days=1)
+            self.next_sunrise_dt, _ = compute_sunrise_sunset(
+                next_d.year, next_d.month, next_d.day,
+                self.latitude, self.longitude, self.tz_offset,
+            )
+
+        # Sun longitude at the exact Vedic-day sunrise (for Bhava/Hora/Ghati Lagnas)
+        sr_jd = datetime_to_jd(self.vedic_sunrise_dt, self.tz_offset)
         sr_planets, _ = compute_all_planets(sr_jd, self.ayanamsa_mode, true_node=self.true_node)
         self.sun_at_sunrise = sr_planets["Sun"]["longitude"]
 
@@ -129,8 +147,8 @@ class VedicHoroscope:
             lon = self.planets[p]["longitude"]
             s_idx = self.planets[p]["sign_index"]
             nak_f = norm360(lon) / nak_span
-            n_idx = int(nak_f) % 27
-            pada = int((nak_f - int(nak_f)) * 4.0) + 1
+            n_idx = min(26, max(0, int(nak_f)))
+            pada = min(4, max(1, int((nak_f - n_idx) * 4.0) + 1))
             n_name, n_lord, n_deity, _ = NAKSHATRAS[n_idx]
             self.planets[p].update({
                 "sign": SIGNS[s_idx],
@@ -147,34 +165,39 @@ class VedicHoroscope:
 
         # Enrich Ascendant with nakshatra/pada
         asc_nf = norm360(self.ascendant["longitude"]) / nak_span
-        asc_ni = int(asc_nf) % 27
+        asc_ni = min(26, max(0, int(asc_nf)))
         self.ascendant.update({
             "sign": SIGNS[self.asc_sign],
             "sign_lord": SIGN_LORDS[self.asc_sign],
             "formatted": sign_dms_str(self.ascendant["longitude"]),
             "nakshatra": NAKSHATRAS[asc_ni][0],
             "nakshatra_lord": NAKSHATRAS[asc_ni][1],
-            "pada": int((asc_nf - int(asc_nf)) * 4.0) + 1,
+            "pada": min(4, max(1, int((asc_nf - asc_ni) * 4.0) + 1)),
         })
 
         # 2. Panchanga
         self.panchanga = compute_panchanga(
             self.birth_dt, self.sunrise_dt, self.sunset_dt,
             self.planets["Sun"]["longitude"], self.planets["Moon"]["longitude"],
+            vedic_sunrise_dt=self.vedic_sunrise_dt,
+            vedic_sunset_dt=self.vedic_sunset_dt,
         )
 
-        # 3. 16 Divisional Charts (Shodashavarga) & Vimsopaka Bala
+        # 3. 16 Divisional Charts (Shodashavarga) & Vimsopaka Bala (full 5-fold compound)
         self.vargas = compute_all_vargas(self.ascendant["longitude"], self.planets)
-        self.vimsopaka = compute_vimsopaka_bala(self.vargas)
+        self.vimsopaka = compute_vimsopaka_bala(self.vargas, planets=self.planets)
 
         # 4. Special Points: Upagrahas, Gulika/Mandi, Special Lagnas, Chara Karakas, Arudhas
         self.upagrahas = compute_upagrahas(self.planets["Sun"]["longitude"])
         self.kalavelas = compute_gulika_mandi(
             self.birth_dt, self.sunrise_dt, self.sunset_dt,
             self.latitude, self.longitude, self.tz_offset, self.ayanamsa_mode,
+            vedic_sunrise_dt=self.vedic_sunrise_dt,
+            vedic_sunset_dt=self.vedic_sunset_dt,
+            next_sunrise_dt=self.next_sunrise_dt,
         )
         self.special_lagnas = compute_special_lagnas(
-            self.birth_dt, self.sunrise_dt, self.ascendant["longitude"],
+            self.birth_dt, self.vedic_sunrise_dt, self.ascendant["longitude"],
             self.sun_at_sunrise, self.planets["Moon"]["longitude"],
         )
         self.chara_karakas = compute_chara_karakas(self.planets, scheme=self.karaka_scheme)

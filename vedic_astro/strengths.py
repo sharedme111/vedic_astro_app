@@ -41,9 +41,25 @@ def compound_relationship(p1: str, p2: str, planets: dict) -> str:
 
 
 def planet_dignity(planet: str, planets: dict) -> str:
-    """Determine exact dignity of a planet in Rasi chart."""
+    """
+    Determine exact dignity of a planet in Rasi chart per BPHS Ch. 3 v.51-54.
+    Handles overlapping exaltation/moolatrikona/own-sign ranges for Moon (Taurus)
+    and Mercury (Virgo).
+    """
     s = planets[planet]["sign_index"]
     deg = planets[planet]["degree_in_sign"]
+
+    # Moon in Taurus: 0-3 deg Exalted, 3-30 deg Moolatrikona
+    if planet == "Moon" and s == 1:
+        return "Exalted (Uchcha)" if deg <= 3.0 else "Moolatrikona"
+    # Mercury in Virgo: 0-15 deg Exalted, 15-20 deg Moolatrikona, 20-30 deg Own Sign
+    if planet == "Mercury" and s == 5:
+        if deg < 15.0:
+            return "Exalted (Uchcha)"
+        if deg < 20.0:
+            return "Moolatrikona"
+        return "Own Sign (Swakshetra)"
+
     if PLANET_EXALTATION.get(planet, (-1, 0))[0] == s:
         return "Exalted (Uchcha)"
     if PLANET_DEBILITATION.get(planet, (-1, 0))[0] == s:
@@ -248,13 +264,13 @@ def compute_shadbala(
         else:
             nath_bala = 15.0 if is_day else 45.0
 
-        # Paksha Bala (0..60; Moon gets 2x per BPHS)
-        if p in benefics:
+        # Paksha Bala (BPHS Ch. 27 v.14: Moon ALWAYS gets 2 * paksha_deg / 3, continuous at Purnima!)
+        if p == "Moon":
+            paksha_bala = 2.0 * (paksha_deg / 3.0)
+        elif p in ("Jupiter", "Venus", "Mercury"):
             paksha_bala = paksha_deg / 3.0
         else:
             paksha_bala = (180.0 - paksha_deg) / 3.0
-        if p == "Moon":
-            paksha_bala *= 2.0
 
         # Vara & Hora Bala
         vara_bala = 45.0 if panchanga["vara"]["lord"] == p else 0.0
@@ -357,14 +373,14 @@ def compute_avasthas(planets: dict) -> dict:
         else:
             jagradadi = "Sushupti (Asleep - Minimal Results)"
 
-        if "Exalted" in dig:         deeptadi = "Deepta (Radiant)"
+        if comb:                                    deeptadi = "Vikala (Combust/Distressed)"
+        elif "Exalted" in dig:                      deeptadi = "Deepta (Radiant)"
         elif "Own" in dig or "Moolatrikona" in dig: deeptadi = "Swastha (Content)"
-        elif "Great Friend" in dig:  deeptadi = "Mudita (Delighted)"
-        elif "Friend" in dig:        deeptadi = "Shanta (Peaceful)"
-        elif "Neutral" in dig:       deeptadi = "Deena (Sad/Average)"
-        elif "Debilitated" in dig:   deeptadi = "Khala (Weak/Afflicted)"
-        elif comb:                   deeptadi = "Vikala (Combust/Distressed)"
-        else:                        deeptadi = "Duhkhita (Troubled)"
+        elif "Great Friend" in dig:                 deeptadi = "Mudita (Delighted)"
+        elif "Friend" in dig:                       deeptadi = "Shanta (Peaceful)"
+        elif "Neutral" in dig:                      deeptadi = "Deena (Sad/Average)"
+        elif "Debilitated" in dig:                  deeptadi = "Khala (Weak/Afflicted)"
+        else:                                       deeptadi = "Duhkhita (Troubled)"
 
         out[p] = {
             "dignity": dig,

@@ -1,9 +1,10 @@
 """
 Chart Renderers:
-  - ASCII South Indian & North Indian charts for CLI / terminal output
-  - Clean, crisp SVG South Indian & North Indian Diamond charts for Web UI & HTML reports
+  - ASCII South Indian chart with width-aware wrapping (aligned borders even for crowded signs)
+  - Clean, XML-escaped SVG South Indian & North Indian Diamond charts with overflow protection
 """
 
+import html
 from .constants import SIGNS, SIGN_SHORT, PLANET_SHORT
 
 
@@ -20,25 +21,42 @@ def _group_by_sign(asc_sign: int, planet_signs: dict, retro_map: dict = None) ->
     return buckets
 
 
+def _wrap_tokens(items: list, max_width: int, max_lines: int) -> list:
+    """Greedy width-aware word wrapper so ASCII cell lines never exceed max_width."""
+    lines = []
+    cur = ""
+    for tok in items:
+        cand = f"{cur} {tok}".strip()
+        if len(cand) <= max_width:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            cur = tok[:max_width]
+    if cur:
+        lines.append(cur)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = (lines[-1][: max(0, max_width - 2)] + "..")[:max_width]
+    while len(lines) < max_lines:
+        lines.append("")
+    return lines
+
+
 def render_south_indian_ascii(title: str, asc_sign: int, planet_signs: dict, retro_map: dict = None) -> str:
-    """Render a classic South Indian 4x4 grid chart in plain ASCII."""
+    """Render a classic South Indian 4x4 grid chart in plain ASCII with guaranteed aligned borders."""
     buckets = _group_by_sign(asc_sign, planet_signs, retro_map)
+    cell_w = 14  # inner text width per cell
 
     def cell_lines(s_idx):
         hdr = f"{SIGN_SHORT[s_idx]}"
-        items = buckets[s_idx]
-        line1 = " ".join(items[:3])
-        line2 = " ".join(items[3:6])
-        line3 = " ".join(items[6:9])
-        return [f"{hdr:<12}", f"{line1:<12}", f"{line2:<12}", f"{line3:<12}"]
+        body = _wrap_tokens(buckets[s_idx], cell_w, 3)
+        return [f"{hdr:<{cell_w}}"] + [f"{ln:<{cell_w}}" for ln in body]
 
-    # South Indian fixed sign grid:
-    # Row 0: Pi(11) Ar(0) Ta(1) Ge(2)
-    # Row 1: Aq(10) [   center   ] Cn(3)
-    # Row 2: Cp(9)  [   center   ] Le(4)
-    # Row 3: Sg(8)  Sc(7) Li(6) Vi(5)
-    border = "+" + "+".join(["-" * 14] * 4) + "+"
-    mid_border = "+" + "-" * 14 + "+" + " " * 29 + "+" + "-" * 14 + "+"
+    col_dash = "-" * (cell_w + 2)
+    center_w = 2 * (cell_w + 2) + 1
+    border = "+" + "+".join([col_dash] * 4) + "+"
+    mid_border = f"+{col_dash}+{' ' * center_w}+{col_dash}+"
     lines = [border]
 
     def row_str(sign_list):
@@ -52,11 +70,12 @@ def render_south_indian_ascii(title: str, asc_sign: int, planet_signs: dict, ret
     lines.append(border)
 
     c10, c3 = cell_lines(10), cell_lines(3)
+    inner_cw = center_w - 2
     center_r1 = [
-        f"{title:^27}",
-        f"{'South Indian Chart':^27}",
-        f"{'Lagna: ' + SIGNS[asc_sign]:^27}",
-        " " * 27,
+        f"{title[:inner_cw]:^{inner_cw}}",
+        f"{'South Indian Chart':^{inner_cw}}",
+        f"{('Lagna: ' + SIGNS[asc_sign])[:inner_cw]:^{inner_cw}}",
+        " " * inner_cw,
     ]
     for r in range(4):
         lines.append(f"| {c10[r]} | {center_r1[r]} | {c3[r]} |")
@@ -64,7 +83,7 @@ def render_south_indian_ascii(title: str, asc_sign: int, planet_signs: dict, ret
 
     c9, c4 = cell_lines(9), cell_lines(4)
     for r in range(4):
-        lines.append(f"| {c9[r]} | {' ' * 27} | {c4[r]} |")
+        lines.append(f"| {c9[r]} | {' ' * inner_cw} | {c4[r]} |")
     lines.append(border)
 
     lines.extend(row_str([8, 7, 6, 5]))
@@ -73,85 +92,90 @@ def render_south_indian_ascii(title: str, asc_sign: int, planet_signs: dict, ret
 
 
 def render_north_indian_svg(title: str, asc_sign: int, planet_signs: dict, retro_map: dict = None, size: int = 360) -> str:
-    """Render a classic North Indian Diamond Chart as standalone crisp SVG."""
+    """Render a classic North Indian Diamond Chart as standalone crisp XML-escaped SVG."""
     buckets = _group_by_sign(asc_sign, planet_signs, retro_map)
     S = size
     M = S / 2.0
     Q1 = S / 4.0
     Q3 = 3.0 * S / 4.0
+    safe_title = html.escape(str(title))
 
     # House centers (1..12) in North Indian diamond layout (House 1 = top center diamond)
     house_centers = {
         1:  (M, Q1),
-        2:  (Q1, S * 0.11),
-        3:  (S * 0.11, Q1),
+        2:  (Q1, S * 0.105),
+        3:  (S * 0.105, Q1),
         4:  (Q1, M),
-        5:  (S * 0.11, Q3),
-        6:  (Q1, S * 0.89),
+        5:  (S * 0.105, Q3),
+        6:  (Q1, S * 0.895),
         7:  (M, Q3),
-        8:  (Q3, S * 0.89),
-        9:  (S * 0.89, Q3),
+        8:  (Q3, S * 0.895),
+        9:  (S * 0.895, Q3),
         10: (Q3, M),
-        11: (S * 0.89, Q1),
-        12: (Q3, S * 0.11),
+        11: (S * 0.895, Q1),
+        12: (Q3, S * 0.105),
     }
 
     # Sign number label positions (slightly offset inside each house)
     sign_num_pos = {
-        1:  (M, M - 16),
-        2:  (Q1, S * 0.21),
-        3:  (S * 0.20, Q1 + 4),
-        4:  (M - 20, M + 4),
-        5:  (S * 0.20, Q3 + 4),
-        6:  (Q1, S * 0.79),
-        7:  (M, M + 22),
-        8:  (Q3, S * 0.79),
-        9:  (S * 0.80, Q3 + 4),
-        10: (M + 20, M + 4),
-        11: (S * 0.80, Q1 + 4),
-        12: (Q3, S * 0.21),
+        1:  (M, M - 14),
+        2:  (Q1, S * 0.215),
+        3:  (S * 0.205, Q1 + 4),
+        4:  (M - 18, M + 4),
+        5:  (S * 0.205, Q3 + 4),
+        6:  (Q1, S * 0.785),
+        7:  (M, M + 21),
+        8:  (Q3, S * 0.785),
+        9:  (S * 0.795, Q3 + 4),
+        10: (M + 18, M + 4),
+        11: (S * 0.795, Q1 + 4),
+        12: (Q3, S * 0.215),
     }
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="font-family:system-ui,-apple-system,sans-serif;">',
-        f'<text x="{M}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">{title} (North Indian)</text>',
-        f'<g transform="translate(0,24)">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="width:100%;max-width:{S}px;height:auto;display:block;margin:0 auto;font-family:system-ui,-apple-system,sans-serif;">',
+        f'<text x="{M}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">{safe_title} (North Indian)</text>',
+        '<g transform="translate(0,24)">',
         f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="#fffdf7" stroke="#92400e" stroke-width="2" rx="4"/>',
-        # Diagonals
         f'<line x1="2" y1="2" x2="{S-2}" y2="{S-2}" stroke="#b45309" stroke-width="1.3"/>',
         f'<line x1="{S-2}" y1="2" x2="2" y2="{S-2}" stroke="#b45309" stroke-width="1.3"/>',
-        # Inner Diamond
         f'<polygon points="{M},2 {S-2},{M} {M},{S-2} 2,{M}" fill="none" stroke="#b45309" stroke-width="1.5"/>',
     ]
 
     for h in range(1, 13):
         s_idx = (asc_sign + h - 1) % 12
         sx, sy = sign_num_pos[h]
-        parts.append(f'<text x="{sx:.1f}" y="{sy:.1f}" text-anchor="middle" font-size="10" font-weight="600" fill="#b45309">{s_idx + 1}</text>')
+        parts.append(f'<text x="{sx:.1f}" y="{sy:.1f}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#b45309">{s_idx + 1}</text>')
 
         cx, cy = house_centers[h]
         items = [x for x in buckets[s_idx] if x != "Asc"]
         if h == 1:
             items = ["Asc"] + items
         if items:
-            # Wrap 2 items per line
-            rows = [" ".join(items[i:i+2]) for i in range(0, len(items), 2)]
-            start_y = cy - (len(rows) - 1) * 6.5
+            # Adaptive packing & font sizing so crowded charts (e.g. D-2 Hora) never overflow
+            per_row = 3 if len(items) >= 5 else 2
+            font_sz = 9.0 if len(items) >= 5 else (10.0 if S < 300 else 11.0)
+            line_h = font_sz + 2.2
+            rows = [" ".join(items[i:i + per_row]) for i in range(0, len(items), per_row)]
+            start_y = cy - (len(rows) - 1) * (line_h / 2.0) + 3.0
             for r_i, txt in enumerate(rows):
                 fill = "#991b1b" if "Asc" in txt else "#1e293b"
-                parts.append(f'<text x="{cx:.1f}" y="{start_y + r_i * 13:.1f}" text-anchor="middle" font-size="11" font-weight="600" fill="{fill}">{txt}</text>')
+                parts.append(
+                    f'<text x="{cx:.1f}" y="{start_y + r_i * line_h:.1f}" text-anchor="middle" '
+                    f'font-size="{font_sz:.1f}" font-weight="600" fill="{fill}">{html.escape(txt)}</text>'
+                )
 
     parts.append("</g></svg>")
     return "\n".join(parts)
 
 
 def render_south_indian_svg(title: str, asc_sign: int, planet_signs: dict, retro_map: dict = None, size: int = 360) -> str:
-    """Render a classic South Indian 4x4 Chart as standalone crisp SVG."""
+    """Render a classic South Indian 4x4 Chart as standalone crisp XML-escaped SVG."""
     buckets = _group_by_sign(asc_sign, planet_signs, retro_map)
     S = size
     C = (S - 4) / 4.0
+    safe_title = html.escape(str(title))
 
-    # Sign -> (col, row) in South Indian fixed grid
     grid_pos = {
         11: (0, 0), 0: (1, 0), 1: (2, 0), 2: (3, 0),
         10: (0, 1),                       3: (3, 1),
@@ -160,9 +184,9 @@ def render_south_indian_svg(title: str, asc_sign: int, planet_signs: dict, retro
     }
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="font-family:system-ui,-apple-system,sans-serif;">',
-        f'<text x="{S/2}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">{title} (South Indian)</text>',
-        f'<g transform="translate(0,24)">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="width:100%;max-width:{S}px;height:auto;display:block;margin:0 auto;font-family:system-ui,-apple-system,sans-serif;">',
+        f'<text x="{S/2}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">{safe_title} (South Indian)</text>',
+        '<g transform="translate(0,24)">',
         f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="#fffdf7" stroke="#92400e" stroke-width="2" rx="4"/>',
     ]
 
@@ -172,19 +196,26 @@ def render_south_indian_svg(title: str, asc_sign: int, planet_signs: dict, retro
         bg = "#fef3c7" if s_idx == asc_sign else "#fffdf7"
         parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{C:.1f}" height="{C:.1f}" fill="{bg}" stroke="#b45309" stroke-width="1.2"/>')
         if s_idx == asc_sign:
-            # Diagonal Lagna marker in top-left corner
-            parts.append(f'<line x1="{x:.1f}" y1="{y+16:.1f}" x2="{x+16:.1f}" y2="{y:.1f}" stroke="#b45309" stroke-width="1.2"/>')
-        parts.append(f'<text x="{x + C - 5:.1f}" y="{y + 13:.1f}" text-anchor="end" font-size="9.5" font-weight="600" fill="#b45309">{SIGN_SHORT[s_idx]}</text>')
+            parts.append(f'<line x1="{x:.1f}" y1="{y+14:.1f}" x2="{x+14:.1f}" y2="{y:.1f}" stroke="#b45309" stroke-width="1.2"/>')
+        parts.append(f'<text x="{x + C - 4:.1f}" y="{y + 12:.1f}" text-anchor="end" font-size="9" font-weight="600" fill="#b45309">{SIGN_SHORT[s_idx]}</text>')
 
         items = buckets[s_idx]
-        rows = [" ".join(items[i:i+2]) for i in range(0, len(items), 2)]
-        for r_i, txt in enumerate(rows):
-            fill = "#991b1b" if "Asc" in txt else "#1e293b"
-            parts.append(f'<text x="{x + C/2:.1f}" y="{y + 30 + r_i * 14:.1f}" text-anchor="middle" font-size="11" font-weight="600" fill="{fill}">{txt}</text>')
+        if items:
+            per_row = 3 if len(items) >= 5 else 2
+            font_sz = 9.0 if len(items) >= 5 else (10.0 if S < 300 else 11.0)
+            line_h = font_sz + 2.5
+            rows = [" ".join(items[i:i + per_row]) for i in range(0, len(items), per_row)]
+            body_cy = y + 14.0 + (C - 16.0) / 2.0
+            start_y = body_cy - (len(rows) - 1) * (line_h / 2.0) + 3.0
+            for r_i, txt in enumerate(rows):
+                fill = "#991b1b" if "Asc" in txt else "#1e293b"
+                parts.append(
+                    f'<text x="{x + C/2:.1f}" y="{start_y + r_i * line_h:.1f}" text-anchor="middle" '
+                    f'font-size="{font_sz:.1f}" font-weight="600" fill="{fill}">{html.escape(txt)}</text>'
+                )
 
-    # Center info box
     parts.append(f'<rect x="{2 + C:.1f}" y="{2 + C:.1f}" width="{2*C:.1f}" height="{2*C:.1f}" fill="#fffbeb" stroke="#b45309" stroke-width="1.4"/>')
-    parts.append(f'<text x="{S/2}" y="{S/2 - 8}" text-anchor="middle" font-size="14" font-weight="700" fill="#78350f">{title}</text>')
-    parts.append(f'<text x="{S/2}" y="{S/2 + 12}" text-anchor="middle" font-size="11" fill="#92400e">Lagna: {SIGNS[asc_sign]}</text>')
+    parts.append(f'<text x="{S/2}" y="{S/2 - 8}" text-anchor="middle" font-size="13.5" font-weight="700" fill="#78350f">{safe_title}</text>')
+    parts.append(f'<text x="{S/2}" y="{S/2 + 12}" text-anchor="middle" font-size="11" fill="#92400e">Lagna: {html.escape(SIGNS[asc_sign])}</text>')
     parts.append("</g></svg>")
     return "\n".join(parts)

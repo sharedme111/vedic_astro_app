@@ -81,11 +81,15 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None) -> list:
         add("Anapha Yoga", "Lunar Yoga", ["Moon"] + in_12th_moon,
             f"{', '.join(in_12th_moon)} in 12th from Moon. Well-formed body, dignified character, fame, and serenity.")
     else:
-        # Check Kemadruma cancellation (planets in Kendra from Lagna or Moon)
+        # Check Kemadruma cancellation (BPHS Ch. 37 / Phaladeepika Ch. 6):
+        # Cancelled if any non-luminary planet (Ma, Me, Ju, Ve, Sa) is conjoined with Moon,
+        # in Kendra (1, 4, 7, 10) from Lagna OR from Moon, or Jupiter aspects Moon.
         in_kendra_lagna = [p for p in non_lum_5 if h[p] in (1, 4, 7, 10)]
-        if not in_kendra_lagna:
+        in_kendra_moon = [p for p in non_lum_5 if ((s[p] - moon_s) % 12) + 1 in (1, 4, 7, 10)]
+        jup_aspects_moon = h["Moon"] in graha_drishti_houses("Jupiter", h["Jupiter"])
+        if not in_kendra_lagna and not in_kendra_moon and not jup_aspects_moon:
             add("Kemadruma Yoga", "Lunar Yoga", ["Moon"],
-                "No planets (other than Sun/Nodes) in 2nd/12th from Moon or in Kendras from Lagna. Indicates periods of solitude or self-reliant struggle.", nature="Challenging")
+                "No planets (other than Sun/Nodes) in 2nd/12th from Moon, conjoined with Moon, or in Kendras from Lagna/Moon. Indicates periods of solitude or self-reliant struggle.", nature="Challenging")
 
     # 4. ADHI YOGA (Natural benefics in 6, 7, 8 from Moon or Lagna - Phaladeepika Ch. 6)
     nat_bens = ["Mercury", "Jupiter", "Venus"]
@@ -191,7 +195,11 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None) -> list:
             for q in exalted_in_deb:
                 if h[q] in (1, 4, 7, 10) or ((s[q] - moon_s) % 12) + 1 in (1, 4, 7, 10):
                     reasons.append(f"{q} (exalted in {SIGNS[deb_s]}) is in a Kendra from Lagna/Moon")
-            if h[p] in graha_drishti_houses(dispositor, h[dispositor]):
+            if exalt_lord != dispositor and (h[exalt_lord] in (1, 4, 7, 10) or ((s[exalt_lord] - moon_s) % 12) + 1 in (1, 4, 7, 10)):
+                reasons.append(f"exaltation sign lord {exalt_lord} is in a Kendra from Lagna/Moon")
+            if s[p] == s[dispositor]:
+                reasons.append(f"debilitated {p} is conjoined with its sign lord {dispositor}")
+            elif h[p] in graha_drishti_houses(dispositor, h[dispositor]):
                 reasons.append(f"debilitated {p} is aspected by its sign lord {dispositor}")
             if vargas and PLANET_EXALTATION[p][0] == vargas["D-9"]["planets"][p]:
                 reasons.append(f"{p} is exalted in Navamsa (D-9)")
@@ -246,15 +254,18 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None) -> list:
         sname, sdesc = sankhya_map[unique_signs_7]
         add(sname, "Nabhasa (Sankhya) Yoga", PLANETS_7, sdesc, nature="Neutral")
 
-    # 16. SUBHAKARTARI / PAPAKARTARI ON LAGNA
-    in_2 = [p for p in PLANETS_7 if h[p] == 2]
-    in_12 = [p for p in PLANETS_7 if h[p] == 12]
-    nat_mals = {"Sun", "Mars", "Saturn"}
+    # 16. SUBHAKARTARI / PAPAKARTARI ON LAGNA (includes all 9 grahas + lunar Paksha beneficence)
+    in_2 = [p for p in PLANETS_9 if h[p] == 2]
+    in_12 = [p for p in PLANETS_9 if h[p] == 12]
+    moon_sun_arc = (planets["Moon"]["longitude"] - planets["Sun"]["longitude"]) % 360.0
+    moon_is_bright = 72.0 <= moon_sun_arc <= 288.0
+    dyn_bens = set(nat_bens) | ({"Moon"} if moon_is_bright else set())
+    dyn_mals = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"} | (set() if moon_is_bright else {"Moon"})
     if in_2 and in_12:
-        if all(p in nat_bens for p in in_2 + in_12):
+        if all(p in dyn_bens for p in in_2 + in_12):
             add("Subhakartari Yoga (on Lagna)", "Surrounding Yoga", in_2 + in_12,
                 "Lagna hemmed between natural benefics in 2nd and 12th. Protected, prosperous, and harmonious vitality.")
-        elif all(p in nat_mals for p in in_2 + in_12):
+        elif all(p in dyn_mals for p in in_2 + in_12):
             add("Papakartari Yoga (on Lagna)", "Surrounding Yoga", in_2 + in_12,
                 "Lagna hemmed between natural malefics in 2nd and 12th. Requires perseverance against early pressures.", nature="Challenging")
 
