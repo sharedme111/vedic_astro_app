@@ -1,0 +1,564 @@
+"""
+Pure-Python Astronomical Ephemeris built from scratch (zero external dependencies).
+Computes:
+  - Julian Day (UT) & Julian Centuries (T from J2000.0)
+  - Ayanamsa (Lahiri / Chitrapaksha, Raman, KP, True Citra)
+  - High-precision Tropical & Sidereal (Nirayana) longitudes for:
+      Sun, Moon, Mars, Mercury, Jupiter, Venus, Saturn, Rahu, Ketu
+  - Planetary speeds & Retrograde (Vakra) detection
+  - Ascendant (Lagna), Midheaven (MC), and Local Sidereal Time
+  - Sunrise and Sunset times (NOAA / Meeus solar algorithm)
+"""
+
+import math
+import datetime
+
+DEG2RAD = math.pi / 180.0
+RAD2DEG = 180.0 / math.pi
+
+
+def norm360(deg: float) -> float:
+    """Normalize an angle in degrees to [0, 360)."""
+    return deg % 360.0
+
+
+def norm180(deg: float) -> float:
+    """Normalize an angle in degrees to [-180, 180)."""
+    x = deg % 360.0
+    return x - 360.0 if x >= 180.0 else x
+
+
+def dms_str(deg: float) -> str:
+    """Format degrees as DD°MM'SS"."""
+    deg = norm360(deg)
+    d = int(deg)
+    m_f = (deg - d) * 60.0
+    m = int(m_f)
+    s = int(round((m_f - m) * 60.0))
+    if s == 60:
+        s = 0
+        m += 1
+    if m == 60:
+        m = 0
+        d = (d + 1) % 360
+    return f"{d:02d}°{m:02d}'{s:02d}\""
+
+
+def sign_dms_str(lon: float, sign_names=None) -> str:
+    """Format zodiacal longitude as e.g. '14 Sc 18'22"'."""
+    from .constants import SIGN_SHORT
+    names = sign_names or SIGN_SHORT
+    lon = norm360(lon)
+    sign_idx = int(lon // 30.0)
+    in_sign = lon - sign_idx * 30.0
+    return f"{dms_str(in_sign)} {names[sign_idx]}"
+
+
+def julian_day(year: int, month: int, day: int, ut_hours: float = 0.0) -> float:
+    """Compute Julian Day Number (UT) for Gregorian/Julian calendar date."""
+    y, m = year, month
+    if m <= 2:
+        y -= 1
+        m += 12
+    # Gregorian calendar reform: Oct 15, 1582
+    is_gregorian = (year, month, day) >= (1582, 10, 15)
+    if is_gregorian:
+        a = y // 100
+        b = 2 - a + (a // 4)
+    else:
+        b = 0
+    jd = int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + day + ut_hours / 24.0 + b - 1524.5
+    return jd
+
+
+def datetime_to_jd(dt_local: datetime.datetime, tz_offset_hours: float) -> float:
+    """Convert local datetime and UTC offset (hours, e.g. +5.5 for IST) to JD (UT)."""
+    ut_dt = dt_local - datetime.timedelta(hours=tz_offset_hours)
+    ut_hours = ut_dt.hour + ut_dt.minute / 60.0 + (ut_dt.second + ut_dt.microsecond / 1e6) / 3600.0
+    return julian_day(ut_dt.year, ut_dt.month, ut_dt.day, ut_hours)
+
+
+def delta_t_seconds(year_decimal: float) -> float:
+    """Approximate Delta-T (TT - UT) in seconds (Espenak & Meeus polynomial)."""
+    y = year_decimal
+    if 1900 <= y < 2005:
+        t = y - 2000.0
+        if y >= 1986:
+            return 63.86 + 0.3345 * t - 0.060374 * t**2 + 0.0017275 * t**3 + 0.000651814 * t**4 + 0.00002373599 * t**5
+        elif y >= 1961:
+            t1 = y - 1975.0
+            return 45.45 + 1.067 * t1 - (t1**2) / 260.0 - (t1**3) / 718.0
+        elif y >= 1941:
+            t1 = y - 1950.0
+            return 29.07 + 0.407 * t1 - (t1**2) / 233.0 + (t1**3) / 2547.0
+        elif y >= 1920:
+            t1 = y - 1920.0
+            return 21.20 + 0.84493 * t1 - 0.076100 * t1**2 + 0.0020936 * t1**3
+        else:
+            t1 = y - 1900.0
+            return -2.79 + 1.494119 * t1 - 0.0598939 * t1**2 + 0.0061966 * t1**3 - 0.000197 * t1**4
+    elif 2005 <= y <= 2050:
+        t = y - 2000.0
+        return 62.92 + 0.32217 * t + 0.005589 * t**2
+    else:
+        u = (y - 1820.0) / 100.0
+        return -20.0 + 32.0 * u * u
+
+
+def mean_obliquity(T: float) -> float:
+    """Mean obliquity of the ecliptic in degrees (Laskar / IAU)."""
+    arcsec = 84381.448 - 46.8150 * T - 0.00059 * T**2 + 0.001813 * T**3
+    return arcsec / 3600.0
+
+
+def nutation_lon_obl(T: float):
+    """Nutation in longitude (dpsi) and obliquity (deps) in degrees (Meeus Ch. 22)."""
+    omega = norm360(125.04452 - 1934.136261 * T) * DEG2RAD
+    L_sun = norm360(280.4665 + 36000.7698 * T) * DEG2RAD
+    L_moon = norm360(218.3165 + 481267.8813 * T) * DEG2RAD
+    dpsi_arcsec = -17.20 * math.sin(omega) - 1.32 * math.sin(2 * L_sun) - 0.23 * math.sin(2 * L_moon) + 0.21 * math.sin(2 * omega)
+    deps_arcsec = 9.20 * math.cos(omega) + 0.57 * math.cos(2 * L_sun) + 0.10 * math.cos(2 * L_moon) - 0.09 * math.cos(2 * omega)
+    return dpsi_arcsec / 3600.0, deps_arcsec / 3600.0
+
+
+def ayanamsa(jd: float, mode: str = "lahiri") -> float:
+    """
+    Calculate Ayanamsa (precession offset between Tropical and Sidereal zodiac) in degrees.
+    Supported modes: 'lahiri' (Chitrapaksha, default), 'raman', 'kp', 'fagan_bradley'.
+    """
+    T = (jd - 2451545.0) / 36525.0
+    dpsi, _ = nutation_lon_obl(T)
+    # General precession in longitude (IAU 1976 / Lieske) relative to J2000.0
+    # At J2000.0 (2000-01-01 12:00 TT):
+    # Official Indian Astronomical Ephemeris / Swiss Ephemeris Lahiri mean ayanamsa at J2000.0 = 23°51'25.5324" = 23.8570923°
+    precession_from_j2000 = (5029.0966 * T + 1.11113 * T**2 - 0.000006 * T**3) / 3600.0
+    m = mode.lower().strip()
+    if m in ("lahiri", "chitrapaksha"):
+        return 23.8570923 + precession_from_j2000 + dpsi
+    elif m == "raman":
+        # B.V. Raman Ayanamsa at J2000.0 ~ 22.4117°
+        return 22.4117 + precession_from_j2000
+    elif m in ("kp", "krishnamurti"):
+        # Krishnamurti Ayanamsa is ~6' less than Lahiri
+        return 23.7570 + precession_from_j2000 + dpsi
+    elif m in ("fagan", "fagan_bradley"):
+        return 24.7364 + precession_from_j2000 + dpsi
+    else:
+        return 23.8570923 + precession_from_j2000 + dpsi
+
+
+# ---------------------------------------------------------------------------
+# Solar & Lunar Longitudes (Meeus Ch. 25 & Ch. 47)
+# ---------------------------------------------------------------------------
+
+def sun_tropical_longitude(T: float):
+    """Apparent geocentric tropical longitude of the Sun (degrees) and Earth-Sun distance R (AU)."""
+    L0 = norm360(280.46646 + 36000.76983 * T + 0.0003032 * T**2)
+    M = norm360(357.52911 + 35999.05029 * T - 0.0001537 * T**2)
+    Mr = M * DEG2RAD
+    e = 0.016708634 - 0.000042037 * T - 0.0000001267 * T**2
+    C = (
+        (1.914602 - 0.004817 * T - 0.000014 * T**2) * math.sin(Mr)
+        + (0.019993 - 0.000101 * T) * math.sin(2 * Mr)
+        + 0.000289 * math.sin(3 * Mr)
+    )
+    true_lon = L0 + C
+    v = (M + C) * DEG2RAD
+    R = (1.000001018 * (1 - e * e)) / (1 + e * math.cos(v))
+    omega = norm360(125.04 - 1934.136 * T) * DEG2RAD
+    apparent_lon = norm360(true_lon - 0.00569 - 0.00478 * math.sin(omega))
+    return apparent_lon, R
+
+
+# Meeus Table 47.A: Periodic terms for Moon's longitude (D, M, M', F, coeff in 0.000001 deg)
+_MOON_LON_TERMS = [
+    (0, 0, 1, 0, 6288774),
+    (2, 0, -1, 0, 1274027),
+    (2, 0, 0, 0, 658314),
+    (0, 0, 2, 0, 213618),
+    (0, 1, 0, 0, -185116),
+    (0, 0, 0, 2, -114332),
+    (2, 0, -2, 0, 58793),
+    (2, -1, -1, 0, 57066),
+    (2, 0, 1, 0, 53322),
+    (2, -1, 0, 0, 45758),
+    (0, 1, -1, 0, -40923),
+    (1, 0, 0, 0, -34720),
+    (0, 1, 1, 0, -30383),
+    (2, 0, 0, -2, 15327),
+    (0, 0, 1, 2, -12528),
+    (0, 0, 1, -2, 10980),
+    (4, 0, -1, 0, 10675),
+    (0, 0, 3, 0, 10034),
+    (4, 0, -2, 0, 8548),
+    (2, 1, -1, 0, -7888),
+    (2, 1, 0, 0, -6766),
+    (1, 0, -1, 0, -5163),
+    (1, 1, 0, 0, 4987),
+    (2, -1, 1, 0, 4036),
+    (2, 0, 2, 0, 3994),
+    (4, 0, 0, 0, 3861),
+    (2, 0, -3, 0, 3665),
+    (0, 1, -2, 0, -2689),
+    (2, 0, -1, 2, -2602),
+    (2, -1, -2, 0, 2390),
+    (1, 0, 1, 0, -2348),
+    (2, -2, 0, 0, 2236),
+    (0, 1, 2, 0, -2120),
+    (0, 2, 0, 0, -2069),
+    (2, -2, -1, 0, 2048),
+    (2, 0, 1, -2, -1773),
+    (2, 0, 0, 2, -1595),
+    (4, -1, -1, 0, 1215),
+    (0, 0, 2, 2, -1110),
+    (3, 0, -1, 0, -892),
+    (2, 1, 1, 0, -810),
+    (4, -1, -2, 0, 759),
+    (0, 2, -1, 0, -713),
+    (2, 2, -1, 0, -700),
+    (2, 1, -2, 0, 691),
+    (2, -1, 0, -2, 596),
+    (4, 0, 1, 0, 549),
+    (0, 0, 4, 0, 537),
+    (4, -1, 0, 0, 520),
+    (1, 0, -2, 0, -487),
+    (2, 1, 0, -2, -399),
+    (0, 0, 2, -2, -381),
+    (1, 1, 1, 0, 351),
+    (3, 0, -2, 0, -340),
+    (4, 0, -3, 0, 330),
+    (2, -1, 2, 0, 327),
+    (0, 2, 1, 0, -323),
+    (1, 1, -1, 0, 299),
+    (2, 0, 3, 0, 294),
+]
+
+
+def moon_tropical_longitude(T: float) -> float:
+    """Apparent geocentric tropical longitude of the Moon in degrees (Meeus Ch. 47, ~0.5' accuracy)."""
+    Lp = norm360(218.3164477 + 481267.88123421 * T - 0.0015786 * T**2 + T**3 / 538841.0 - T**4 / 65194000.0)
+    D = norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T**2 + T**3 / 545868.0 - T**4 / 113065000.0)
+    M = norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T**2 + T**3 / 24490000.0)
+    Mp = norm360(134.9633964 + 477198.8675055 * T + 0.0087414 * T**2 + T**3 / 69699.0 - T**4 / 14712000.0)
+    F = norm360(93.2720950 + 483202.0175233 * T - 0.0036539 * T**2 - T**3 / 3526000.0 + T**4 / 863310000.0)
+
+    A1 = norm360(119.75 + 131.849 * T) * DEG2RAD
+    A2 = norm360(53.09 + 479264.290 * T) * DEG2RAD
+
+    E = 1.0 - 0.002516 * T - 0.0000074 * T**2
+    E2 = E * E
+
+    sigma_l = 0.0
+    for d_c, m_c, mp_c, f_c, coeff in _MOON_LON_TERMS:
+        arg = (d_c * D + m_c * M + mp_c * Mp + f_c * F) * DEG2RAD
+        term = coeff * math.sin(arg)
+        if abs(m_c) == 1:
+            term *= E
+        elif abs(m_c) == 2:
+            term *= E2
+        sigma_l += term
+
+    sigma_l += 3958.0 * math.sin(A1) + 1962.0 * math.sin((Lp - F) * DEG2RAD) + 318.0 * math.sin(A2)
+    dpsi, _ = nutation_lon_obl(T)
+    return norm360(Lp + sigma_l / 1e6 + dpsi)
+
+
+def lunar_nodes_tropical(T: float, true_node: bool = False):
+    """Tropical longitude of Rahu (ascending node) and Ketu (descending node)."""
+    mean_node = norm360(125.0445479 - 1934.1362891 * T + 0.0020754 * T**2 + T**3 / 467441.0 - T**4 / 60616000.0)
+    if true_node:
+        D = norm360(297.8501921 + 445267.1114034 * T) * DEG2RAD
+        M = norm360(357.5291092 + 35999.0502909 * T) * DEG2RAD
+        Mp = norm360(134.9633964 + 477198.8675055 * T) * DEG2RAD
+        F = norm360(93.2720950 + 483202.0175233 * T) * DEG2RAD
+        corr = (
+            -1.4979 * math.sin(2 * (D - F))
+            - 0.1500 * math.sin(M)
+            - 0.1226 * math.sin(2 * D)
+            + 0.1176 * math.sin(2 * F)
+            - 0.0801 * math.sin(2 * (Mp - F))
+        )
+        rahu = norm360(mean_node + corr)
+    else:
+        rahu = mean_node
+    dpsi, _ = nutation_lon_obl(T)
+    rahu = norm360(rahu + dpsi)
+    ketu = norm360(rahu + 180.0)
+    return rahu, ketu
+
+
+# ---------------------------------------------------------------------------
+# Planetary Positions via Keplerian Elements (JPL Standish 1800-2050 + Meeus)
+# ---------------------------------------------------------------------------
+# Format: (a0, a_dot, e0, e_dot, I0, I_dot, L0, L_dot, wbar0, wbar_dot, node0, node_dot)
+# Rates are per Julian century T from J2000.0, angles in degrees, a in AU.
+_PLANET_ELEMENTS = {
+    "Mercury": (
+        0.38709927, 0.00000037,
+        0.20563593, 0.00001906,
+        7.00497902, -0.00594749,
+        252.25032350, 149472.67411175,
+        77.45779628, 0.16047689,
+        48.33076593, -0.12534081,
+    ),
+    "Venus": (
+        0.72333566, 0.00000390,
+        0.00677672, -0.00004107,
+        3.39467605, -0.00078890,
+        181.97909950, 58517.81538729,
+        131.60246718, 0.00268329,
+        76.67984255, -0.27769418,
+    ),
+    "Earth": (
+        1.00000261, 0.00000562,
+        0.01671123, -0.00004392,
+        -0.00001531, -0.01294668,
+        100.46457166, 35999.37244981,
+        102.93768193, 0.32327364,
+        0.0, 0.0,
+    ),
+    "Mars": (
+        1.52371034, 0.00001847,
+        0.09339410, 0.00007882,
+        1.84969142, -0.00813131,
+        -4.55343205, 19140.30268499,
+        -23.94362959, 0.44441088,
+        49.55953891, -0.29257343,
+    ),
+    "Jupiter": (
+        5.20288700, -0.00011607,
+        0.04838624, -0.00013253,
+        1.30439695, -0.00183714,
+        34.39644051, 3034.74612775,
+        14.72847983, 0.21252668,
+        100.47390909, 0.20469106,
+    ),
+    "Saturn": (
+        9.53667594, -0.00125060,
+        0.05386179, -0.00050991,
+        2.48599187, 0.00193609,
+        49.95424423, 1222.49362201,
+        92.59887831, -0.41897216,
+        113.66242448, -0.28867794,
+    ),
+}
+
+
+def _solve_kepler(M_rad: float, e: float) -> float:
+    """Solve Kepler's Equation E - e*sin(E) = M using Newton-Raphson."""
+    E = M_rad + e * math.sin(M_rad)
+    for _ in range(12):
+        dE = (E - e * math.sin(E) - M_rad) / (1.0 - e * math.cos(E))
+        E -= dE
+        if abs(dE) < 1e-11:
+            break
+    return E
+
+
+def _heliocentric_xyz_j2000(planet: str, T: float):
+    """Compute heliocentric ecliptic rectangular coordinates (x, y, z) in AU (J2000 equinox)."""
+    a0, ad, e0, ed, I0, Id, L0, Ld, wb0, wbd, om0, omd = _PLANET_ELEMENTS[planet]
+    a = a0 + ad * T
+    e = e0 + ed * T
+    inc = (I0 + Id * T) * DEG2RAD
+    L = norm360(L0 + Ld * T)
+    wbar = norm360(wb0 + wbd * T)
+    omega = norm360(om0 + omd * T)
+    w = (wbar - omega) * DEG2RAD
+    M = norm180(L - wbar)
+
+    # Great Inequality / Jupiter-Saturn mutual perturbations (Standish extra terms)
+    if planet == "Jupiter":
+        M += -0.00012452 * T**2 + 0.06064060 * math.cos(38.35125000 * T * DEG2RAD) - 0.35635438 * math.sin(38.35125000 * T * DEG2RAD)
+    elif planet == "Saturn":
+        M += 0.00025899 * T**2 - 0.13434469 * math.cos(38.35125000 * T * DEG2RAD) + 0.87320147 * math.sin(38.35125000 * T * DEG2RAD)
+
+    E = _solve_kepler(M * DEG2RAD, e)
+    xp = a * (math.cos(E) - e)
+    yp = a * math.sqrt(1.0 - e * e) * math.sin(E)
+
+    cw, sw = math.cos(w), math.sin(w)
+    co, so = math.cos(omega * DEG2RAD), math.sin(omega * DEG2RAD)
+    ci, si = math.cos(inc), math.sin(inc)
+
+    x = (cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp
+    y = (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp
+    z = (sw * si) * xp + (cw * si) * yp
+    return x, y, z
+
+
+def planet_tropical_longitude(planet: str, T: float) -> float:
+    """
+    Compute apparent geocentric tropical longitude of Mercury, Venus, Mars, Jupiter, or Saturn
+    in degrees (equinox of date, including light-time & precession from J2000).
+    """
+    xe, ye, ze = _heliocentric_xyz_j2000("Earth", T)
+    xp, yp, zp = _heliocentric_xyz_j2000(planet, T)
+    dx, dy, dz = xp - xe, yp - ye, zp - ze
+    dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    # Light-time correction (tau in Julian centuries)
+    tau_days = 0.0057755183 * dist
+    T_light = T - tau_days / 36525.0
+    xp, yp, zp = _heliocentric_xyz_j2000(planet, T_light)
+    dx, dy, dz = xp - xe, yp - ye, zp - ze
+
+    # Geocentric ecliptic longitude in J2000 frame
+    lon_j2000 = norm360(math.atan2(dy, dx) * RAD2DEG)
+
+    # Precess from J2000.0 to equinox of date + nutation
+    precession = (5029.0966 * T + 1.11113 * T**2) / 3600.0
+    dpsi, _ = nutation_lon_obl(T)
+    return norm360(lon_j2000 + precession + dpsi)
+
+
+def compute_all_planets(jd_ut: float, ayanamsa_mode: str = "lahiri", true_node: bool = False):
+    """
+    Compute sidereal longitudes, tropical longitudes, daily speeds (deg/day),
+    and retrograde flags for all 9 Vedic grahas.
+    """
+    # Convert JD(UT) to approximate Julian Year for Delta-T
+    year_dec = 2000.0 + (jd_ut - 2451545.0) / 365.25
+    jd_tt = jd_ut + delta_t_seconds(year_dec) / 86400.0
+    T = (jd_tt - 2451545.0) / 36525.0
+    ayan = ayanamsa(jd_tt, ayanamsa_mode)
+
+    # Step for numerical daily speed (0.1 day)
+    dt_day = 0.1
+    T_next = (jd_tt + dt_day - 2451545.0) / 36525.0
+    ayan_next = ayanamsa(jd_tt + dt_day, ayanamsa_mode)
+
+    def _get_trop(name: str, t_val: float) -> float:
+        if name == "Sun":
+            return sun_tropical_longitude(t_val)[0]
+        elif name == "Moon":
+            return moon_tropical_longitude(t_val)
+        elif name == "Rahu":
+            return lunar_nodes_tropical(t_val, true_node=true_node)[0]
+        elif name == "Ketu":
+            return lunar_nodes_tropical(t_val, true_node=true_node)[1]
+        else:
+            return planet_tropical_longitude(name, t_val)
+
+    results = {}
+    for p in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
+        trop = _get_trop(p, T)
+        trop_next = _get_trop(p, T_next)
+        sid = norm360(trop - ayan)
+        sid_next = norm360(trop_next - ayan_next)
+        speed = norm180(sid_next - sid) / dt_day
+        is_retro = speed < 0.0
+        results[p] = {
+            "planet": p,
+            "longitude": sid,
+            "tropical_longitude": trop,
+            "sign_index": int(sid // 30.0),
+            "degree_in_sign": sid % 30.0,
+            "speed": speed,
+            "retrograde": is_retro,
+        }
+    return results, ayan
+
+
+# ---------------------------------------------------------------------------
+# Sidereal Time, Ascendant (Lagna), MC, and Sunrise/Sunset
+# ---------------------------------------------------------------------------
+
+def gmst_degrees(jd_ut: float) -> float:
+    """Greenwich Mean Sidereal Time in degrees (Meeus Ch. 12)."""
+    T = (jd_ut - 2451545.0) / 36525.0
+    gmst = (
+        280.46061837
+        + 360.98564736629 * (jd_ut - 2451545.0)
+        + 0.000387933 * T**2
+        - (T**3) / 38710000.0
+    )
+    return norm360(gmst)
+
+
+def compute_ascendant_and_mc(jd_ut: float, lat_deg: float, lon_deg: float, ayanamsa_mode: str = "lahiri"):
+    """
+    Compute Sidereal Ascendant (Lagna) and Midheaven (MC) in degrees.
+    lat_deg: North positive (+), South negative (-).
+    lon_deg: East positive (+), West negative (-).
+    """
+    year_dec = 2000.0 + (jd_ut - 2451545.0) / 365.25
+    jd_tt = jd_ut + delta_t_seconds(year_dec) / 86400.0
+    T = (jd_tt - 2451545.0) / 36525.0
+
+    dpsi, deps = nutation_lon_obl(T)
+    eps = (mean_obliquity(T) + deps) * DEG2RAD
+
+    # Apparent Local Sidereal Time (RAMC)
+    gast = norm360(gmst_degrees(jd_ut) + dpsi * math.cos(eps))
+    lst_deg = norm360(gast + lon_deg)
+    ramc = lst_deg * DEG2RAD
+    phi = lat_deg * DEG2RAD
+
+    # Tropical Ascendant:
+    # tan(Asc) = cos(RAMC) / (-(sin(RAMC)*cos(eps) + tan(phi)*sin(eps)))
+    y = math.cos(ramc)
+    x = -(math.sin(ramc) * math.cos(eps) + math.tan(phi) * math.sin(eps))
+    asc_trop = norm360(math.atan2(y, x) * RAD2DEG)
+
+    # Tropical Midheaven (MC): tan(MC) = tan(RAMC) / cos(eps)
+    mc_trop = norm360(math.atan2(math.sin(ramc), math.cos(ramc) * math.cos(eps)) * RAD2DEG)
+
+    ayan = ayanamsa(jd_tt, ayanamsa_mode)
+    asc_sid = norm360(asc_trop - ayan)
+    mc_sid = norm360(mc_trop - ayan)
+
+    return {
+        "longitude": asc_sid,
+        "tropical_longitude": asc_trop,
+        "sign_index": int(asc_sid // 30.0),
+        "degree_in_sign": asc_sid % 30.0,
+        "mc_longitude": mc_sid,
+        "lst_hours": lst_deg / 15.0,
+        "ayanamsa": ayan,
+    }
+
+
+def compute_sunrise_sunset(
+    year: int, month: int, day: int,
+    lat_deg: float, lon_deg: float, tz_offset_hours: float
+):
+    """
+    Compute local Sunrise and Sunset datetime objects (standard upper-limb refraction -0.8333 deg)
+    using NOAA / Meeus solar equations.
+    """
+    jd_noon_ut = julian_day(year, month, day, 12.0 - tz_offset_hours)
+    T = (jd_noon_ut - 2451545.0) / 36525.0
+
+    # Solar declination & equation of time (Meeus)
+    L0 = norm360(280.46646 + 36000.76983 * T) * DEG2RAD
+    M = norm360(357.52911 + 35999.05029 * T) * DEG2RAD
+    e = 0.016708634 - 0.000042037 * T
+    eps = mean_obliquity(T) * DEG2RAD
+    y_var = math.tan(eps / 2.0) ** 2
+
+    eq_time_min = 4.0 * RAD2DEG * (
+        y_var * math.sin(2 * L0)
+        - 2 * e * math.sin(M)
+        + 4 * e * y_var * math.sin(M) * math.cos(2 * L0)
+        - 0.5 * y_var * y_var * math.sin(4 * L0)
+        - 1.25 * e * e * math.sin(2 * M)
+    )
+
+    sun_lon_trop, _ = sun_tropical_longitude(T)
+    decl = math.asin(math.sin(eps) * math.sin(sun_lon_trop * DEG2RAD))
+    lat_rad = lat_deg * DEG2RAD
+    zenith = 90.8333 * DEG2RAD  # Upper limb + atmospheric refraction
+
+    cos_ha = (math.cos(zenith) / (math.cos(lat_rad) * math.cos(decl))) - math.tan(lat_rad) * math.tan(decl)
+    cos_ha = max(-1.0, min(1.0, cos_ha))
+    ha_deg = math.acos(cos_ha) * RAD2DEG
+
+    solar_noon_min = 720.0 - 4.0 * lon_deg - eq_time_min + tz_offset_hours * 60.0
+    sunrise_min = solar_noon_min - ha_deg * 4.0
+    sunset_min = solar_noon_min + ha_deg * 4.0
+
+    base = datetime.datetime(year, month, day, 0, 0, 0)
+    sunrise_dt = base + datetime.timedelta(minutes=sunrise_min)
+    sunset_dt = base + datetime.timedelta(minutes=sunset_min)
+    return sunrise_dt, sunset_dt

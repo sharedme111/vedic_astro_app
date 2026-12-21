@@ -1,0 +1,314 @@
+"""
+Classical Vedic Yoga & Dosha Detection Engine.
+Implements 35+ Yogas from BPHS (Ch. 35-42), Phaladeepika (Ch. 6-7),
+Brihat Jataka (Ch. 12-13), P.V.R. Narasimha Rao (Ch. 11), and B.V. Raman (Vol. 2 Kuja Dosha).
+"""
+
+from .constants import (
+    SIGNS, SIGN_LORDS, PLANETS_7, PLANETS_9,
+    PLANET_EXALTATION, PLANET_DEBILITATION, PLANET_OWN_SIGNS,
+)
+from .strengths import graha_drishti_houses, planet_dignity
+
+
+def _houses_map(asc_sign: int, planets: dict) -> dict:
+    return {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
+
+
+def _are_associated(p1: str, p2: str, asc_sign: int, planets: dict) -> str:
+    """Return association type ('Conjunction', 'Mutual Aspect', 'Exchange', or '') between p1 and p2."""
+    if p1 == p2:
+        return ""
+    s1, s2 = planets[p1]["sign_index"], planets[p2]["sign_index"]
+    if s1 == s2:
+        return "Conjunction"
+    if s1 in PLANET_OWN_SIGNS.get(p2, []) and s2 in PLANET_OWN_SIGNS.get(p1, []):
+        return "Exchange (Parivartana)"
+    h1 = ((s1 - asc_sign) % 12) + 1
+    h2 = ((s2 - asc_sign) % 12) + 1
+    if h2 in graha_drishti_houses(p1, h1) and h1 in graha_drishti_houses(p2, h2):
+        return "Mutual Aspect"
+    return ""
+
+
+def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None) -> list:
+    """Detect classical Yogas present in the Rasi chart."""
+    yogas = []
+    h = _houses_map(asc_sign, planets)
+    s = {p: planets[p]["sign_index"] for p in PLANETS_9}
+    house_lords = {i: SIGN_LORDS[(asc_sign + i - 1) % 12] for i in range(1, 13)}
+    moon_s = s["Moon"]
+    sun_s = s["Sun"]
+
+    def add(name, category, planets_involved, desc, nature="Benefic"):
+        yogas.append({
+            "name": name,
+            "category": category,
+            "planets": planets_involved,
+            "nature": nature,
+            "description": desc,
+        })
+
+    # 1. PANCHA MAHAPURUSHA YOGAS (Phaladeepika Ch. 6 / BPHS Ch. 75)
+    mahapurusha = [
+        ("Ruchaka Yoga",  "Mars",    "Courageous, commanding leader, victorious, strong physique"),
+        ("Bhadra Yoga",   "Mercury", "Sharp intellect, eloquent speaker, learned, prosperous in commerce"),
+        ("Hamsa Yoga",    "Jupiter", "Righteous, wise, respected by leaders, spiritual and fortunate"),
+        ("Malavya Yoga",  "Venus",   "Artistic, charismatic, wealthy, comforts, vehicles, happy relationships"),
+        ("Sasa Yoga",     "Saturn",  "Authoritative, disciplined, rises to command over people and institutions"),
+    ]
+    for yname, p, desc in mahapurusha:
+        if h[p] in (1, 4, 7, 10) and (s[p] in PLANET_OWN_SIGNS[p] or PLANET_EXALTATION[p][0] == s[p]):
+            add(yname, "Pancha Mahapurusha", [p], f"{p} in Kendra (House {h[p]}) in own/exalted sign ({SIGNS[s[p]]}). {desc}.")
+
+    # 2. GAJAKESARI YOGA (Phaladeepika Ch. 6 v.4)
+    jup_from_moon = ((s["Jupiter"] - moon_s) % 12) + 1
+    if jup_from_moon in (1, 4, 7, 10):
+        add("Gajakesari Yoga", "Lunar Yoga", ["Jupiter", "Moon"],
+            f"Jupiter is in Kendra (House {jup_from_moon}) from Moon. Bestows lasting fame, intelligence, virtue, and wealth.")
+
+    # 3. LUNAR YOGAS: Sunapha, Anapha, Durudhara, Kemadruma (BPHS Ch. 37 / Brihat Jataka Ch. 13)
+    non_lum_5 = ["Mars", "Mercury", "Jupiter", "Venus", "Saturn"]
+    in_2nd_moon = [p for p in non_lum_5 if ((s[p] - moon_s) % 12) == 1]
+    in_12th_moon = [p for p in non_lum_5 if ((s[p] - moon_s) % 12) == 11]
+    if in_2nd_moon and in_12th_moon:
+        add("Durudhara Yoga", "Lunar Yoga", ["Moon"] + in_2nd_moon + in_12th_moon,
+            f"Planets flanking Moon on both sides (2nd: {', '.join(in_2nd_moon)}; 12th: {', '.join(in_12th_moon)}). Wealth, comforts, charitable nature.")
+    elif in_2nd_moon:
+        add("Sunapha Yoga", "Lunar Yoga", ["Moon"] + in_2nd_moon,
+            f"{', '.join(in_2nd_moon)} in 2nd from Moon. Self-earned wealth, intelligence, good reputation.")
+    elif in_12th_moon:
+        add("Anapha Yoga", "Lunar Yoga", ["Moon"] + in_12th_moon,
+            f"{', '.join(in_12th_moon)} in 12th from Moon. Well-formed body, dignified character, fame, and serenity.")
+    else:
+        # Check Kemadruma cancellation (planets in Kendra from Lagna or Moon)
+        in_kendra_lagna = [p for p in non_lum_5 if h[p] in (1, 4, 7, 10)]
+        if not in_kendra_lagna:
+            add("Kemadruma Yoga", "Lunar Yoga", ["Moon"],
+                "No planets (other than Sun/Nodes) in 2nd/12th from Moon or in Kendras from Lagna. Indicates periods of solitude or self-reliant struggle.", nature="Challenging")
+
+    # 4. ADHI YOGA (Natural benefics in 6, 7, 8 from Moon or Lagna - Phaladeepika Ch. 6)
+    nat_bens = ["Mercury", "Jupiter", "Venus"]
+    adhi_moon = [p for p in nat_bens if ((s[p] - moon_s) % 12) + 1 in (6, 7, 8)]
+    if len(adhi_moon) == 3:
+        add("Chandra Adhi Yoga", "Lunar Yoga", adhi_moon,
+            "All three natural benefics (Mercury, Jupiter, Venus) occupy 6th, 7th, 8th from Moon. Leadership, luxury, victory over rivals.")
+
+    # 5. CHANDRA-MANGALA YOGA
+    if s["Moon"] == s["Mars"] or ((s["Mars"] - moon_s) % 12) == 6:
+        add("Chandra-Mangala Yoga", "Wealth Yoga", ["Moon", "Mars"],
+            "Moon and Mars conjoined or in mutual opposition. Enterprise, financial drive, earnings through bold effort.")
+
+    # 6. SOLAR YOGAS: Vesi, Vosi, Ubhayachara & Budha-Aditya (BPHS Ch. 38)
+    in_2nd_sun = [p for p in non_lum_5 if ((s[p] - sun_s) % 12) == 1]
+    in_12th_sun = [p for p in non_lum_5 if ((s[p] - sun_s) % 12) == 11]
+    if in_2nd_sun and in_12th_sun:
+        add("Ubhayachara Yoga", "Solar Yoga", ["Sun"] + in_2nd_sun + in_12th_sun,
+            "Planets on both sides of the Sun. Balanced personality, prominence, royal favour, and eloquence.")
+    elif in_2nd_sun:
+        add("Vesi Yoga", "Solar Yoga", ["Sun"] + in_2nd_sun,
+            f"{', '.join(in_2nd_sun)} in 2nd from Sun. Truthful, steady, well-spoken, and fortunate.")
+    elif in_12th_sun:
+        add("Vosi Yoga", "Solar Yoga", ["Sun"] + in_12th_sun,
+            f"{', '.join(in_12th_sun)} in 12th from Sun. Skilful, charitable, sharp memory, and scholarly.")
+
+    if s["Sun"] == s["Mercury"]:
+        add("Budha-Aditya Yoga", "Solar Yoga", ["Sun", "Mercury"],
+            f"Sun and Mercury conjoined in House {h['Sun']} ({SIGNS[sun_s]}). Intelligence, analytical skill, and good reputation.")
+
+    # 7. RAJA YOGAS (Kendra-Trikona Lord Associations - BPHS Ch. 41)
+    kendra_lords = {house_lords[k] for k in (1, 4, 7, 10)}
+    trikona_lords = {house_lords[t] for t in (1, 5, 9)}
+
+    # Yogakaraka planet (owns both Kendra & Trikona, other than Lagna alone)
+    for p in PLANETS_7:
+        owns_k = any(house_lords[k] == p for k in (4, 7, 10))
+        owns_t = any(house_lords[t] == p for t in (5, 9))
+        if owns_k and owns_t:
+            add("Yogakaraka Planet", "Raja Yoga", [p],
+                f"{p} owns both a Kendra and a Trikona house (placed in House {h[p]}, {SIGNS[s[p]]}). Prime giver of rise and success.")
+
+    # Dharma-Karmadhipati Yoga (9th & 10th lords associated)
+    l9, l10 = house_lords[9], house_lords[10]
+    assoc_9_10 = _are_associated(l9, l10, asc_sign, planets)
+    if assoc_9_10:
+        add("Dharma-Karmadhipati Raja Yoga", "Raja Yoga", [l9, l10],
+            f"9th lord ({l9}) and 10th lord ({l10}) connected by {assoc_9_10}. High status, career eminence, and righteous success.")
+
+    # General Kendra-Trikona Raja Yogas
+    seen_ry = {(l9, l10), (l10, l9)}
+    for kl in sorted(kendra_lords):
+        for tl in sorted(trikona_lords):
+            if kl == tl or (kl, tl) in seen_ry:
+                continue
+            assoc = _are_associated(kl, tl, asc_sign, planets)
+            if assoc:
+                seen_ry.add((kl, tl))
+                seen_ry.add((tl, kl))
+                add("Kendra-Trikona Raja Yoga", "Raja Yoga", [kl, tl],
+                    f"Kendra lord {kl} and Trikona lord {tl} form a Raja Yoga via {assoc}.")
+
+    # 8. DHANA YOGAS (Association among Lords of 1, 2, 5, 9, 11)
+    wealth_lords = [(1, house_lords[1]), (2, house_lords[2]), (5, house_lords[5]), (9, house_lords[9]), (11, house_lords[11])]
+    seen_dy = set()
+    for i in range(len(wealth_lords)):
+        for j in range(i + 1, len(wealth_lords)):
+            h1_n, p1 = wealth_lords[i]
+            h2_n, p2 = wealth_lords[j]
+            if p1 == p2 or (p1, p2) in seen_dy:
+                continue
+            if {h1_n, h2_n}.intersection({2, 11}):  # Involve 2nd or 11th house of wealth
+                assoc = _are_associated(p1, p2, asc_sign, planets)
+                if assoc:
+                    seen_dy.add((p1, p2))
+                    seen_dy.add((p2, p1))
+                    add("Dhana Yoga", "Wealth Yoga", [p1, p2],
+                        f"House {h1_n} lord ({p1}) and House {h2_n} lord ({p2}) linked by {assoc}. Strong financial accumulation potential.")
+
+    # 9. VIPAREETA RAJA YOGAS (Harsha, Sarala, Vimala - Phaladeepika Ch. 6)
+    l6, l8, l12 = house_lords[6], house_lords[8], house_lords[12]
+    if h[l6] in (6, 8, 12):
+        add("Harsha Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l6],
+            f"6th lord {l6} placed in Dusthana (House {h[l6]}). Triumph over enemies, resilience, and gains through adversity.")
+    if h[l8] in (6, 8, 12):
+        add("Sarala Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l8],
+            f"8th lord {l8} placed in Dusthana (House {h[l8]}). Fearlessness, longevity, learning, and unexpected breakthroughs.")
+    if h[l12] in (6, 8, 12):
+        add("Vimala Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l12],
+            f"12th lord {l12} placed in Dusthana (House {h[l12]}). Independence, frugal wisdom, and noble character.")
+
+    # 10. NEECHABHANGA RAJA YOGA (Cancellation of Debilitation - Phaladeepika Ch. 7 v.26-29)
+    for p in PLANETS_7:
+        deb_s, _ = PLANET_DEBILITATION[p]
+        if s[p] == deb_s:
+            dispositor = SIGN_LORDS[deb_s]
+            exalt_lord = SIGN_LORDS[PLANET_EXALTATION[p][0]]
+            # Planet that gets exalted in p's debilitation sign
+            exalted_in_deb = [q for q in PLANETS_7 if PLANET_EXALTATION[q][0] == deb_s]
+            reasons = []
+            if h[dispositor] in (1, 4, 7, 10) or ((s[dispositor] - moon_s) % 12) + 1 in (1, 4, 7, 10):
+                reasons.append(f"debilitated sign lord {dispositor} is in a Kendra from Lagna/Moon")
+            for q in exalted_in_deb:
+                if h[q] in (1, 4, 7, 10) or ((s[q] - moon_s) % 12) + 1 in (1, 4, 7, 10):
+                    reasons.append(f"{q} (exalted in {SIGNS[deb_s]}) is in a Kendra from Lagna/Moon")
+            if h[p] in graha_drishti_houses(dispositor, h[dispositor]):
+                reasons.append(f"debilitated {p} is aspected by its sign lord {dispositor}")
+            if vargas and PLANET_EXALTATION[p][0] == vargas["D-9"]["planets"][p]:
+                reasons.append(f"{p} is exalted in Navamsa (D-9)")
+            if reasons:
+                add("Neechabhanga Raja Yoga", "Raja Yoga", [p, dispositor],
+                    f"Debilitation of {p} in {SIGNS[deb_s]} is cancelled because {'; '.join(reasons)}. Rise from struggle to prominence.")
+
+    # 11. PARIVARTANA YOGAS (Mutual Sign Exchange - Phaladeepika Ch. 6)
+    for i in range(len(PLANETS_7)):
+        for j in range(i + 1, len(PLANETS_7)):
+            p1, p2 = PLANETS_7[i], PLANETS_7[j]
+            if s[p1] in PLANET_OWN_SIGNS[p2] and s[p2] in PLANET_OWN_SIGNS[p1]:
+                h1, h2 = h[p1], h[p2]
+                if h1 in (6, 8, 12) or h2 in (6, 8, 12):
+                    ptype, pnat = "Dainya Parivartana Yoga", "Mixed"
+                elif h1 == 3 or h2 == 3:
+                    ptype, pnat = "Kahala Parivartana Yoga", "Benefic"
+                else:
+                    ptype, pnat = "Maha Parivartana Yoga", "Benefic"
+                add(ptype, "Parivartana Yoga", [p1, p2],
+                    f"{p1} (House {h1}) and {p2} (House {h2}) exchange signs. Deeply links and strengthens both houses.", nature=pnat)
+
+    # 12. AMALA YOGA (Natural benefic exclusively in 10th from Lagna or Moon - Phaladeepika Ch. 6)
+    in_10_lag = [p for p in PLANETS_9 if h[p] == 10]
+    if in_10_lag and all(p in nat_bens for p in in_10_lag):
+        add("Amala Yoga", "Fame & Virtue", in_10_lag,
+            f"Only natural benefic(s) ({', '.join(in_10_lag)}) in 10th from Lagna. Spotless character, lasting career reputation.")
+
+    # 13. SARASWATI YOGA (Jupiter, Venus, Mercury in Kendras/Trikonas/2nd & Jupiter strong)
+    if all(h[p] in (1, 2, 4, 5, 7, 9, 10) for p in ("Jupiter", "Venus", "Mercury")):
+        if s["Jupiter"] in PLANET_OWN_SIGNS["Jupiter"] or PLANET_EXALTATION["Jupiter"][0] == s["Jupiter"] or "Friend" in planet_dignity("Jupiter", planets):
+            add("Saraswati Yoga", "Learning Yoga", ["Jupiter", "Venus", "Mercury"],
+                "Jupiter, Venus, and Mercury occupy Kendras/Trikonas/2nd with strong Jupiter. Exceptional learning, arts, and eloquence.")
+
+    # 14. VASUMATI YOGA (All natural benefics in Upachayas 3, 6, 10, 11 from Lagna or Moon)
+    if all(h[p] in (3, 6, 10, 11) for p in nat_bens):
+        add("Vasumati Yoga", "Wealth Yoga", nat_bens,
+            "All natural benefics occupy Upachaya houses (3, 6, 10, 11) from Lagna. Steady self-made prosperity.")
+
+    # 15. NABHASA SANKHYA YOGA (Brihat Jataka Ch. 12 / BPHS Ch. 35: count of unique signs held by 7 planets)
+    unique_signs_7 = len({s[p] for p in PLANETS_7})
+    sankhya_map = {
+        7: ("Veena Yoga", "7 planets in 7 signs: fond of music, arts, learning, and refined pleasures."),
+        6: ("Dama Yoga", "7 planets in 6 signs: generous, helpful to others, wealthy, and learned."),
+        5: ("Pasa Yoga", "7 planets in 5 signs: resourceful, skilful in earning, surrounded by family/associates."),
+        4: ("Kedara Yoga", "7 planets in 4 signs: productive, grounded, helpful, earns through land/enterprise."),
+        3: ("Soola Yoga", "7 planets in 3 signs: sharp, courageous, determined, overcomes obstacles through grit."),
+        2: ("Yuga Yoga", "7 planets in 2 signs: unconventional, intense focus, non-traditional path."),
+        1: ("Gola Yoga", "7 planets in 1 sign: extreme concentration of karma in a single house of life."),
+    }
+    if unique_signs_7 in sankhya_map:
+        sname, sdesc = sankhya_map[unique_signs_7]
+        add(sname, "Nabhasa (Sankhya) Yoga", PLANETS_7, sdesc, nature="Neutral")
+
+    # 16. SUBHAKARTARI / PAPAKARTARI ON LAGNA
+    in_2 = [p for p in PLANETS_7 if h[p] == 2]
+    in_12 = [p for p in PLANETS_7 if h[p] == 12]
+    nat_mals = {"Sun", "Mars", "Saturn"}
+    if in_2 and in_12:
+        if all(p in nat_bens for p in in_2 + in_12):
+            add("Subhakartari Yoga (on Lagna)", "Surrounding Yoga", in_2 + in_12,
+                "Lagna hemmed between natural benefics in 2nd and 12th. Protected, prosperous, and harmonious vitality.")
+        elif all(p in nat_mals for p in in_2 + in_12):
+            add("Papakartari Yoga (on Lagna)", "Surrounding Yoga", in_2 + in_12,
+                "Lagna hemmed between natural malefics in 2nd and 12th. Requires perseverance against early pressures.", nature="Challenging")
+
+    return yogas
+
+
+def check_kuja_dosha(asc_sign: int, planets: dict) -> dict:
+    """
+    Check Kuja Dosha (Manglik Dosha) from Lagna, Moon, and Venus with B.V. Raman's classical
+    cancellation rules (How to Judge a Horoscope Vol. 2).
+    """
+    dosha_houses = {1, 2, 4, 7, 8, 12}
+    h_lag = ((planets["Mars"]["sign_index"] - asc_sign) % 12) + 1
+    h_moon = ((planets["Mars"]["sign_index"] - planets["Moon"]["sign_index"]) % 12) + 1
+    h_ven = ((planets["Mars"]["sign_index"] - planets["Venus"]["sign_index"]) % 12) + 1
+
+    from_lagna = h_lag in dosha_houses
+    from_moon = h_moon in dosha_houses
+    from_venus = h_ven in dosha_houses
+
+    present = from_lagna or from_moon
+    exceptions = []
+    ms = planets["Mars"]["sign_index"]
+    if ms in (0, 7, 9):
+        exceptions.append(f"Mars is in own/exalted sign ({SIGNS[ms]})")
+    if asc_sign in (3, 4):
+        exceptions.append(f"Mars is Yogakaraka for {SIGNS[asc_sign]} Ascendant")
+    if planets["Mars"]["sign_index"] == planets["Jupiter"]["sign_index"] or h_lag in graha_drishti_houses("Jupiter", ((planets["Jupiter"]["sign_index"] - asc_sign) % 12) + 1):
+        exceptions.append("Mars is conjoined with or aspected by benefic Jupiter")
+    if h_lag == 2 and ms in (2, 5):
+        exceptions.append("Mars in 2nd in Gemini/Virgo")
+    if h_lag == 12 and ms in (1, 6):
+        exceptions.append("Mars in 12th in Taurus/Libra")
+    if h_lag == 4 and ms in (0, 7):
+        exceptions.append("Mars in 4th in Aries/Scorpio")
+    if h_lag == 7 and ms in (3, 9):
+        exceptions.append("Mars in 7th in Cancer/Capricorn")
+    if h_lag == 8 and ms in (8, 11):
+        exceptions.append("Mars in 8th in Sagittarius/Pisces")
+
+    if not present:
+        verdict = "No Kuja Dosha"
+    elif exceptions:
+        verdict = "Present but Cancelled / Mild"
+    else:
+        verdict = "Present"
+
+    return {
+        "verdict": verdict,
+        "mars_house_from_lagna": h_lag,
+        "mars_house_from_moon": h_moon,
+        "mars_house_from_venus": h_ven,
+        "from_lagna": from_lagna,
+        "from_moon": from_moon,
+        "from_venus": from_venus,
+        "cancellations": exceptions,
+    }

@@ -1,0 +1,117 @@
+"""
+Command-Line Interface for the Vedic Astrology (Jyotish) Python App.
+Examples:
+    python cli.py --default
+    python cli.py --name "Dishant" --gender M --date 1999-12-18 --time 12:45:00 --city "Morbi, India"
+    python cli.py --date 1984-02-17 --time 22:35:00 --city "Karol Bagh" --html report.html --json chart.json
+    python cli.py --list-cities
+"""
+
+import argparse
+import datetime
+from vedic_astro import VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, find_city, search_cities
+from web_app import render_html_report
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Pure-Python Vedic Astrology (Jyotish) Horoscope Calculator")
+    parser.add_argument("--default", action="store_true", help="Compute the built-in default chart (Dishant, Morbi, India)")
+    parser.add_argument("--name", default=None, help=f"Name of the native (default: {DEFAULT_CHART['name']})")
+    parser.add_argument("--gender", default=None, choices=["M", "F", "O"], help="Gender (M/F/O)")
+    parser.add_argument("--date", help="Birth date in YYYY-MM-DD format")
+    parser.add_argument("--time", default=None, help="Birth time in HH:MM or HH:MM:SS (24-hour local)")
+    parser.add_argument("--city", help="City name or alias from WORLD_CITIES (e.g. 'Morbi, India', 'Bombay', 'Delhi')")
+    parser.add_argument("--lat", type=float, help="Latitude in decimal degrees (+N / -S)")
+    parser.add_argument("--lon", type=float, help="Longitude in decimal degrees (+E / -W)")
+    parser.add_argument("--tz-name", dest="tz_name", default="", help="IANA timezone name (e.g. Asia/Kolkata, America/New_York)")
+    parser.add_argument("--tz", "--tz-override", dest="tz_override", default="", help="Manual UTC offset override in hours (e.g. 5.5, -4)")
+    parser.add_argument("--place", default="", help="Custom place label")
+    parser.add_argument("--ayanamsa", default="lahiri", choices=["lahiri", "raman", "kp", "fagan_bradley"])
+    parser.add_argument("--true-node", action="store_true", help="Use True Rahu/Ketu instead of Mean Nodes")
+    parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
+    parser.add_argument("--json", dest="json_out", help="Export full horoscope JSON to file")
+    parser.add_argument("--html", dest="html_out", help="Export standalone HTML report with SVG charts to file")
+    parser.add_argument("--list-cities", nargs="?", const="", metavar="QUERY", help="List built-in WORLD_CITIES (optionally filtered by QUERY)")
+    args = parser.parse_args()
+
+    if args.list_cities is not None:
+        matches = search_cities(args.list_cities, limit=len(WORLD_CITIES))
+        print(f"WORLD_CITIES ({len(matches)} match(es)):")
+        for idx, c in enumerate(matches):
+            al = f"  [aliases: {', '.join(c['aliases'])}]" if c.get("aliases") else ""
+            print(f"  [{idx:>3}] {c['name']:<36} Lat={c['lat']:+9.5f} Lon={c['lon']:+10.5f} {c['tzName']}{al}")
+        return
+
+    if args.default:
+        chart = VedicHoroscope.from_default(ayanamsa=args.ayanamsa, true_node=args.true_node)
+    else:
+        dc = DEFAULT_CHART
+        if not args.date:
+            print("=== Vedic Astrology Interactive Mode (press Enter for default) ===")
+            args.name = input(f"Name [{dc['name']}]: ").strip() or dc["name"]
+            args.gender = (input(f"Gender (M/F/O) [{dc['gender']}]: ").strip() or dc["gender"]).upper()
+            args.date = input(f"Birth Date (YYYY-MM-DD) [{dc['dob']}]: ").strip() or dc["dob"]
+            args.time = input(f"Birth Time (HH:MM:SS, 24h) [{dc['tob']}]: ").strip() or dc["tob"]
+            city_in = input(f"Birth Place [{dc['place']}]: ").strip() or dc["place"]
+            matched = find_city(city_in)
+            if matched:
+                args.place = city_in
+                args.lat = matched["lat"]
+                args.lon = matched["lon"]
+                args.tz_name = matched["tzName"]
+            else:
+                args.place = city_in
+                args.lat = float(input("Latitude (+N/-S): "))
+                args.lon = float(input("Longitude (+E/-W): "))
+                args.tz_override = input("UTC Offset in hours (e.g. 5.5): ").strip()
+
+        name = args.name or dc["name"]
+        gender = args.gender or dc["gender"]
+        time_raw = args.time or dc["tob"]
+        t_str = time_raw if len(time_raw) == 8 else f"{time_raw}:00"
+        birth_dt = datetime.datetime.strptime(f"{args.date} {t_str}", "%Y-%m-%d %H:%M:%S")
+
+        if args.city:
+            matched = find_city(args.city)
+            if not matched:
+                raise SystemExit(f"Unknown city '{args.city}'. Run with --list-cities to search {len(WORLD_CITIES)} cities.")
+            lat = args.lat if args.lat is not None else matched["lat"]
+            lon = args.lon if args.lon is not None else matched["lon"]
+            tz_name = args.tz_name or matched["tzName"]
+            place = args.place or matched["name"]
+        else:
+            if args.lat is None or args.lon is None:
+                raise SystemExit("Please specify --default, --city, or --lat and --lon.")
+            lat, lon = args.lat, args.lon
+            tz_name = args.tz_name or ""
+            place = args.place or f"{lat:.4f}, {lon:.4f}"
+
+        chart = VedicHoroscope(
+            birth_dt=birth_dt,
+            tz_offset=None,
+            latitude=lat,
+            longitude=lon,
+            name=name,
+            gender=gender,
+            place=place,
+            tz_name=tz_name,
+            tz_override=args.tz_override,
+            ayanamsa=args.ayanamsa,
+            true_node=args.true_node,
+        )
+
+    print(chart.text_report())
+
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            f.write(chart.to_json())
+        print(f"Saved JSON report to: {args.json_out}")
+
+    if args.html_out:
+        with open(args.html_out, "w", encoding="utf-8") as f:
+            f.write(render_html_report(chart, chart_style=args.style, embed_form=False))
+        print(f"Saved HTML report to: {args.html_out}")
+
+
+if __name__ == "__main__":
+    main()

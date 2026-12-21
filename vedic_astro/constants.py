@@ -1,0 +1,335 @@
+"""
+Core constants, tables, and classical definitions for Vedic Astrology (Jyotish).
+Based on Brihat Parasara Hora Sastra (BPHS), Phaladeepika, Brihat Jataka,
+How to Judge a Horoscope (B.V. Raman), and Vedic Astrology: An Integrated Approach (P.V.R. Narasimha Rao).
+"""
+
+SIGNS = [
+    "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+    "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"
+]
+
+SIGN_SANSKRIT = [
+    "Mesha", "Vrishabha", "Mithuna", "Karkataka", "Simha", "Kanya",
+    "Tula", "Vrischika", "Dhanus", "Makara", "Kumbha", "Meena"
+]
+
+SIGN_SHORT = ["Ar", "Ta", "Ge", "Cn", "Le", "Vi", "Li", "Sc", "Sg", "Cp", "Aq", "Pi"]
+
+SIGN_LORDS = [
+    "Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury",
+    "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter"
+]
+
+# Dual lordships used in Jaimini / Parasari Rasi Dasas and Arudha Padas
+SIGN_CO_LORDS = {
+    7: ("Mars", "Ketu"),     # Scorpio
+    10: ("Saturn", "Rahu"),  # Aquarius
+}
+
+SIGN_ELEMENTS = [
+    "Fire", "Earth", "Air", "Water",
+    "Fire", "Earth", "Air", "Water",
+    "Fire", "Earth", "Air", "Water"
+]
+
+SIGN_MODALITIES = [
+    "Movable", "Fixed", "Dual",
+    "Movable", "Fixed", "Dual",
+    "Movable", "Fixed", "Dual",
+    "Movable", "Fixed", "Dual"
+]
+
+SIGN_GUNAS = [
+    "Rajas", "Rajas", "Tamas", "Sattwa",
+    "Sattwa", "Tamas", "Rajas", "Rajas",
+    "Sattwa", "Tamas", "Tamas", "Sattwa"
+]
+
+SIGN_DIRECTIONS = [
+    "East", "South", "West", "North",
+    "East", "South", "West", "North",
+    "East", "South", "West", "North"
+]
+
+# Rising nature (BPHS / Brihat Jataka)
+SIGN_RISING = [
+    "Prishtodaya", "Prishtodaya", "Seershodaya", "Prishtodaya",
+    "Seershodaya", "Seershodaya", "Seershodaya", "Seershodaya",
+    "Prishtodaya", "Prishtodaya", "Seershodaya", "Ubhayodaya"
+]
+
+SIGN_BODY_PARTS = [
+    "Head", "Face", "Arms/Shoulders", "Heart/Chest",
+    "Stomach", "Hip/Waist", "Below Navel/Groins", "Private Parts",
+    "Thighs", "Knees", "Ankles/Calves", "Feet"
+]
+
+SIGN_VARNA = [
+    "Kshatriya", "Vaisya", "Sudra", "Brahmana",
+    "Kshatriya", "Vaisya", "Sudra", "Brahmana",
+    "Kshatriya", "Vaisya", "Sudra", "Brahmana"
+]
+
+SIGN_DOSHA = [
+    "Pitta", "Vaata", "Mixed", "Kapha",
+    "Pitta", "Vaata", "Mixed", "Kapha",
+    "Pitta", "Vaata", "Mixed", "Kapha"
+]
+
+# Odd-footed (Vishamapada) vs Even-footed (Samapada)
+ODD_FOOTED_SIGNS = {0, 1, 2, 6, 7, 8}  # Ar, Ta, Ge, Li, Sc, Sg
+
+# Badhaka Sthana (0-indexed sign -> 0-indexed Badhaka sign)
+BADHAKA_SIGNS = {
+    0: 10, 1: 9, 2: 8, 3: 1,
+    4: 0, 5: 11, 6: 4, 7: 3,
+    8: 2, 9: 7, 10: 6, 11: 5
+}
+
+PLANETS_7 = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]
+PLANETS_9 = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"]
+PLANET_SHORT = {
+    "Ascendant": "Asc", "Sun": "Su", "Moon": "Mo", "Mars": "Ma",
+    "Mercury": "Me", "Jupiter": "Ju", "Venus": "Ve", "Saturn": "Sa",
+    "Rahu": "Ra", "Ketu": "Ke",
+    "Bhava Lagna": "BL", "Hora Lagna": "HL", "Ghati Lagna": "GL",
+    "Sree Lagna": "SL", "Arudha Lagna": "AL", "Upapada Lagna": "UL"
+}
+
+PLANET_OWN_SIGNS = {
+    "Sun": [4],
+    "Moon": [3],
+    "Mars": [0, 7],
+    "Mercury": [2, 5],
+    "Jupiter": [8, 11],
+    "Venus": [1, 6],
+    "Saturn": [9, 10],
+    "Rahu": [10],
+    "Ketu": [7],
+}
+
+# (sign_index, deep_exaltation_degree)
+PLANET_EXALTATION = {
+    "Sun": (0, 10.0),      # Aries 10 deg
+    "Moon": (1, 3.0),      # Taurus 3 deg
+    "Mars": (9, 28.0),     # Capricorn 28 deg
+    "Mercury": (5, 15.0),  # Virgo 15 deg
+    "Jupiter": (3, 5.0),   # Cancer 5 deg
+    "Venus": (11, 27.0),   # Pisces 27 deg
+    "Saturn": (6, 20.0),   # Libra 20 deg
+    "Rahu": (1, 20.0),     # Taurus (BPHS Ch. 47 v.35)
+    "Ketu": (7, 20.0),     # Scorpio (BPHS Ch. 47 v.35)
+}
+
+# (sign_index, deep_debilitation_degree)
+PLANET_DEBILITATION = {
+    p: ((s + 6) % 12, deg) for p, (s, deg) in PLANET_EXALTATION.items()
+}
+
+# Moolatrikona: (sign_index, start_deg, end_deg) - BPHS Ch. 3 v.51-54
+PLANET_MOOLATRIKONA = {
+    "Sun": (4, 0.0, 20.0),
+    "Moon": (1, 3.0, 30.0),
+    "Mars": (0, 0.0, 12.0),
+    "Mercury": (5, 15.0, 20.0),
+    "Jupiter": (8, 0.0, 10.0),
+    "Venus": (6, 0.0, 15.0),
+    "Saturn": (10, 0.0, 20.0),
+    "Rahu": (2, 0.0, 30.0),
+    "Ketu": (8, 0.0, 30.0),
+}
+
+# Natural (Naisargika) Relationships (BPHS Ch. 3 v.55)
+NATURAL_FRIENDS = {
+    "Sun": {"Moon", "Mars", "Jupiter"},
+    "Moon": {"Sun", "Mercury"},
+    "Mars": {"Sun", "Moon", "Jupiter"},
+    "Mercury": {"Sun", "Venus"},
+    "Jupiter": {"Sun", "Moon", "Mars"},
+    "Venus": {"Mercury", "Saturn"},
+    "Saturn": {"Mercury", "Venus"},
+    "Rahu": {"Jupiter", "Venus", "Saturn"},
+    "Ketu": {"Mars", "Venus", "Saturn"},
+}
+
+NATURAL_ENEMIES = {
+    "Sun": {"Venus", "Saturn"},
+    "Moon": set(),
+    "Mars": {"Mercury"},
+    "Mercury": {"Moon"},
+    "Jupiter": {"Mercury", "Venus"},
+    "Venus": {"Sun", "Moon"},
+    "Saturn": {"Sun", "Moon", "Mars"},
+    "Rahu": {"Sun", "Moon", "Mars"},
+    "Ketu": {"Sun", "Moon"},
+}
+
+# Combustion orbs in degrees (direct, retrograde) - BPHS Ch. 7 notes / Surya Siddhanta
+COMBUSTION_ORBS = {
+    "Moon": (12.0, 12.0),
+    "Mars": (17.0, 8.0),
+    "Mercury": (14.0, 12.0),
+    "Jupiter": (11.0, 11.0),
+    "Venus": (10.0, 8.0),
+    "Saturn": (15.0, 15.0),
+}
+
+# Naisargika Bala (natural strength in Virupas / Shashtiamsas)
+NAISARGIKA_BALA = {
+    "Sun": 60.00,
+    "Moon": 51.43,
+    "Venus": 42.86,
+    "Jupiter": 34.29,
+    "Mercury": 25.71,
+    "Mars": 17.14,
+    "Saturn": 8.57,
+}
+
+# Digbala peak houses (1-indexed house from Lagna)
+DIGBALA_HOUSES = {
+    "Mercury": 1, "Jupiter": 1,
+    "Moon": 4, "Venus": 4,
+    "Saturn": 7,
+    "Sun": 10, "Mars": 10,
+}
+
+# Planetary details (BPHS Ch. 3 & Phaladeepika Ch. 2)
+PLANET_INFO = {
+    "Sun":     {"nature": "Malefic", "sex": "Male", "guna": "Sattwa", "element": "Fire", "varna": "Kshatriya", "gem": "Ruby", "deity": "Agni / Shiva", "governance": "Soul, Father, Authority, Vitality"},
+    "Moon":    {"nature": "Benefic", "sex": "Female", "guna": "Sattwa", "element": "Water", "varna": "Vaisya", "gem": "Pearl", "deity": "Varuna / Parvati", "governance": "Mind, Mother, Emotions, Comforts"},
+    "Mars":    {"nature": "Malefic", "sex": "Male", "guna": "Tamas", "element": "Fire", "varna": "Kshatriya", "gem": "Red Coral", "deity": "Subrahmanya", "governance": "Strength, Courage, Siblings, Land"},
+    "Mercury": {"nature": "Benefic", "sex": "Neuter", "guna": "Rajas", "element": "Earth", "varna": "Vaisya", "gem": "Emerald", "deity": "Maha Vishnu", "governance": "Speech, Intellect, Commerce, Learning"},
+    "Jupiter": {"nature": "Benefic", "sex": "Male", "guna": "Sattwa", "element": "Ether", "varna": "Brahmana", "gem": "Yellow Sapphire", "deity": "Indra / Dakshinamurthy", "governance": "Wisdom, Children, Wealth, Dharma"},
+    "Venus":   {"nature": "Benefic", "sex": "Female", "guna": "Rajas", "element": "Water", "varna": "Brahmana", "gem": "Diamond", "deity": "Sachi / Lakshmi", "governance": "Spouse, Love, Luxury, Arts, Vehicles"},
+    "Saturn":  {"nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Air", "varna": "Sudra", "gem": "Blue Sapphire", "deity": "Brahma / Yama", "governance": "Longevity, Discipline, Service, Sorrow"},
+    "Rahu":    {"nature": "Malefic", "sex": "Female", "guna": "Tamas", "element": "Air", "varna": "Outcaste", "gem": "Hessonite (Gomedha)", "deity": "Durga / Adishesha", "governance": "Foreign lands, Innovation, Illusion, Obsession"},
+    "Ketu":    {"nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Fire", "varna": "Mixed", "gem": "Cat's Eye", "deity": "Ganesha / Chitragupta", "governance": "Moksha, Spirituality, Detachment, Occult"},
+}
+
+# 27 Nakshatras: (name, vimshottari_lord, deity, guna)
+NAKSHATRAS = [
+    ("Ashwini", "Ketu", "Ashwini Kumaras", "Rajas"),
+    ("Bharani", "Venus", "Yama", "Rajas"),
+    ("Krittika", "Sun", "Agni", "Rajas"),
+    ("Rohini", "Moon", "Brahma", "Rajas"),
+    ("Mrigashira", "Mars", "Soma (Moon)", "Tamas"),
+    ("Ardra", "Rahu", "Rudra (Shiva)", "Tamas"),
+    ("Punarvasu", "Jupiter", "Aditi", "Sattwa"),
+    ("Pushya", "Saturn", "Brihaspati", "Tamas"),
+    ("Ashlesha", "Mercury", "Sarpa (Nagas)", "Sattwa"),
+    ("Magha", "Ketu", "Pitris", "Tamas"),
+    ("Purva Phalguni", "Venus", "Bhaga / Aryaman", "Rajas"),
+    ("Uttara Phalguni", "Sun", "Aryaman / Surya", "Rajas"),
+    ("Hasta", "Moon", "Savitar / Vishwakarma", "Rajas"),
+    ("Chitra", "Mars", "Tvashta / Vayu", "Tamas"),
+    ("Swati", "Rahu", "Vayu / Indra", "Tamas"),
+    ("Vishakha", "Jupiter", "Indragni / Mitra", "Sattwa"),
+    ("Anuradha", "Saturn", "Mitra", "Tamas"),
+    ("Jyeshtha", "Mercury", "Indra / Nirriti", "Sattwa"),
+    ("Mula", "Ketu", "Nirriti / Varuna", "Tamas"),
+    ("Purva Ashadha", "Venus", "Apas / Vishwadevas", "Rajas"),
+    ("Uttara Ashadha", "Sun", "Vishwadevas / Brahma", "Rajas"),
+    ("Shravana", "Moon", "Vishnu", "Rajas"),
+    ("Dhanishtha", "Mars", "Ashta Vasus", "Tamas"),
+    ("Shatabhisha", "Rahu", "Varuna", "Tamas"),
+    ("Purva Bhadrapada", "Jupiter", "Aja Ekapada", "Sattwa"),
+    ("Uttara Bhadrapada", "Saturn", "Ahir Budhnya", "Tamas"),
+    ("Revati", "Mercury", "Pushan", "Sattwa"),
+]
+
+# Vimshottari Dasa order & years (total = 120)
+VIMSHOTTARI_ORDER = [
+    ("Ketu", 7), ("Venus", 20), ("Sun", 6), ("Moon", 10),
+    ("Mars", 7), ("Rahu", 18), ("Jupiter", 16), ("Saturn", 19), ("Mercury", 17)
+]
+VIMSHOTTARI_YEARS = dict(VIMSHOTTARI_ORDER)
+
+# 15 Tithis (repeat for Shukla and Krishna Paksha)
+TITHI_NAMES = [
+    "Pratipada", "Dwitiya", "Tritiya", "Chaturthi", "Panchami",
+    "Shashthi", "Saptami", "Ashtami", "Navami", "Dashami",
+    "Ekadashi", "Dwadashi", "Trayodashi", "Chaturdashi", "Purnima"
+]
+TITHI_LORDS = [
+    "Sun", "Moon", "Mars", "Mercury", "Jupiter",
+    "Venus", "Saturn", "Rahu", "Sun", "Moon",
+    "Mars", "Mercury", "Jupiter", "Venus", "Saturn"
+]
+
+# 27 Sun-Moon Yogas
+PANCHANGA_YOGAS = [
+    "Vishkambha", "Preeti", "Ayushman", "Saubhagya", "Shobhana",
+    "Atiganda", "Sukarman", "Dhriti", "Shoola", "Ganda",
+    "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra",
+    "Siddhi", "Vyatipata", "Variyan", "Parigha", "Shiva",
+    "Siddha", "Sadhya", "Shubha", "Shukla", "Brahma",
+    "Indra", "Vaidhriti"
+]
+
+# 11 Karanas
+KARANA_MOVABLE = ["Bava", "Balava", "Kaulava", "Taitila", "Garija", "Vanija", "Vishti (Bhadra)"]
+KARANA_FIXED = ["Shakuni", "Chatushpada", "Naga", "Kimstughna"]
+
+# Weekday lords (Python weekday(): 0=Monday .. 6=Sunday)
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WEEKDAY_SANSKRIT = ["Somavara", "Mangalavara", "Budhavara", "Guruvara", "Shukravara", "Shanivara", "Ravivara"]
+WEEKDAY_LORDS = ["Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Sun"]
+
+# Chaldean / Hora sequence (decreasing orbital period / speed order)
+HORA_ORDER = ["Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon"]
+
+# House names & significations (BPHS Ch. 7 & 11)
+HOUSE_INFO = {
+    1:  ("Tanu Bhava",    "Physique, self, personality, vitality, head, early life, general fortune"),
+    2:  ("Dhana Bhava",   "Wealth, family, speech, food, right eye, face, primary education"),
+    3:  ("Sahaja Bhava",  "Younger siblings, courage, initiative, communication, short journeys, arms"),
+    4:  ("Bandhu Bhava",  "Mother, home, immovable property, vehicles, happiness, education, heart"),
+    5:  ("Putra Bhava",   "Children, intelligence, creativity, poorva punya, mantras, speculation, stomach"),
+    6:  ("Ari Bhava",     "Enemies, diseases, debts, service, maternal uncle, litigation, daily work"),
+    7:  ("Yuvati Bhava",  "Spouse, marriage, partnerships, business, foreign travel, public dealings"),
+    8:  ("Randhra Bhava", "Longevity, transformation, inheritance, occult, chronic troubles, research"),
+    9:  ("Dharma Bhava",  "Father, guru, fortune, religion, higher learning, long journeys, dharma"),
+    10: ("Karma Bhava",   "Career, profession, status, authority, fame, public deeds, government"),
+    11: ("Labha Bhava",   "Gains, income, elder siblings, friends, fulfilment of desires, networks"),
+    12: ("Vyaya Bhava",   "Expenses, losses, foreign residence, spirituality, moksha, sleep, isolation"),
+}
+
+# Functional Nature per Lagna (BPHS Ch. 34 / PVR Narasimha Rao Table 30 / B.V. Raman)
+# sign_index -> {yogakaraka, benefics, neutrals, malefics, marakas}
+FUNCTIONAL_NATURE = {
+    0:  {"yogakaraka": [],          "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": [],                       "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Venus", "Mercury", "Saturn"]},
+    1:  {"yogakaraka": ["Saturn"],  "benefics": ["Sun", "Mercury", "Saturn"],     "neutrals": ["Mars"],                 "malefics": ["Moon", "Jupiter", "Venus"],   "marakas": ["Mars", "Jupiter"]},
+    2:  {"yogakaraka": [],          "benefics": ["Venus"],                        "neutrals": ["Moon", "Mercury", "Saturn"], "malefics": ["Sun", "Mars", "Jupiter"], "marakas": ["Mars", "Jupiter"]},
+    3:  {"yogakaraka": ["Mars"],    "benefics": ["Moon", "Mars", "Jupiter"],      "neutrals": ["Sun", "Saturn"],        "malefics": ["Mercury", "Venus"],           "marakas": ["Saturn", "Venus", "Mercury"]},
+    4:  {"yogakaraka": ["Mars"],    "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": ["Moon"],                 "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Saturn", "Mercury", "Venus"]},
+    5:  {"yogakaraka": [],          "benefics": ["Mercury", "Venus"],             "neutrals": ["Sun", "Saturn"],        "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Mars", "Jupiter"]},
+    6:  {"yogakaraka": ["Saturn"],  "benefics": ["Mercury", "Venus", "Saturn"],   "neutrals": ["Mars"],                 "malefics": ["Sun", "Jupiter", "Moon"],     "marakas": ["Mars", "Jupiter"]},
+    7:  {"yogakaraka": [],          "benefics": ["Moon", "Jupiter", "Sun"],       "neutrals": ["Mars", "Saturn"],       "malefics": ["Mercury", "Venus"],           "marakas": ["Venus", "Mercury", "Saturn"]},
+    8:  {"yogakaraka": [],          "benefics": ["Sun", "Mars"],                  "neutrals": ["Jupiter", "Moon"],      "malefics": ["Venus", "Saturn", "Mercury"], "marakas": ["Saturn", "Venus"]},
+    9:  {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Mercury", "Saturn"],   "neutrals": ["Sun"],                  "malefics": ["Mars", "Jupiter", "Moon"],    "marakas": ["Mars", "Jupiter", "Moon"]},
+    10: {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Saturn"],              "neutrals": ["Sun", "Mercury"],       "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Jupiter", "Mars"]},
+    11: {"yogakaraka": [],          "benefics": ["Moon", "Mars"],                 "neutrals": ["Jupiter"],              "malefics": ["Sun", "Mercury", "Venus", "Saturn"], "marakas": ["Mercury", "Saturn", "Venus"]},
+}
+
+# 60 Shashtiamsa (D-60) Names & Nature (BPHS Ch. 6 v.34-41): (name, is_benefic)
+SHASHTIAMSA_DEITIES = [
+    ("Ghora", False), ("Rakshasa", False), ("Deva", True), ("Kubera", True),
+    ("Yaksha", True), ("Kinnara", True), ("Bhrashta", False), ("Kulaghna", False),
+    ("Garala", False), ("Vahni", False), ("Maya", False), ("Purishaka", False),
+    ("Apampathi", True), ("Marutwan", True), ("Kala", False), ("Sarpa", False),
+    ("Amrita", True), ("Indu", True), ("Mridu", True), ("Komala", True),
+    ("Heramba", True), ("Brahma", True), ("Vishnu", True), ("Maheshwara", True),
+    ("Deva", True), ("Ardra", True), ("Kalinasha", True), ("Kshiteesa", True),
+    ("Kamalakara", True), ("Gulika", False), ("Mrityu", False), ("Kala", False),
+    ("Davagni", False), ("Ghora", False), ("Yama", False), ("Kantaka", False),
+    ("Sudha", True), ("Amrita", True), ("Purnachandra", True), ("Vishadagdha", False),
+    ("Kulanasha", False), ("Vamsakshaya", False), ("Utpata", False), ("Kala", False),
+    ("Saumya", True), ("Komala", True), ("Sheetala", True), ("Karaladamshtra", False),
+    ("Chandramukhi", True), ("Praveena", True), ("Kalapavaka", False), ("Dandayudha", False),
+    ("Nirmala", True), ("Saumya", True), ("Kroora", False), ("Atisheetala", True),
+    ("Amrita", True), ("Payodhi", True), ("Bhramana", False), ("Chandrarekha", True),
+]
+
+# Built-in world cities database (181 cities with aliases & IANA timezones)
+from .cities import WORLD_CITIES, DEFAULT_CHART, CITY_PRESETS, find_city, search_cities, resolve_tz_offset
