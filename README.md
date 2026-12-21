@@ -10,7 +10,7 @@ A complete, **zero-dependency pure-Python** Vedic Astrology (Jyotish) engine, CL
 No C compiler, no `pyswisseph`, and no third-party `pip` packages are required — runs on Python 3.9+ standard library out of the box!
 
 ## Highlights
-- **181-City World Database (`vedic_astro/cities.py`)**: Full `WORLD_CITIES` list with `[0] = Morbi, Gujarat, India`, `[1] = Ahmedabad, Gujarat, India`, alias lookup (`Bombay`, `Karol Bagh`, `Baroda`, `Kashi`, etc.), and automatic historical DST resolution via Python `zoneinfo` + optional manual `tzOverride`.
+- **184-City World Database (`vedic_astro/cities.py`)**: Full `WORLD_CITIES` list with `[0] = Morbi, Gujarat, India`, `[1] = Ahmedabad, Gujarat, India`, alias lookup (`Bombay`, `Karol Bagh`, `Baroda`, `Kashi`, etc.), and automatic historical DST resolution via Python `zoneinfo` + optional manual `tzOverride`.
 - **Default Chart Preloaded**: `Dishant` (`M`, `1999-12-18 12:45:00`, `Morbi, India`, `22.81731°N, 70.8377°E`, `Asia/Kolkata`).
 - **Pure-Python Ephemeris**: Lahiri / Raman / KP / Fagan-Bradley Ayanamsa, 9 Grahas (Mean/True Nodes), Retrograde detection, Sidereal Ascendant & MC, Sunrise/Sunset.
 - **Complete Jyotish Suite**: Panchanga, all 16 Shodashavargas (`D-1` to `D-60`), Vimsopaka Bala, Shadbala, Avasthas, Bhinna & Sarvashtakavarga (`SAV = 337`) with Sodhya Pindas, Vimshottari / Yogini / Chara Dasas, 35+ Yogas + Kuja Dosha, Chara Karakas, Arudha Padas, Upagrahas & Gulika/Mandi, Longevity, and 12-House Interpretations.
@@ -50,3 +50,12 @@ print(chart.text_report())
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+
+## Version History
+- **v1.5.0**: Added full beginner-friendly Guidance System (`vedic_astro/guidance.py`: personalized 4-step chart walkthrough, per-tab 10-second explainers, hover tooltips on all technical columns/badges, toggleable Guide Mode, dedicated **Learn & Glossary** tab with 12-House cheat sheet & 43-term searchable glossary, plus `cli.py --guide`); launched new **Celestial Indigo & Gold** default theme (with instant **Midnight Dark** & **Classic Parchment** switcher and theme-matched SVG charts) serving directly on **port 8080**.
+- **v1.4.0**: Completed end-to-end textbook validation across PVR Charts 1, 3, 11, and 17 (exact Arudha Padas, Chara Karakas, and Mercury BAV/Trikona Sodhana parity); added Phaladeepika Ch. 6–7 Yogas (`Lagna Adhi`, `Amala/Vasumati from Moon`, `Mahabhagya`, `Sakata` with Kendra cancellation, `Parvata`, `Lakshmi`, `Gouri`, and mutual-Kendra `Neechabhanga`), BPHS Vol. 2 Ch. 46 co-lord modality tie-breaker (`Dual > Fixed > Movable`), and 2nd-cycle Chara Dasa (`12 - n` years up to 120y).
+- **v1.3.0**: Full classical verification against all 5 authoritative texts (BPHS Vols. 1–2, P.V.R. Narasimha Rao, Phaladeepika, Brihat Jataka, B.V. Raman Vols. 1–2): corrected 4 BAV cells + added Lagna BAV (`49`), Parasari Trikona Sodhana, full BPHS Ch. 26–27 Shadbala (continuous Nathonnatha, Tribhaga + Jupiter 60, Abda/Masa, declination Ayana `2x` Sun, Ch. 26/27 Drig Bala + Graha Yuddha), all 9 BPHS Ch. 45 Deeptadi Avasthas (`Kopa` + `Vikala`), strict BPHS Ch. 7 Vimsopaka Bala, dynamic Movable-Lagna functional nature, Ketu anti-zodiacal + 3rd-house Vipareeta Argala, B.V. Raman Kuja Dosha exceptions, complete 108-year Ashtottari Dasa, and full Brihat Jataka Ch. 7 Pindayurdaya + Lagnayurdaya + 4 Haranas.
+- **v1.2.0**: Refined Web UI with hybrid 184-city picker, quick-pick pills, responsive SVGs, SAV heatmap, and no-cache headers.
+- **v1.1.1**: Fixed 13 core calculation, boundary, and UI bugs.
+- **v1.1.0**: Integrated 184-city `WORLD_CITIES` database + Dishant default chart + `zoneinfo` DST.

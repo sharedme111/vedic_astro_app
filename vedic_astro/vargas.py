@@ -191,9 +191,9 @@ def _dignity_factor_vimsopaka(planet: str, sign_idx: int, planets: dict = None) 
     Fractional dignity weight out of 20 (BPHS Ch. 7 v.17-18):
       Own/Exalted=20, Adhimitra=18, Mitra=15, Sama=10, Satru=7, Adhisatru=5.
     """
+    # Per BPHS Vol. 1 Ch. 7 v.24-25: 20/20 applies strictly to own-sign Vargas;
+    # all other signs (including exaltation) use the 5-fold compound relationship with the sign lord.
     if sign_idx in PLANET_OWN_SIGNS.get(planet, []):
-        return 20.0 / 20.0
-    if PLANET_EXALTATION.get(planet, (-1, 0))[0] == sign_idx:
         return 20.0 / 20.0
     lord = SIGN_LORDS[sign_idx]
     if lord == planet:

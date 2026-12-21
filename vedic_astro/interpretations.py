@@ -5,7 +5,7 @@ Brihat Jataka (Ch. 17-20), and How to Judge a Horoscope Vols. 1 & 2 (B.V. Raman)
 """
 
 from .constants import (
-    SIGNS, SIGN_LORDS, HOUSE_INFO, FUNCTIONAL_NATURE, PLANETS_9, PLANET_INFO,
+    SIGNS, SIGN_LORDS, HOUSE_INFO, get_functional_nature, PLANETS_9, PLANET_INFO,
 )
 from .strengths import planet_dignity, graha_drishti_houses
 
@@ -51,7 +51,8 @@ def generate_interpretations(
 ) -> dict:
     """Build structured Ascendant, 12-House, and Running Dasa interpretations."""
     p_houses = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
-    func = FUNCTIONAL_NATURE[asc_sign]
+    moon_sun_diff = (planets["Moon"]["longitude"] - planets["Sun"]["longitude"]) % 360.0
+    func = get_functional_nature(asc_sign, moon_is_waxing=(moon_sun_diff < 180.0))
 
     # 1. House-by-House Judgment (B.V. Raman's 3-pillar rule: House, Lord, Karaka + SAV)
     house_judgments = []

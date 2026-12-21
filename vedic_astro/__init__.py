@@ -7,10 +7,12 @@ from .cities import (
     find_city, search_cities, resolve_tz_offset,
 )
 from .constants import SIGNS, PLANETS_9, PLANETS_7
+from .guidance import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, build_personalized_walkthrough
 
-__version__ = "1.2.0"
+__version__ = "1.5.0"
 __all__ = [
     "VedicHoroscope", "WORLD_CITIES", "DEFAULT_CHART", "CITY_PRESETS",
     "find_city", "search_cities", "resolve_tz_offset",
     "SIGNS", "PLANETS_9", "PLANETS_7",
+    "GLOSSARY", "TAB_GUIDES", "HOUSE_QUICK_GUIDE", "TOOLTIPS", "build_personalized_walkthrough",
 ]

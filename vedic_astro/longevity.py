@@ -1,15 +1,19 @@
 """
 Longevity (Ayurdaya) & Maraka Analysis.
-Based on BPHS Ch. 43-44, Brihat Jataka Ch. 7, P.V.R. Narasimha Rao Ch. 25,
-and B.V. Raman (How to Judge a Horoscope Vols. 1 & 2).
+Based on BPHS Ch. 43-44, Brihat Jataka Ch. 7 (Pindayurdaya + Lagnayurdaya + all 4 Haranas),
+P.V.R. Narasimha Rao Ch. 14.4 (Method of Three Pairs), and B.V. Raman Vols. 1 & 2.
 """
 
-from .constants import SIGNS, SIGN_LORDS, SIGN_MODALITIES, PLANETS_7, PLANET_EXALTATION, PLANET_DEBILITATION
-from .ephemeris import norm180
+from .constants import (
+    SIGNS, SIGN_LORDS, SIGN_MODALITIES, PLANETS_7,
+    PLANET_EXALTATION, NATURAL_ENEMIES,
+)
+from .ephemeris import norm360, norm180
+from .strengths import check_combustion
 
 
 def _pair_category(mod1: str, mod2: str) -> str:
-    """Method of Three Pairs (BPHS / Jaimini / PVR Narasimha Rao Ch. 25)."""
+    """Method of Three Pairs (BPHS / Jaimini / PVR Ch. 14.4 Table 33)."""
     pair = {mod1, mod2}
     if mod1 == mod2:
         if mod1 == "Movable": return "Long"
@@ -20,12 +24,22 @@ def _pair_category(mod1: str, mod2: str) -> str:
     return "Long"  # Fixed + Dual
 
 
-def compute_longevity_and_marakas(asc_sign: int, planets: dict, special_lagnas: dict) -> dict:
+def compute_longevity_and_marakas(
+    asc_sign: int,
+    planets: dict,
+    special_lagnas: dict,
+    asc_lon: float = None,
+) -> dict:
     """
     1. Method of Three Pairs (Lagna Lord & 8th Lord; Moon & Saturn; Lagna & Hora Lagna)
        -> Alpayu (Short: 0-36), Madhyayu (Medium: 36-72), Purnayu (Long: 72-108).
     2. Maraka (death-inflicting) planets (2nd & 7th lords and occupants).
-    3. Classical Pindayurdaya (Brihat Jataka Ch. 7) baseline years.
+    3. Full Classical Pindayurdaya + Lagnayurdaya + 4 Haranas (Brihat Jataka Ch. 7 v.1-5):
+       - Chakrapatha Harana (Houses 12..7: malefics 1, 1/2, 1/3, 1/4, 1/5, 1/6;
+         benefics 1/2, 1/4, 1/6, 1/8, 1/10, 1/12)
+       - Astangata Harana (-1/2 if combust, exempting Venus & Saturn)
+       - Satrukshetra Harana (-1/3 if in natural enemy's sign, exempting Mars)
+       - Krurodaya Harana (reduction if natural malefic occupies Lagna without a benefic)
     """
     l1 = SIGN_LORDS[asc_sign]
     l8 = SIGN_LORDS[(asc_sign + 7) % 12]
@@ -43,8 +57,11 @@ def compute_longevity_and_marakas(asc_sign: int, planets: dict, special_lagnas: 
     elif votes.count("Short") >= 2:
         span, yrs_range = "Alpayu (Short Life)", "0 - 36 years"
     else:
-        # All three different -> take Pair 3 (Lagna & Hora Lagna) per Jaimini/Rao
-        mapping = {"Long": ("Purnayu (Long Life)", "72 - 108 years"), "Medium": ("Madhyayu (Medium Life)", "36 - 72 years"), "Short": ("Alpayu (Short Life)", "0 - 36 years")}
+        mapping = {
+            "Long": ("Purnayu (Long Life)", "72 - 108 years"),
+            "Medium": ("Madhyayu (Medium Life)", "36 - 72 years"),
+            "Short": ("Alpayu (Short Life)", "0 - 36 years"),
+        }
         span, yrs_range = mapping[m_p3]
 
     # Maraka planets (2nd & 7th house lords & occupants)
@@ -54,23 +71,66 @@ def compute_longevity_and_marakas(asc_sign: int, planets: dict, special_lagnas: 
     occ_7 = [p for p in PLANETS_7 if ((planets[p]["sign_index"] - asc_sign) % 12) + 1 == 7]
     marakas = sorted(set([l2, l7] + occ_2 + occ_7))
 
-    # Pindayurdaya (Brihat Jataka Ch. 7 v.1): max years at deep exaltation -> half at deep debilitation
-    max_pinda = {"Sun": 19, "Moon": 25, "Mars": 15, "Mercury": 12, "Jupiter": 15, "Venus": 21, "Saturn": 20}
+    # Full Pindayurdaya (Brihat Jataka Ch. 7 v.1-5)
+    max_pinda = {"Sun": 19.0, "Moon": 25.0, "Mars": 15.0, "Mercury": 12.0, "Jupiter": 15.0, "Venus": 21.0, "Saturn": 20.0}
+    moon_sun_diff = norm360(planets["Moon"]["longitude"] - planets["Sun"]["longitude"])
+    nat_benefics = {"Jupiter", "Venus", "Mercury"} | ({"Moon"} if moon_sun_diff < 180.0 else set())
+
+    # Chakrapatha Harana loss fractions for visible western half (Houses 12..7)
+    chakra_mal = {12: 1.0, 11: 1.0 / 2.0, 10: 1.0 / 3.0, 9: 1.0 / 4.0, 8: 1.0 / 5.0, 7: 1.0 / 6.0}
+    chakra_ben = {12: 1.0 / 2.0, 11: 1.0 / 4.0, 10: 1.0 / 6.0, 9: 1.0 / 8.0, 8: 1.0 / 10.0, 7: 1.0 / 12.0}
+
     pinda_breakdown = {}
+    haranas_applied = {}
     pinda_total = 0.0
+
     for p in PLANETS_7:
         ex_s, ex_d = PLANET_EXALTATION[p]
         ex_lon = ex_s * 30.0 + ex_d
         dist_from_ex = abs(norm180(planets[p]["longitude"] - ex_lon))  # 0..180
-        # Full at exaltation (0), half at debilitation (180)
-        factor = 1.0 - (dist_from_ex / 360.0)
-        yrs = max_pinda[p] * factor
-        # Simple Chakrapatha Harana (reduction for planets in visible/invisible western houses 7-12)
+        yrs = max_pinda[p] * (1.0 - (dist_from_ex / 360.0))
+        notes = []
+
+        # 1. Chakrapatha Harana (Houses 7..12)
         h_num = ((planets[p]["sign_index"] - asc_sign) % 12) + 1
-        if h_num == 12: yrs *= 0.5
-        elif h_num == 11: yrs *= 0.75
+        if h_num in chakra_mal:
+            loss = chakra_ben[h_num] if p in nat_benefics else chakra_mal[h_num]
+            yrs *= (1.0 - loss)
+            notes.append(f"Chakrapatha H{h_num} (-{loss*100:.1f}%)")
+
+        # 2. Astangata Harana (combust -> -1/2, except Venus & Saturn per Brihat Jataka Ch. 7 v.4)
+        if p not in ("Sun", "Venus", "Saturn") and check_combustion(p, planets)["combust"]:
+            yrs *= 0.5
+            notes.append("Astangata (-50%)")
+
+        # 3. Satrukshetra Harana (natural enemy sign -> -1/3, except Mars per Brihat Jataka Ch. 7 v.2)
+        sign_lord = SIGN_LORDS[planets[p]["sign_index"]]
+        if p != "Mars" and sign_lord in NATURAL_ENEMIES.get(p, set()):
+            yrs *= (2.0 / 3.0)
+            notes.append("Satrukshetra (-33.3%)")
+
         pinda_breakdown[p] = round(yrs, 2)
+        if notes:
+            haranas_applied[p] = notes
         pinda_total += yrs
+
+    # 4. Lagnayurdaya (Brihat Jataka Ch. 7 v.1 notes: 1 year per completed sign of Lagna,
+    #    or navamsa-elapsed years / 108 proportional; standard simplified: completed signs + degree fraction)
+    eff_asc_lon = norm360(asc_lon) if asc_lon is not None else (asc_sign * 30.0 + 15.0)
+    lagnayurdaya = eff_asc_lon / 30.0  # 0..12 years
+    gross_total = pinda_total + lagnayurdaya
+
+    # 5. Krurodaya Harana (Brihat Jataka Ch. 7 v.5): Malefic in Lagna without benefic aspect/conjunction
+    #    reduces total by (navamsas elapsed in Lagna / 108) * total (capped conservatively)
+    lagna_occupants = [p for p in PLANETS_7 if ((planets[p]["sign_index"] - asc_sign) % 12) + 1 == 1]
+    mal_in_lagna = [p for p in lagna_occupants if p not in nat_benefics]
+    ben_in_lagna = [p for p in lagna_occupants if p in nat_benefics]
+    krurodaya_red = 0.0
+    if mal_in_lagna and not ben_in_lagna:
+        navamsas_elapsed = eff_asc_lon / (30.0 / 9.0)
+        frac = min(0.5, navamsas_elapsed / 108.0)
+        krurodaya_red = gross_total * frac
+        gross_total -= krurodaya_red
 
     return {
         "three_pairs": {
@@ -88,7 +148,11 @@ def compute_longevity_and_marakas(asc_sign: int, planets: dict, special_lagnas: 
             "all_marakas": marakas,
         },
         "pindayurdaya_estimate": {
-            "total_years": round(pinda_total, 2),
+            "total_years": round(gross_total, 2),
+            "planets_years": round(pinda_total, 2),
+            "lagnayurdaya_years": round(lagnayurdaya, 2),
+            "krurodaya_reduction": round(krurodaya_red, 2),
             "by_planet": pinda_breakdown,
+            "haranas_applied": haranas_applied,
         },
     }

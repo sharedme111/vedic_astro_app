@@ -155,9 +155,9 @@ class TestVedicAstroApp(unittest.TestCase):
         pl["Mercury"]["degree_in_sign"] = 25.0
         self.assertEqual(planet_dignity("Mercury", pl), "Own Sign (Swakshetra)")
 
-    def test_fix04_vikala_combust_avastha_reachable(self):
+    def test_fix04_bphs45_kopa_and_vikala_avasthas(self):
         pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
-        # Place Venus 2 deg from Sun in Libra (Own Sign) -> must report Vikala because combust!
+        # 1. Combust planet -> Kopa (eclipsed by Sun, BPHS Ch. 45 v.8-9)
         pl["Sun"]["longitude"] = 200.0
         pl["Sun"]["sign_index"] = 6
         pl["Sun"]["degree_in_sign"] = 20.0
@@ -166,7 +166,17 @@ class TestVedicAstroApp(unittest.TestCase):
         pl["Venus"]["degree_in_sign"] = 22.0
         av = compute_avasthas(pl)
         self.assertTrue(av["Venus"]["combust"])
-        self.assertIn("Vikala", av["Venus"]["deeptadi"])
+        self.assertIn("Kopa", av["Venus"]["deeptadi"])
+
+        # 2. Non-combust planet in friendly sign conjoined with malefic Saturn -> Vikala (BPHS Ch. 45 v.8-9)
+        pl["Jupiter"]["sign_index"] = 0
+        pl["Jupiter"]["longitude"] = 10.0
+        pl["Jupiter"]["degree_in_sign"] = 10.0
+        pl["Saturn"]["sign_index"] = 0
+        pl["Saturn"]["longitude"] = 18.0
+        pl["Saturn"]["degree_in_sign"] = 18.0
+        av2 = compute_avasthas(pl)
+        self.assertIn("Vikala", av2["Jupiter"]["deeptadi"])
 
     def test_fix05_sign_dms_carry_and_coordinate_validation(self):
         self.assertEqual(sign_dms_str(29.999999), "00°00'00\" Ta")
@@ -213,9 +223,9 @@ class TestVedicAstroApp(unittest.TestCase):
         # Rule 4: Both outside Aquarius with same conjunction count & dignity -> Rahu uses 30 - deg!
         for p in pl:
             pl[p]["sign_index"] = 0  # park everyone in Aries
-        pl["Saturn"]["sign_index"] = 2   # Gemini, solo, deg = 10
+        pl["Saturn"]["sign_index"] = 2   # Gemini (Dual), solo, deg = 10
         pl["Saturn"]["degree_in_sign"] = 10.0
-        pl["Rahu"]["sign_index"] = 4     # Leo, solo, deg = 5 => backward adv = 25 > 10 -> Rahu wins
+        pl["Rahu"]["sign_index"] = 8     # Sagittarius (Dual, same modality!), solo, deg = 5 => backward adv = 25 > 10 -> Rahu wins
         pl["Rahu"]["degree_in_sign"] = 5.0
         self.assertEqual(stronger_co_lord(10, pl), "Rahu")
 
@@ -311,6 +321,292 @@ class TestVedicAstroApp(unittest.TestCase):
                 data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(data["ashtakavarga"]["sav_total"], 337)
                 self.assertAlmostEqual(data["meta"]["tz_offset"], 5.5)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+    # --- v1.3.0 Book-Verified Rule Tests ---
+
+    def test_v130_bav_verified_cells_lagna_bav_and_trikona_sodhana(self):
+        from vedic_astro.ashtakavarga import BAV_RULES, trikona_sodhana
+        self.assertIn(9, BAV_RULES["Moon"]["Moon"])
+        self.assertNotIn(9, BAV_RULES["Moon"]["Mars"])
+        self.assertIn(2, BAV_RULES["Moon"]["Jupiter"])
+        self.assertNotIn(12, BAV_RULES["Moon"]["Jupiter"])
+        self.assertIn(4, BAV_RULES["Venus"]["Mars"])
+        self.assertNotIn(5, BAV_RULES["Venus"]["Mars"])
+        self.assertEqual(self.chart_dishant.ashtakavarga["lagna_bav_total"], 49)
+        self.assertEqual(self.chart_pvr1.ashtakavarga["lagna_bav_total"], 49)
+        # Trikona Sodhana per Parasara / PVR Ch. 12.7.1: 2 zeros in trine -> no reduction
+        sample = [5, 0, 0, 0, 0, 4, 4, 4, 0, 4, 4, 4]
+        res = trikona_sodhana(sample)
+        self.assertEqual(res[0], 5)
+        self.assertEqual(res[4], 0)
+        self.assertEqual(res[8], 0)
+        eq_test = [4, 2, 3, 5, 4, 2, 3, 5, 4, 2, 3, 5]
+        self.assertEqual(trikona_sodhana(eq_test), [0] * 12)
+
+    def test_v130_shadbala_full_kala_components_and_graha_yuddha(self):
+        sb = self.chart_dishant.shadbala
+        self.assertEqual(sb["Jupiter"]["kala_breakdown"]["tribhaga"], 60.0)
+        self.assertEqual(sb["Mercury"]["kala_breakdown"]["nathonnatha"], 60.0)
+        self.assertGreater(sb["Sun"]["kala_breakdown"]["nathonnatha"], 50.0)
+        self.assertLess(sb["Saturn"]["kala_breakdown"]["nathonnatha"], 10.0)
+        self.assertGreaterEqual(sb["Sun"]["kala_breakdown"]["ayana"], 0.0)
+        self.assertLessEqual(sb["Sun"]["kala_breakdown"]["ayana"], 120.0)
+
+        from vedic_astro.strengths import compute_shadbala, detect_planetary_wars
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl["Mars"]["longitude"] = 100.0
+        pl["Mars"]["sign_index"] = 3
+        pl["Mars"]["degree_in_sign"] = 10.0
+        pl["Venus"]["longitude"] = 100.4
+        pl["Venus"]["sign_index"] = 3
+        pl["Venus"]["degree_in_sign"] = 10.4
+        wars = detect_planetary_wars(pl)
+        self.assertEqual(len(wars), 1)
+        self.assertEqual(set(wars[0]["planets"]), {"Mars", "Venus"})
+        sb_war = compute_shadbala(
+            self.chart_dishant.ascendant["longitude"], self.chart_dishant.ascendant["mc_longitude"],
+            pl, self.chart_dishant.vargas, self.chart_dishant.panchanga,
+            birth_dt=self.chart_dishant.birth_dt,
+            vedic_sunrise_dt=self.chart_dishant.vedic_sunrise_dt,
+            vedic_sunset_dt=self.chart_dishant.vedic_sunset_dt,
+            next_sunrise_dt=self.chart_dishant.next_sunrise_dt,
+            jd_ut=self.chart_dishant.jd_ut,
+        )
+        self.assertAlmostEqual(sb_war["Mars"]["yuddha_adjustment"] + sb_war["Venus"]["yuddha_adjustment"], 0.0, places=2)
+        self.assertNotEqual(sb_war["Mars"]["yuddha_adjustment"], 0.0)
+
+    def test_v130_vimsopaka_strict_bphs_ch7_own_sign_20(self):
+        from vedic_astro.vargas import _dignity_factor_vimsopaka
+        self.assertEqual(_dignity_factor_vimsopaka("Sun", 4), 1.0)
+        self.assertEqual(_dignity_factor_vimsopaka("Sun", 0), 0.75)
+
+    def test_v130_dynamic_functional_nature_movable_lagnas(self):
+        from vedic_astro.constants import get_functional_nature
+        ar_wax = get_functional_nature(0, moon_is_waxing=True)
+        ar_wan = get_functional_nature(0, moon_is_waxing=False)
+        self.assertIn("Moon", ar_wax["malefics"])
+        self.assertNotIn("Moon", ar_wax["neutrals"])
+        self.assertIn("Moon", ar_wan["neutrals"])
+        self.assertNotIn("Moon", ar_wan["malefics"])
+        sg = get_functional_nature(8, moon_is_waxing=True)
+        self.assertIn("Mercury", sg["neutrals"])
+        self.assertNotIn("Mercury", sg["malefics"])
+
+    def test_v130_ashtottari_dasa_108_years(self):
+        from vedic_astro.dasas import compute_ashtottari_dasa, ASHTOTTARI_ORDER
+        self.assertEqual(sum(x[1] for x in ASHTOTTARI_ORDER), 108)
+        # PVR Example 59: Moon at 24 deg Leo = 144 deg -> Moon Dasa, 6.0y balance
+        ash_ex = compute_ashtottari_dasa(datetime.datetime(2000, 1, 1, 12, 0), 144.0)
+        self.assertEqual(ash_ex["birth_balance_lord"], "Moon")
+        self.assertAlmostEqual(ash_ex["birth_balance_years"], 6.0, places=3)
+        total_eff = sum(m["effective_years"] for m in ash_ex["mahadasas"])
+        self.assertAlmostEqual(total_eff, 108.0, places=2)
+        self.assertEqual(self.chart_dishant.ashtottari["system"], "Ashtottari Dasa (108 years)")
+        self.assertIn("mahadasa", self.chart_dishant.running_ashtottari)
+
+    def test_v130_argala_ketu_reversal_and_vipareeta_3rd(self):
+        from vedic_astro.strengths import compute_argala
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl["Ketu"]["sign_index"] = 5
+        arg_k = compute_argala(5, pl)
+        self.assertIn("Anti-Zodiacal", arg_k["direction"])
+        self.assertEqual(arg_k["Dhana Argala (2nd/12th)"]["argala_sign"], "Leo")
+
+        pl["Ketu"]["sign_index"] = 9
+        for mp in ("Sun", "Mars", "Saturn"):
+            pl[mp]["sign_index"] = 2
+        arg_v = compute_argala(0, pl)
+        self.assertIn("Vipareeta Argala", arg_v["Labha Argala (11th/3rd)"]["status"])
+
+    def test_v130_kuja_dosha_raman_vol2_cancellations(self):
+        from vedic_astro.yogas import check_kuja_dosha
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl["Mars"]["sign_index"] = 4
+        pl["Moon"]["sign_index"] = 4
+        kd = check_kuja_dosha(10, pl)
+        self.assertEqual(kd["verdict"], "Present but Cancelled / Mild")
+        self.assertTrue(any("Leo" in c for c in kd["cancellations"]))
+        self.assertTrue(any("Moon" in c for c in kd["cancellations"]))
+
+    def test_v130_brihat_jataka_pindayurdaya_haranas_and_lagnayurdaya(self):
+        pe = self.chart_dishant.longevity["pindayurdaya_estimate"]
+        self.assertIn("lagnayurdaya_years", pe)
+        self.assertIn("haranas_applied", pe)
+        self.assertIn("krurodaya_reduction", pe)
+        self.assertIn("Sun", pe["haranas_applied"])
+        self.assertIn("Mars", pe["haranas_applied"])
+        self.assertIn("Venus", pe["haranas_applied"])
+        self.assertGreater(pe["total_years"], 20.0)
+        self.assertLess(pe["total_years"], 130.0)
+
+
+
+    # --- v1.4.0 Worked-Chart End-to-End Parity & Phaladeepika Ch. 6-7 + BPHS Ch. 46 Tests ---
+
+    def test_v140_pvr_chart1_exact_karakas_and_12_arudhas(self):
+        # PVR Example 29 (pp. 87-88): April 9, 2000 17:55 EDT, 71W12, 42N30
+        expected_karakas = ["Sun", "Rahu", "Saturn", "Mars", "Jupiter", "Venus", "Moon", "Mercury"]
+        actual_karakas = [ck["planet"] for ck in self.chart_pvr1.chara_karakas]
+        self.assertEqual(actual_karakas, expected_karakas)
+        expected_arudhas = {
+            "AL": "Gemini", "A2": "Leo", "A3": "Virgo", "A4": "Leo",
+            "A5": "Aries", "A6": "Gemini", "A7": "Taurus", "A8": "Capricorn",
+        }
+        for code, sign_name in expected_arudhas.items():
+            self.assertEqual(self.chart_pvr1.arudha_padas[code]["sign"], sign_name, f"Mismatch on {code}")
+
+    def test_v140_pvr_chart3_vajpayee_and_chart17_sanjay_rath(self):
+        c3 = VedicHoroscope(
+            birth_dt=datetime.datetime(1926, 12, 25, 5, 12, 0),
+            tz_offset=5.5, latitude=26.2333, longitude=78.1667,
+            name="A.B. Vajpayee", place="Gwalior, India", ayanamsa="lahiri",
+        )
+        self.assertEqual(c3.ascendant["sign"], "Scorpio")
+        self.assertEqual(c3.arudha_padas["AL"]["sign"], "Capricorn")
+        self.assertEqual(c3.chara_karakas[0]["planet"], "Mercury")  # AK
+
+        ck17 = {x["code"]: x["planet"] for x in self.chart_rath.chara_karakas}
+        self.assertEqual(ck17["AK"], "Saturn")
+        self.assertEqual(ck17["AmK"], "Jupiter")
+        self.assertEqual(ck17["BK"], "Sun")
+        self.assertEqual(ck17["GK"], "Mercury")
+
+    def test_v140_pvr_chart11_mercury_bav_and_trikona_sodhana(self):
+        from vedic_astro.ashtakavarga import trikona_sodhana
+        c11 = VedicHoroscope(
+            birth_dt=datetime.datetime(1921, 6, 28, 13, 8, 0),
+            tz_offset=5.5, latitude=18.4333, longitude=79.15,
+            name="P.V. Narasimha Rao", place="Karimnagar, India", ayanamsa="lahiri",
+        )
+        self.assertEqual(c11.ascendant["sign"], "Virgo")
+        self.assertEqual(c11.ashtakavarga["bav"]["Mercury"], [7, 4, 7, 4, 4, 3, 4, 4, 4, 3, 6, 4])
+        self.assertEqual(trikona_sodhana(c11.ashtakavarga["bav"]["Mercury"]), [3, 1, 3, 0, 0, 0, 0, 0, 0, 0, 2, 0])
+
+    def test_v140_bphs46_co_lord_modality_and_chara_dasa_2nd_cycle(self):
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl:
+            pl[p]["sign_index"] = 0  # park all others in Aries
+        pl["Saturn"]["sign_index"] = 2   # Gemini (Dual=2)
+        pl["Saturn"]["degree_in_sign"] = 5.0
+        pl["Rahu"]["sign_index"] = 4     # Leo (Fixed=1)
+        pl["Rahu"]["degree_in_sign"] = 5.0
+        self.assertEqual(stronger_co_lord(10, pl), "Saturn")
+
+        cd = self.chart_dishant.chara_dasa
+        self.assertGreater(len(cd["second_cycle"]), 0)
+        tot_yrs = cd["first_cycle_years"] + sum(p["years"] for p in cd["second_cycle"])
+        self.assertAlmostEqual(tot_yrs, 120.0, delta=0.5)
+
+    def test_v140_phaladeepika_ch6_ch7_yogas(self):
+        from vedic_astro.yogas import detect_all_yogas
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+
+        # 1. Mahabhagya Yoga + Sakata Yoga (Aries Lagna, Male, Day)
+        pl["Sun"]["sign_index"] = 4   # Leo (odd)
+        pl["Moon"]["sign_index"] = 8  # Sagittarius (odd, H9 -> not Kendra)
+        pl["Jupiter"]["sign_index"] = 3  # Cancer -> Moon is 6th from Jupiter -> Sakata
+        ys = [y["name"] for y in detect_all_yogas(0, pl, gender="M", is_day_birth=True)]
+        self.assertIn("Mahabhagya Yoga", ys)
+        self.assertIn("Sakata Yoga", ys)
+
+        # Sakata cancelled when Moon is in Kendra (H1=Ar) from Lagna
+        pl["Moon"]["sign_index"] = 0
+        pl["Jupiter"]["sign_index"] = 7
+        ys_canc = [y["name"] for y in detect_all_yogas(0, pl, gender="M", is_day_birth=True)]
+        self.assertNotIn("Sakata Yoga", ys_canc)
+
+        # 2. Lagna Adhi Yoga (Me, Ju, Ve in H6/7/8 from Aries Lagna)
+        pl["Mercury"]["sign_index"] = 5
+        pl["Jupiter"]["sign_index"] = 6
+        pl["Venus"]["sign_index"] = 7
+        ys_adhi = [y["name"] for y in detect_all_yogas(0, pl)]
+        self.assertIn("Lagna Adhi Yoga", ys_adhi)
+
+        # 3. Parvata + Lakshmi + Gouri Yogas (Aries Lagna):
+        #    Mars (L1) in Pisces(11) [4th from Jupiter -> Great Friend!], dispositor & L9 = Jupiter
+        #    Jupiter in Sagittarius(8, H9 own sign) aspects Moon in Cancer(3, H4 own sign)? Wait:
+        #    Jupiter in Pisces(11, H12) doesn't qualify for Kendra/Trikona; put Mars in Pisces(11) & Jupiter in Cancer(3, H4 exalted):
+        #    Jupiter(3) is 5th from Mars(11)? (3-11)%12 + 1 = 5 -> temporary enemy; put Mars in Sagittarius(8) & Jupiter in Scorpio(7)? No, Jupiter needs own/exalt in Kendra/Trikona!
+        #    Put Mars in Capricorn(9, Exalted!) -> L1 is Exalted (strong!), dispositor Saturn in Libra(6, H7 Exalted!) -> Parvata Yoga!
+        #    AND Jupiter (L9) in Cancer(3, H4 Exalted!) -> Lakshmi Yoga!
+        #    AND Moon in Cancer(3, H4 own sign) aspected by Jupiter in Pisces? No, Moon in Taurus(1) isn't Kendra/Trikona.
+        #    Even cleaner for Gouri: Jupiter in Sagittarius(8, H9 own sign) aspects Aries(0, H1) and Leo(4, H5);
+        #    OR Jupiter in Scorpio(7, H8) aspects Cancer(3, H4, 9th aspect)! Let's test Parvata+Lakshmi first, then Gouri separately.
+        pl["Mars"]["sign_index"] = 9      # Capricorn (Exalted L1; dispositor Saturn)
+        pl["Saturn"]["sign_index"] = 6    # Libra (H7 Kendra, Exalted dispositor of L1 -> Parvata)
+        pl["Jupiter"]["sign_index"] = 3   # Cancer (H4 Kendra, Exalted L9 -> Lakshmi)
+        ys_pl = [y["name"] for y in detect_all_yogas(0, pl)]
+        self.assertIn("Parvata Yoga", ys_pl)
+        self.assertIn("Lakshmi Yoga", ys_pl)
+
+        # 4. Gouri Yoga (Phaladeepika Ch. 6 v.21): Moon in Cancer (H4 own sign) aspected by Jupiter in Scorpio (9th drishti -> H4)
+        pl["Moon"]["sign_index"] = 3      # Cancer (H4 Kendra, Own Sign)
+        pl["Jupiter"]["sign_index"] = 7   # Scorpio (H8 -> 9th full aspect on H4 Cancer!)
+        ys_gouri = [y["name"] for y in detect_all_yogas(0, pl)]
+        self.assertIn("Gouri Yoga", ys_gouri)
+
+
+
+    # --- v1.5.0 Guidance System, New Celestial Theme & Port 8080 Tests ---
+
+    def test_v150_guidance_module_and_personalized_walkthrough(self):
+        from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
+        self.assertEqual(__version__, "1.5.0")
+        self.assertGreaterEqual(len(GLOSSARY), 40)
+        self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
+        self.assertGreaterEqual(len(TOOLTIPS), 25)
+        for tab_k in ("overview", "vargas", "strength", "ashtakavarga", "dasas", "yogas", "special", "interp"):
+            self.assertIn(tab_k, TAB_GUIDES)
+            self.assertTrue(len(TAB_GUIDES[tab_k]["bullets"]) >= 2)
+
+        g = self.chart_dishant.get_guidance()
+        self.assertIn("Dishant", g["headline"])
+        self.assertEqual(len(g["steps"]), 4)
+        self.assertIn("Pisces", g["steps"][0]["title"])
+        self.assertIn("Ashwini", g["steps"][1]["title"])
+
+    def test_v150_new_celestial_theme_and_port_8080_default(self):
+        import web_app
+        self.assertEqual(web_app.DEFAULT_PORT, 8080)
+        self.assertEqual(web_app.DEFAULT_THEME, "celestial")
+
+        # Verify all 3 themes render distinct themed SVGs and HTML
+        for th, expected_stroke in (("celestial", "#312e81"), ("midnight", "#f59e0b"), ("classic", "#92400e")):
+            svg = self.chart_dishant.get_svg_chart("D-1", "north", theme=th)
+            self.assertIn(expected_stroke, svg)
+            page = render_html_report(self.chart_dishant, chart_style="north", embed_form=True, theme=th)
+            self.assertIn(f'data-theme="{th}"', page)
+            self.assertIn("Plain-English Guide to Dishant", page)
+            self.assertIn("Searchable Jyotish Glossary", page)
+            self.assertIn("How to Read This Overview", page)
+            self.assertIn("Guide: ON", page)
+
+        # Live HTTP check on port 8080 (fallback to ephemeral if 8080 already busy on test host)
+        try:
+            server = web_app.ReusableHTTPServer(("127.0.0.1", 8080), web_app.VedicHandler)
+            bound_port = 8080
+        except OSError:
+            server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+            bound_port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{bound_port}/") as resp:
+                self.assertEqual(resp.status, 200)
+                body = resp.read().decode("utf-8")
+                self.assertIn('data-theme="celestial"', body)
+                self.assertIn("Dishant", body)
+                self.assertIn("Learn &amp; Glossary", body)
+            with urllib.request.urlopen(f"http://127.0.0.1:{bound_port}/?theme=midnight&style=south") as resp:
+                self.assertEqual(resp.status, 200)
+                body_m = resp.read().decode("utf-8")
+                self.assertIn('data-theme="midnight"', body_m)
+                self.assertIn("#0f172a", body_m)
         finally:
             server.shutdown()
             server.server_close()

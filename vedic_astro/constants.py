@@ -298,19 +298,38 @@ HOUSE_INFO = {
 # Functional Nature per Lagna (BPHS Ch. 34 / PVR Narasimha Rao Table 30 / B.V. Raman)
 # sign_index -> {yogakaraka, benefics, neutrals, malefics, marakas}
 FUNCTIONAL_NATURE = {
-    0:  {"yogakaraka": [],          "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": [],                       "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Venus", "Mercury", "Saturn"]},
-    1:  {"yogakaraka": ["Saturn"],  "benefics": ["Sun", "Mercury", "Saturn"],     "neutrals": ["Mars"],                 "malefics": ["Moon", "Jupiter", "Venus"],   "marakas": ["Mars", "Jupiter"]},
-    2:  {"yogakaraka": [],          "benefics": ["Venus"],                        "neutrals": ["Moon", "Mercury", "Saturn"], "malefics": ["Sun", "Mars", "Jupiter"], "marakas": ["Mars", "Jupiter"]},
-    3:  {"yogakaraka": ["Mars"],    "benefics": ["Moon", "Mars", "Jupiter"],      "neutrals": ["Sun", "Saturn"],        "malefics": ["Mercury", "Venus"],           "marakas": ["Saturn", "Venus", "Mercury"]},
-    4:  {"yogakaraka": ["Mars"],    "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": ["Moon"],                 "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Saturn", "Mercury", "Venus"]},
-    5:  {"yogakaraka": [],          "benefics": ["Mercury", "Venus"],             "neutrals": ["Sun", "Saturn"],        "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Mars", "Jupiter"]},
-    6:  {"yogakaraka": ["Saturn"],  "benefics": ["Mercury", "Venus", "Saturn"],   "neutrals": ["Mars"],                 "malefics": ["Sun", "Jupiter", "Moon"],     "marakas": ["Mars", "Jupiter"]},
-    7:  {"yogakaraka": [],          "benefics": ["Moon", "Jupiter", "Sun"],       "neutrals": ["Mars", "Saturn"],       "malefics": ["Mercury", "Venus"],           "marakas": ["Venus", "Mercury", "Saturn"]},
-    8:  {"yogakaraka": [],          "benefics": ["Sun", "Mars"],                  "neutrals": ["Jupiter", "Moon"],      "malefics": ["Venus", "Saturn", "Mercury"], "marakas": ["Saturn", "Venus"]},
-    9:  {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Mercury", "Saturn"],   "neutrals": ["Sun"],                  "malefics": ["Mars", "Jupiter", "Moon"],    "marakas": ["Mars", "Jupiter", "Moon"]},
-    10: {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Saturn"],              "neutrals": ["Sun", "Mercury"],       "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Jupiter", "Mars"]},
-    11: {"yogakaraka": [],          "benefics": ["Moon", "Mars"],                 "neutrals": ["Jupiter"],              "malefics": ["Sun", "Mercury", "Venus", "Saturn"], "marakas": ["Mercury", "Saturn", "Venus"]},
+    0:  {"yogakaraka": [],          "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": [],                                 "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Venus", "Mercury", "Saturn"]},
+    1:  {"yogakaraka": ["Saturn"],  "benefics": ["Sun", "Mercury", "Saturn"],     "neutrals": ["Mars"],                           "malefics": ["Moon", "Jupiter", "Venus"],   "marakas": ["Mars", "Jupiter"]},
+    2:  {"yogakaraka": [],          "benefics": ["Venus"],                        "neutrals": ["Moon", "Mercury", "Saturn"],      "malefics": ["Sun", "Mars", "Jupiter"],     "marakas": ["Mars", "Jupiter"]},
+    3:  {"yogakaraka": ["Mars"],    "benefics": ["Moon", "Mars", "Jupiter"],      "neutrals": ["Sun", "Saturn"],                  "malefics": ["Mercury", "Venus"],           "marakas": ["Saturn", "Venus", "Mercury"]},
+    4:  {"yogakaraka": ["Mars"],    "benefics": ["Sun", "Mars", "Jupiter"],       "neutrals": ["Moon"],                           "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Saturn", "Mercury", "Venus"]},
+    5:  {"yogakaraka": [],          "benefics": ["Mercury", "Venus"],             "neutrals": ["Sun", "Saturn"],                  "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Mars", "Jupiter"]},
+    6:  {"yogakaraka": ["Saturn"],  "benefics": ["Mercury", "Venus", "Saturn"],   "neutrals": [],                                 "malefics": ["Sun", "Mars", "Jupiter"],     "marakas": ["Mars", "Jupiter"]},
+    7:  {"yogakaraka": [],          "benefics": ["Moon", "Jupiter", "Sun"],       "neutrals": ["Mars"],                           "malefics": ["Mercury", "Venus", "Saturn"], "marakas": ["Venus", "Mercury", "Saturn"]},
+    8:  {"yogakaraka": [],          "benefics": ["Sun", "Mars"],                  "neutrals": ["Moon", "Mercury", "Jupiter"],     "malefics": ["Venus", "Saturn"],            "marakas": ["Saturn", "Venus"]},
+    9:  {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Mercury", "Saturn"],   "neutrals": ["Sun"],                            "malefics": ["Mars", "Jupiter"],            "marakas": ["Mars", "Jupiter", "Moon"]},
+    10: {"yogakaraka": ["Venus"],   "benefics": ["Venus", "Saturn"],              "neutrals": ["Sun", "Mercury"],                 "malefics": ["Moon", "Mars", "Jupiter"],    "marakas": ["Jupiter", "Mars"]},
+    11: {"yogakaraka": [],          "benefics": ["Moon", "Mars"],                 "neutrals": ["Jupiter"],                        "malefics": ["Sun", "Mercury", "Venus", "Saturn"], "marakas": ["Mercury", "Saturn", "Venus"]},
 }
+
+
+def get_functional_nature(asc_sign: int, moon_is_waxing: bool = True) -> dict:
+    """
+    Return functional nature per Lagna (BPHS Ch. 34 & PVR Table 30, p. 167).
+    For Movable Lagnas where Moon owns a Kendra (Aries=4th, Libra=10th, Capricorn=7th):
+      - Waxing Moon (natural benefic owning a Kendra) -> Functional Malefic (Kendradhipatya Dosha)
+      - Waning Moon (natural malefic owning a Kendra) -> Functionally Neutral
+    """
+    base = FUNCTIONAL_NATURE[asc_sign]
+    res = {k: list(v) for k, v in base.items()}
+    if asc_sign in (0, 6, 9):  # Aries, Libra, Capricorn
+        if moon_is_waxing:
+            if "Moon" not in res["malefics"]:
+                res["malefics"].append("Moon")
+        else:
+            if "Moon" not in res["neutrals"]:
+                res["neutrals"].append("Moon")
+    return res
 
 # 60 Shashtiamsa (D-60) Names & Nature (BPHS Ch. 6 v.34-41): (name, is_benefic)
 SHASHTIAMSA_DEITIES = [

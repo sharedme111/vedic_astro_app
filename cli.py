@@ -29,6 +29,8 @@ def main():
     parser.add_argument("--ayanamsa", default="lahiri", choices=["lahiri", "raman", "kp", "fagan_bradley"])
     parser.add_argument("--true-node", action="store_true", help="Use True Rahu/Ketu instead of Mean Nodes")
     parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
+    parser.add_argument("--theme", default="celestial", choices=["celestial", "midnight", "classic"], help="Visual theme for HTML export")
+    parser.add_argument("--guide", action="store_true", help="Print a plain-English 4-step beginner walkthrough before the report")
     parser.add_argument("--json", dest="json_out", help="Export full horoscope JSON to file")
     parser.add_argument("--html", dest="html_out", help="Export standalone HTML report with SVG charts to file")
     parser.add_argument("--list-cities", nargs="?", const="", metavar="QUERY", help="List built-in WORLD_CITIES (optionally filtered by QUERY)")
@@ -100,6 +102,12 @@ def main():
             true_node=args.true_node,
         )
 
+    if args.guide:
+        g = chart.get_guidance()
+        print('\n=== ' + g['headline'].upper() + ' ===')
+        for st in g['steps']:
+            print(f"  Step {st['step']} [{st['badge']}] {st['title']}:\n    {st['text']}")
+        print()
     print(chart.text_report())
 
     if args.json_out:
@@ -109,7 +117,7 @@ def main():
 
     if args.html_out:
         with open(args.html_out, "w", encoding="utf-8") as f:
-            f.write(render_html_report(chart, chart_style=args.style, embed_form=False))
+            f.write(render_html_report(chart, chart_style=args.style, theme=args.theme, embed_form=False))
         print(f"Saved HTML report to: {args.html_out}")
 
 

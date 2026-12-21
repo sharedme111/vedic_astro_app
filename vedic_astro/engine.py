@@ -17,10 +17,13 @@ from .special_points import (
 )
 from .strengths import (
     planet_dignity, check_combustion, compute_aspects_summary,
-    compute_argala, compute_shadbala, compute_avasthas,
+    compute_argala, compute_shadbala, compute_avasthas, detect_planetary_wars,
 )
 from .ashtakavarga import compute_ashtakavarga
-from .dasas import compute_vimshottari, find_running_dasa, compute_yogini_dasa, compute_chara_dasa
+from .dasas import (
+    compute_vimshottari, find_running_dasa, compute_yogini_dasa,
+    compute_chara_dasa, compute_ashtottari_dasa, check_ashtottari_applicability,
+)
 from .yogas import detect_all_yogas, check_kuja_dosha
 from .longevity import compute_longevity_and_marakas
 from .interpretations import generate_interpretations
@@ -206,9 +209,15 @@ class VedicHoroscope:
         # 5. Strengths, Aspects, Argala, Shadbala & Avasthas
         self.aspects = compute_aspects_summary(self.asc_sign, self.planets)
         self.lagna_argala = compute_argala(self.asc_sign, self.planets)
+        self.planetary_wars = detect_planetary_wars(self.planets)
         self.shadbala = compute_shadbala(
             self.ascendant["longitude"], self.ascendant["mc_longitude"],
             self.planets, self.vargas, self.panchanga,
+            birth_dt=self.birth_dt,
+            vedic_sunrise_dt=self.vedic_sunrise_dt,
+            vedic_sunset_dt=self.vedic_sunset_dt,
+            next_sunrise_dt=self.next_sunrise_dt,
+            jd_ut=self.jd_ut,
         )
         self.avasthas = compute_avasthas(self.planets)
 
@@ -226,12 +235,22 @@ class VedicHoroscope:
         self.chara_dasa = compute_chara_dasa(
             self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
         )
+        asht_app = check_ashtottari_applicability(self.asc_sign, self.planets, self.panchanga)
+        self.ashtottari = compute_ashtottari_dasa(
+            self.birth_dt, self.planets["Moon"]["longitude"],
+            year_days=self.dasa_year_days, applicability=asht_app,
+        )
+        self.running_ashtottari = find_running_dasa(self.ashtottari)
 
         # 8. Yogas, Kuja Dosha & Longevity
-        self.yogas = detect_all_yogas(self.asc_sign, self.planets, self.vargas)
+        self.yogas = detect_all_yogas(
+            self.asc_sign, self.planets, self.vargas,
+            gender=self.gender, is_day_birth=self.panchanga['is_day_birth'],
+        )
         self.kuja_dosha = check_kuja_dosha(self.asc_sign, self.planets)
         self.longevity = compute_longevity_and_marakas(
-            self.asc_sign, self.planets, self.special_lagnas
+            self.asc_sign, self.planets, self.special_lagnas,
+            asc_lon=self.ascendant["longitude"],
         )
 
         # 9. Interpretations
@@ -240,14 +259,19 @@ class VedicHoroscope:
             self.shadbala, self.yogas, self.running_dasa,
         )
 
-    def get_svg_chart(self, varga_key: str = "D-1", style: str = "north", size: int = 360) -> str:
+    def get_svg_chart(self, varga_key: str = "D-1", style: str = "north", size: int = 360, theme: str = "celestial") -> str:
         """Render any divisional chart (D-1..D-60) as North or South Indian SVG."""
         vc = self.vargas[varga_key]
         retro = {p: self.planets[p]["retrograde"] for p in PLANETS_9}
         title = f"{varga_key} {vc['name']}"
         if style.lower().startswith("s"):
-            return render_south_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size)
-        return render_north_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size)
+            return render_south_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size, theme=theme)
+        return render_north_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size, theme=theme)
+
+    def get_guidance(self) -> dict:
+        """Return a personalized 4-step plain-English walkthrough for this horoscope."""
+        from .guidance import build_personalized_walkthrough
+        return build_personalized_walkthrough(self.to_dict())
 
     def to_dict(self) -> dict:
         """Export complete horoscope data as a JSON-serializable dictionary."""
@@ -288,11 +312,14 @@ class VedicHoroscope:
             "arudha_padas": self.arudha_padas,
             "aspects": self.aspects,
             "lagna_argala": self.lagna_argala,
+            "planetary_wars": self.planetary_wars,
             "shadbala": self.shadbala,
             "avasthas": self.avasthas,
             "ashtakavarga": self.ashtakavarga,
             "running_dasa": self.running_dasa,
             "vimshottari": self.vimshottari,
+            "ashtottari": self.ashtottari,
+            "running_ashtottari": self.running_ashtottari,
             "yogini_dasa": self.yogini_dasa,
             "chara_dasa": self.chara_dasa,
             "yogas": self.yogas,
@@ -388,6 +415,8 @@ class VedicHoroscope:
             lines.append(f"  {md['lord']:<9}: {md['start']}  ->  {md['end']} ({md['full_years']}y)")
         lines.append("")
         lines.append(f"  Running Dasa: {self.interpretations['dasa_reading']}")
+        ash_app = "Applicable" if self.ashtottari["applicability"]["applicable"] else "Conditional/Reference"
+        lines.append(f"  Ashtottari ({ash_app}): {self.running_ashtottari['mahadasa']} / {self.running_ashtottari['antardasa']} (Balance at birth: {self.ashtottari['birth_balance_lord']} {self.ashtottari['birth_balance_years']:.2f}y)")
         lines.append("")
 
         # Longevity & Ascendant summary

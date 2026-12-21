@@ -192,7 +192,7 @@ def stronger_co_lord(sign_idx: int, planets: dict) -> str:
     if c1 != c2:
         return p1 if c1 > c2 else p2
 
-    # Rule 3: Exaltation > Own Sign > Other
+    # Rule 3: Exaltation > Own Sign > Other (BPHS Ch. 46 v.164)
     def _dig_rank(pl: str, s_i: int) -> int:
         if PLANET_EXALTATION.get(pl, (-1, 0))[0] == s_i:
             return 2
@@ -204,7 +204,12 @@ def stronger_co_lord(sign_idx: int, planets: dict) -> str:
     if r1 != r2:
         return p1 if r1 > r2 else p2
 
-    # Rule 4: Degree advancement (nodes move backwards: 30 - deg)
+    # Rule 4: Sign Modality Strength (BPHS Vol. 2 Ch. 46 v.162-163): Dual(2) > Fixed(1) > Movable(0)
+    mod1, mod2 = (s1 % 3), (s2 % 3)
+    if mod1 != mod2:
+        return p1 if mod1 > mod2 else p2
+
+    # Rule 5: Degree advancement (PVR Ch. 15 p.203: nodes move backwards: 30 - deg)
     adv1 = 30.0 - planets[p1]["degree_in_sign"] if p1 in ("Rahu", "Ketu") else planets[p1]["degree_in_sign"]
     adv2 = 30.0 - planets[p2]["degree_in_sign"] if p2 in ("Rahu", "Ketu") else planets[p2]["degree_in_sign"]
     return p1 if adv1 >= adv2 else p2

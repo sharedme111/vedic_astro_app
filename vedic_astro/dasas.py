@@ -1,6 +1,7 @@
 """
 Vedic Dasa Systems:
   - Vimshottari Dasa (120 years from birth: Mahadasa, Antardasa, Pratyantardasa - BPHS Ch. 46)
+  - Ashtottari Dasa (108 years, 8 planets - BPHS Ch. 46 / PVR Ch. 17 Table 39)
   - Yogini Dasa (36 years, 8 Yoginis - BPHS Ch. 46)
   - Parasari/Jaimini Chara Dasa (Rasi Dasa - BPHS Ch. 46 / PVR Narasimha Rao Ch. 17)
 """
@@ -234,6 +235,31 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
             "sign_index": s,
             "lord": lord,
             "years": yrs,
+            "cycle": 1,
+            "start": st.strftime("%Y-%m-%d"),
+            "end": en.strftime("%Y-%m-%d"),
+        })
+        cursor = en
+
+    # 2nd cycle (PVR Ch. 18 p. 235): duration = 12 - cycle1_years (capped at 120y paramayush)
+    first_cycle_total = sum(p["years"] for p in periods)
+    horizon_dt = _add_years(birth_dt, 120.0, year_days)
+    second_cycle = []
+    for p1 in list(periods):
+        if cursor >= horizon_dt:
+            break
+        yrs2 = 12 - p1["years"]
+        if yrs2 <= 0:
+            continue
+        st = cursor
+        en = min(_add_years(st, yrs2, year_days), horizon_dt)
+        eff_y = round((en - st).total_seconds() / (86400.0 * year_days), 2)
+        second_cycle.append({
+            "sign": p1["sign"],
+            "sign_index": p1["sign_index"],
+            "lord": p1["lord"],
+            "years": eff_y,
+            "cycle": 2,
             "start": st.strftime("%Y-%m-%d"),
             "end": en.strftime("%Y-%m-%d"),
         })
@@ -242,5 +268,140 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
     return {
         "system": "Chara Dasa (Jaimini / Parasari Rasi Dasa)",
         "direction": "Direct" if step == 1 else "Reverse",
+        "first_cycle_years": first_cycle_total,
         "periods": periods,
+        "second_cycle": second_cycle,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Ashtottari Dasa (108 Years, 8 Planets — BPHS Vol. 2 Ch. 46 & PVR Ch. 17 Table 39)
+# ---------------------------------------------------------------------------
+# Exact arcs starting from Ardra (66°40' = 200/3 deg):
+# (planet, years, start_deg_from_ardra, arc_len_deg)
+ASHTOTTARI_ORDER = [
+    ("Sun",     6,  53.0 + 1.0 / 3.0),   # Ardra, Punarvasu, Pushya, Ashlesha (66°40' - 120°00')
+    ("Moon",    15, 40.0),               # Magha, P.Phalguni, U.Phalguni      (120°00' - 160°00')
+    ("Mars",    8,  53.0 + 1.0 / 3.0),   # Hasta, Chitra, Swati, Vishakha     (160°00' - 213°20')
+    ("Mercury", 17, 40.0),               # Anuradha, Jyeshtha, Mula           (213°20' - 253°20')
+    ("Saturn",  10, 40.0),               # P.Ashadha, U.Ashadha, Shravana     (253°20' - 293°20')
+    ("Jupiter", 19, 40.0),               # Dhanishtha, Shatabhisha, P.Bhadra  (293°20' - 333°20')
+    ("Rahu",    12, 53.0 + 1.0 / 3.0),   # U.Bhadra, Revati, Ashwini, Bharani (333°20' - 26°40')
+    ("Venus",   21, 40.0),               # Krittika, Rohini, Mrigashira       (26°40'  - 66°40')
+]
+
+
+def check_ashtottari_applicability(asc_sign: int, planets: dict, panchanga: dict) -> dict:
+    """
+    Check classical BPHS Ch. 46 applicability conditions for Ashtottari Dasa:
+      1. Rahu in Kendra (4, 7, 10) or Trikona (5, 9) from Lagna Lord (and NOT in Lagna).
+      2. Daytime birth in Krishna Paksha OR Nighttime birth in Shukla Paksha.
+    """
+    from .constants import SIGN_LORDS
+    lag_lord = SIGN_LORDS[asc_sign]
+    rahu_s = planets["Rahu"]["sign_index"]
+    ll_s = planets[lag_lord]["sign_index"]
+    rahu_from_ll = ((rahu_s - ll_s) % 12) + 1
+    cond_rahu = (rahu_s != asc_sign) and (rahu_from_ll in (4, 5, 7, 9, 10))
+
+    paksha = panchanga["tithi"]["paksha"]
+    is_day = panchanga["is_day_birth"]
+    cond_paksha = (is_day and "Krishna" in paksha) or ((not is_day) and "Shukla" in paksha)
+
+    reasons = []
+    if cond_rahu:
+        reasons.append(f"Rahu is in H{rahu_from_ll} from Lagna lord ({lag_lord}) and outside Lagna")
+    if cond_paksha:
+        reasons.append(f"{'Day' if is_day else 'Night'} birth during {paksha}")
+
+    return {
+        "applicable": cond_rahu or cond_paksha,
+        "rahu_condition": cond_rahu,
+        "paksha_condition": cond_paksha,
+        "reasons": reasons,
+    }
+
+
+def compute_ashtottari_dasa(
+    birth_dt: datetime.datetime,
+    moon_lon: float,
+    year_days: float = 365.2425,
+    applicability: dict = None,
+) -> dict:
+    """
+    Compute full 108-year Ashtottari Mahadasa & Antardasa timeline from birth
+    (BPHS Vol. 2 Ch. 46 & P.V.R. Narasimha Rao Ch. 17 Table 39).
+    """
+    ardra_start = 66.0 + 2.0 / 3.0  # 66°40'
+    offset_from_ardra = norm360(moon_lon - ardra_start)
+
+    acc = 0.0
+    start_idx = 0
+    traversed_frac = 0.0
+    for idx, (lord, yrs, span) in enumerate(ASHTOTTARI_ORDER):
+        if offset_from_ardra < acc + span or idx == len(ASHTOTTARI_ORDER) - 1:
+            start_idx = idx
+            traversed_frac = max(0.0, min(1.0 - 1e-12, (offset_from_ardra - acc) / span))
+            break
+        acc += span
+
+    first_lord, first_yrs, _ = ASHTOTTARI_ORDER[start_idx]
+    balance_years = first_yrs * (1.0 - traversed_frac)
+    md_cursor = _add_years(birth_dt, -(first_yrs * traversed_frac), year_days)
+    horizon_dt = _add_years(birth_dt, 108.0, year_days)
+    total_slots = 9 if traversed_frac > 1e-6 else 8
+
+    mahadasas = []
+    for i in range(total_slots):
+        idx = (start_idx + i) % 8
+        md_lord, md_yrs, _ = ASHTOTTARI_ORDER[idx]
+        md_start = md_cursor
+        md_end_full = _add_years(md_start, md_yrs, year_days)
+        md_end = min(md_end_full, horizon_dt) if i == 8 else md_end_full
+
+        antardasas = []
+        ad_cursor = md_start
+        for j in range(8):
+            ad_idx = (idx + j) % 8
+            ad_lord, ad_base_yrs, _ = ASHTOTTARI_ORDER[ad_idx]
+            ad_yrs = (md_yrs * ad_base_yrs) / 108.0
+            ad_start = ad_cursor
+            ad_end_full = _add_years(ad_start, ad_yrs, year_days)
+            ad_end = min(ad_end_full, md_end)
+            if ad_end > birth_dt and ad_start < md_end:
+                eff_s = max(ad_start, birth_dt)
+                eff_y = (ad_end - eff_s).total_seconds() / (86400.0 * year_days)
+                antardasas.append({
+                    "lord": ad_lord,
+                    "start": eff_s.strftime("%Y-%m-%d"),
+                    "end": ad_end.strftime("%Y-%m-%d"),
+                    "start_dt": eff_s,
+                    "end_dt": ad_end,
+                    "years": round(eff_y, 4),
+                })
+            ad_cursor = ad_end_full
+
+        eff_md_s = max(md_start, birth_dt)
+        eff_md_y = (md_end - eff_md_s).total_seconds() / (86400.0 * year_days)
+        mahadasas.append({
+            "lord": md_lord,
+            "full_years": md_yrs,
+            "effective_years": round(eff_md_y, 4),
+            "is_remainder": (i == 8),
+            "start": eff_md_s.strftime("%Y-%m-%d"),
+            "end": md_end.strftime("%Y-%m-%d"),
+            "start_dt": eff_md_s,
+            "end_dt": md_end,
+            "antardasas": antardasas,
+        })
+        md_cursor = md_end_full
+
+    return {
+        "system": "Ashtottari Dasa (108 years)",
+        "birth_balance_lord": first_lord,
+        "birth_balance_years": round(balance_years, 4),
+        "span_start": birth_dt.strftime("%Y-%m-%d"),
+        "span_end": horizon_dt.strftime("%Y-%m-%d"),
+        "applicability": applicability or {"applicable": True, "reasons": []},
+        "mahadasas": mahadasas,
     }
