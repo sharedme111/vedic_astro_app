@@ -38,6 +38,7 @@ def main():
     parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
     parser.add_argument("--theme", default="celestial", choices=["celestial", "midnight", "classic"], help="Visual theme for HTML export")
     parser.add_argument("--guide", action="store_true", help="Print a plain-English 4-step beginner walkthrough before the report")
+    parser.add_argument("--candid", action="store_true", help="Print the unfiltered, zero-sugarcoating classical astrologer audit")
     parser.add_argument("--json", dest="json_out", help="Export full horoscope JSON to file")
     parser.add_argument("--html", dest="html_out", help="Export standalone HTML report with SVG charts to file")
     parser.add_argument("--list-cities", nargs="?", const="", metavar="QUERY", help="List built-in WORLD_CITIES (optionally filtered by QUERY)")
@@ -123,6 +124,18 @@ def main():
             print(f"  Step {st['step']} [{st['badge']}] {st['title']}:\n    {st['text']}")
         print()
     print(chart.text_report())
+    if args.candid:
+        ca = chart.get_candid_report()
+        print('\n=== ' + ca['headline'].upper() + ' ===')
+        print('  Badhaka   :', ca['badhaka']['summary'])
+        print('  Gandanta  :', ', '.join(f"{g['body']}({g['degree']}° {g['sign']})" for g in ca['gandanta']) or 'None')
+        print('  MrityuBhag:', ', '.join(f"{m['body']}({m['degree']}° {m['sign']})" for m in ca['mrityu_bhaga']) or 'None')
+        print('  22nd Drek :', ca['crisis_triggers']['khara_22nd_drekkana']['sign'], '(Lord:', ca['crisis_triggers']['khara_22nd_drekkana']['lord'] + ')')
+        print('  Balarishta:', ca['balarishta']['verdict'])
+        for pil in ca['life_pillars']:
+            print(f"\n  [{pil['pillar']}]")
+            for pr in pil['pros']: print(f'    + {pr}')
+            for co in pil['cons']: print(f'    ! {co}')
     if args.transits:
         tr = chart.get_transits()
         print(f"\n--- GOCHARA TRANSITS ({tr['date']}) | {tr['sade_sati_status']} ---")

@@ -1,20 +1,33 @@
 """
-Bhava Chalit (Equal & Sripati Porphyry House Cusps) and Bhava Bala (BPHS Vol. 1 Ch. 27 v.26-31).
+Bhava Chalit (Equal & Sripati Porphyry House Cusps) and Exact Bhava Bala
+per BPHS Vol. 1 Ch. 27 v.26-31 (p. 285):
+  - Exact continuous Bhava Digbala with Cancer & Scorpio grouped together (deduct Ascendant -> peak H7)
+  - Bhavadhipati Bala (lord's Shadbala)
+  - Bhava Drishti Bala (benefic/malefic aspects on Bhava Madhya)
+  - BPHS v.30 Occupancy Bonus (+60V Jupiter/Mercury, -60V Saturn/Mars/Sun) & v.31 Day/Night Rising Bonus (+15V)
 """
 
-from .constants import SIGNS, SIGN_LORDS, PLANETS_7, PLANETS_9
-from .ephemeris import norm360, sign_dms_str
+from .constants import SIGNS, SIGN_LORDS, SIGN_RISING, PLANETS_7, PLANETS_9
+from .ephemeris import norm360, norm180, sign_dms_str
 from .strengths import _parasari_drishti_virupas
 
 
-def _sign_digbala_peak_house(sign_idx: int, deg_in_sign: float) -> int:
+def _zero_cusp_index_bphs27(sign_idx: int, deg_in_sign: float) -> int:
+    """
+    Return 0-based zero-strength cusp index (0=H1 Asc, 3=H4 IC, 6=H7 Dsc, 9=H10 MC)
+    verbatim from BPHS Vol. 1 Ch. 27 v.26-29 (p. 285):
+      - Gemini(2), Virgo(5), Libra(6), Aquarius(10), 1st half Sagittarius(8) -> deduct 7th (idx 6) -> peak H1
+      - Aries(0), Taurus(1), Leo(4), 2nd half Sagittarius(8), 1st half Capricorn(9) -> deduct 4th (idx 3) -> peak H10
+      - Cancer(3) and Scorpio(7) -> deduct 1st/Ascendant (idx 0) -> peak H7
+      - 2nd half Capricorn(9) and Pisces(11) -> deduct 10th/MC (idx 9) -> peak H4
+    """
     if sign_idx in (2, 5, 6, 10) or (sign_idx == 8 and deg_in_sign < 15.0):
-        return 1   # Nara (Human)
-    if sign_idx in (3, 11) or (sign_idx == 9 and deg_in_sign >= 15.0):
-        return 4   # Jalachara (Watery)
-    if sign_idx == 7:
-        return 7   # Keeta (Insect)
-    return 10      # Chatushpada (Quadruped)
+        return 6   # Deduct 7th (Descendant)
+    if sign_idx in (0, 1, 4) or (sign_idx == 8 and deg_in_sign >= 15.0) or (sign_idx == 9 and deg_in_sign < 15.0):
+        return 3   # Deduct 4th (Nadir / IC)
+    if sign_idx in (3, 7):
+        return 0   # Deduct 1st (Ascendant)
+    return 9       # Deduct 10th (Midheaven / MC): 2nd half Capricorn & Pisces
 
 
 def compute_bhava_chalit(asc_lon: float, mc_lon: float, planets: dict, system: str = "sripati") -> dict:
@@ -81,7 +94,20 @@ def compute_bhava_chalit(asc_lon: float, mc_lon: float, planets: dict, system: s
     }
 
 
-def compute_bhava_bala(bhava_chalit: dict, planets: dict, shadbala: dict, drig_school: str = "bphs") -> list:
+def compute_bhava_bala(
+    bhava_chalit: dict,
+    planets: dict,
+    shadbala: dict,
+    drig_school: str = "bphs",
+    is_day_birth: bool = True,
+) -> list:
+    """
+    Compute exact BPHS Vol. 1 Ch. 27 v.26-31 Bhava Bala for Houses 1..12:
+      - Bhavadhipati Bala (lord's Shadbala)
+      - Continuous Bhava Digbala = |bhava_madhya - zero_cusp_lon| / 3.0 (0..60V)
+      - Bhava Drishti Bala (benefic/malefic aspects on Bhava Madhya)
+      - Occupancy & Rising-Mode note (BPHS v.30-31: +60V Me/Ju, -60V Sa/Ma/Su, +15V rising match)
+    """
     moon_sun_diff = norm360(planets["Moon"]["longitude"] - planets["Sun"]["longitude"])
     moon_is_ben = moon_sun_diff < 180.0
     merc_s = planets["Mercury"]["sign_index"]
@@ -91,16 +117,21 @@ def compute_bhava_bala(bhava_chalit: dict, planets: dict, shadbala: dict, drig_s
     benefics = {"Jupiter", "Venus"} | ({"Moon"} if moon_is_ben else set()) | ({"Mercury"} if merc_is_ben else set())
     use_std = (drig_school or "bphs").strip().lower() in ("standard", "astrosage", "raman")
 
+    cusps = bhava_chalit["cusps"]
+    ph_map = bhava_chalit["planet_houses"]
     rows = []
-    for c in bhava_chalit["cusps"]:
+
+    for c in cusps:
         h, m_lon, s_idx = c["house"], c["madhya_lon"], c["madhya_sign_index"]
         lord = SIGN_LORDS[s_idx]
         adhipati_bala = shadbala[lord]["total_virupas"]
-        peak_h = _sign_digbala_peak_house(s_idx, m_lon % 30.0)
-        zero_h = ((peak_h + 5) % 12) + 1
-        dist_h = min((h - zero_h) % 12, (zero_h - h) % 12)
-        dig_bala = dist_h * 10.0
 
+        # Exact continuous longitudinal Bhava Digbala (BPHS Ch. 27 v.26-29)
+        zero_idx = _zero_cusp_index_bphs27(s_idx, m_lon % 30.0)
+        zero_lon = cusps[zero_idx]["madhya_lon"]
+        dig_bala = abs(norm180(m_lon - zero_lon)) / 3.0
+
+        # Bhava Drishti Bala
         drishti_bala = 0.0
         for p in PLANETS_7:
             asp = _parasari_drishti_virupas(p, norm360(m_lon - planets[p]["longitude"]))
@@ -109,16 +140,31 @@ def compute_bhava_bala(bhava_chalit: dict, planets: dict, shadbala: dict, drig_s
             else:
                 drishti_bala -= 0.25 * asp
 
+        # BPHS Ch. 27 v.30-31 Occupancy & Day/Night Rising bonus
+        occupants = [p for p in PLANETS_7 if ph_map[p]["chalit_house"] == h]
+        occ_bonus = 0.0
+        for op in occupants:
+            if op in ("Jupiter", "Mercury"):
+                occ_bonus += 60.0
+            elif op in ("Saturn", "Mars", "Sun"):
+                occ_bonus -= 60.0
+        rising_mode = SIGN_RISING[s_idx]
+        rising_bonus = 15.0 if ((is_day_birth and rising_mode == "Seershodaya") or ((not is_day_birth) and rising_mode == "Prishtodaya")) else 0.0
+
         total_v = adhipati_bala + dig_bala + drishti_bala
+        total_with_occ = total_v + occ_bonus + rising_bonus
         rows.append({
             "house": h, "sign": SIGNS[s_idx], "lord": lord,
             "bhavadhipati_bala": round(adhipati_bala, 2),
             "bhava_digbala": round(dig_bala, 2),
             "bhava_drishti_bala": round(drishti_bala, 2),
+            "bphs_occ_rising_bonus": round(occ_bonus + rising_bonus, 2),
             "total_virupas": round(total_v, 2),
             "total_rupas": round(total_v / 60.0, 2),
+            "total_bphs_full_rupas": round(total_with_occ / 60.0, 2),
             "rank": 0,
         })
-    for rk, idx in enumerate(sorted(range(12), key=lambda i: rows[i]["total_virupas"], reverse=True), 1):
+
+    for rk, idx in enumerate(sorted(range(12), key=lambda i: rows[idx if False else i]["total_virupas"], reverse=True), 1):
         rows[idx]["rank"] = rk
     return rows

@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "1.7.0")
+        self.assertEqual(__version__, "1.8.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "1.7.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "1.8.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "1.7.0")
+                self.assertEqual(health["version"], "1.8.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -786,7 +786,7 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertEqual(len(c.sudasa["periods"]), 12)
         self.assertEqual(len(c.drigdasa["periods"]), 12)
         self.assertEqual(len(c.shoola_dasa["periods"]), 12)
-        self.assertEqual(len(c.conditional_dasas), 5)
+        self.assertEqual(len(c.conditional_dasas), 8)
         # Pratyantar Dashas populated inside Vimshottari Antardasas & Chara Antardasas populated
         self.assertIn("pratyantardasas", c.vimshottari["mahadasas"][0]["antardasas"][0])
         self.assertEqual(len(c.chara_dasa["periods"][0]["antardasas"]), 12)
@@ -852,7 +852,109 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v1.7.0", body)
+                self.assertIn("v1.8.0", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+    # --- v1.8.0 Verbatim Book-Logic Fixes & Genuine Unfiltered Astrologer Audit Tests ---
+
+    def test_v180_kalachakra_all_4_pvr_tables_44_to_47(self):
+        from vedic_astro.advanced_dasas import compute_kalachakra_dasa
+        dt = datetime.datetime(2000, 1, 1, 12, 0)
+        # Table 44 Savya-1: Ashwini (0) Pada 1 -> Ar..Sg (100y), Deha=Aries, Jeeva=Sagittarius
+        k_s1 = compute_kalachakra_dasa(dt, 0.5)
+        self.assertIn("Savya-1", k_s1["group"])
+        self.assertEqual(k_s1["deha"], "Aries")
+        self.assertEqual(k_s1["jeeva"], "Sagittarius")
+        self.assertEqual(k_s1["paramayush"], 100)
+
+        # Table 45 Savya-2: Bharani (1) Pada 1 (13.333..16.666 deg) -> Sc..Pi (100y), Deha=Scorpio, Jeeva=Pisces
+        k_s2 = compute_kalachakra_dasa(dt, 14.0)
+        self.assertIn("Savya-2", k_s2["group"])
+        self.assertEqual(k_s2["deha"], "Scorpio")
+        self.assertEqual(k_s2["jeeva"], "Pisces")
+        self.assertEqual(k_s2["paramayush"], 100)
+
+        # Table 46 Apasavya-1: Rohini (3) Pada 1 (40.0..43.333 deg) -> Sg..Cn (86y), Deha=Cancer, Jeeva=Sagittarius
+        k_a1 = compute_kalachakra_dasa(dt, 40.5)
+        self.assertIn("Apasavya-1", k_a1["group"])
+        self.assertEqual(k_a1["deha"], "Cancer")
+        self.assertEqual(k_a1["jeeva"], "Sagittarius")
+        self.assertEqual(k_a1["paramayush"], 86)
+
+        # Table 47 Apasavya-2: Mrigashira (4) Pada 1 (53.333..56.666 deg) -> Pi..Cn (86y), Deha=Cancer, Jeeva=Pisces
+        k_a2 = compute_kalachakra_dasa(dt, 54.0)
+        self.assertIn("Apasavya-2", k_a2["group"])
+        self.assertEqual(k_a2["deha"], "Cancer")
+        self.assertEqual(k_a2["jeeva"], "Pisces")
+        self.assertEqual(k_a2["paramayush"], 86)
+
+    def test_v180_bhava_bala_bphs27_cancer_scorpio_and_occ_bonus(self):
+        from vedic_astro.bhava import _zero_cusp_index_bphs27
+        # BPHS Ch. 27 v.26-29: Cancer (3) and Scorpio (7) both deduct Ascendant (idx 0 -> peak H7)
+        self.assertEqual(_zero_cusp_index_bphs27(3, 10.0), 0)
+        self.assertEqual(_zero_cusp_index_bphs27(7, 10.0), 0)
+        # Pisces (11) & 2nd half Capricorn (9) deduct 10th/MC (idx 9 -> peak H4)
+        self.assertEqual(_zero_cusp_index_bphs27(11, 10.0), 9)
+        self.assertEqual(_zero_cusp_index_bphs27(9, 20.0), 9)
+        # 1st half Capricorn (9) deducts 4th/IC (idx 3 -> peak H10)
+        self.assertEqual(_zero_cusp_index_bphs27(9, 10.0), 3)
+        # Verify BPHS v.30-31 occupancy/rising bonus fields present on Bhava Bala rows
+        for row in self.chart_dishant.bhava_bala:
+            self.assertIn("bphs_occ_rising_bonus", row)
+            self.assertIn("total_bphs_full_rupas", row)
+
+    def test_v180_all_8_bphs46_conditional_dasas_and_pranapada(self):
+        names = [cd["name"] for cd in self.chart_dishant.conditional_dasas]
+        for expected in ("Shodasottari", "Dwadashottari", "Panchottari", "Satabdika",
+                         "Chaturashitisama", "Dwisaptatisama", "Shashtihayani", "Shattrimshatsama"):
+            self.assertTrue(any(expected in n for n in names), f"Missing conditional dasa: {expected}")
+        # Pranapada verdict per BPHS Ch. 3 v.74 must be populated
+        pp = self.chart_dishant.special_lagnas["Pranapada"]
+        self.assertIn("verdict", pp)
+        self.assertIn("house", pp)
+
+    def test_v180_candid_unfiltered_astrologer_report_and_api(self):
+        ca = self.chart_dishant.get_candid_report(datetime.datetime(2026, 12, 22, 12, 0))
+        # Dishant (Pisces Dual Lagna): Badhaka is H7 Virgo, Badhakesh = Mercury
+        self.assertEqual(ca["badhaka"]["badhaka_house"], 7)
+        self.assertEqual(ca["badhaka"]["badhakesh"], "Mercury")
+        # Dishant has Moon (0°31' Ar), Jupiter (1°10' Ar), and Sun (2°03' Sg) in Gandanta!
+        gand_bodies = {g["body"] for g in ca["gandanta"]}
+        self.assertIn("Moon", gand_bodies)
+        self.assertIn("Jupiter", gand_bodies)
+        self.assertIn("Sun", gand_bodies)
+        # Conjunctions must detect Aries stellium (Moon, Jupiter, Saturn) & Capricorn Mars-Ketu
+        conj_sets = [set(g["planets"]) for g in ca["conjunctions"]]
+        self.assertTrue(any({"Moon", "Jupiter", "Saturn"}.issubset(s) for s in conj_sets))
+        self.assertTrue(any({"Mars", "Ketu"}.issubset(s) for s in conj_sets))
+        # 6 unfiltered life pillars + complete classical encyclopedias
+        self.assertEqual(len(ca["life_pillars"]), 6)
+        for pil in ca["life_pillars"]:
+            self.assertTrue(len(pil["pros"]) >= 1)
+            self.assertTrue(len(pil["cons"]) >= 1)
+        self.assertEqual(len(ca["sign_encyclopedia"]), 12)
+        self.assertEqual(len(ca["planet_encyclopedia"]), 9)
+
+        # Live /api/candid endpoint & #t-candid tab check
+        import web_app
+        server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/candid?trDate=2026-12-22") as r:
+                data = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(data["badhaka"]["badhakesh"], "Mercury")
+                self.assertEqual(len(data["life_pillars"]), 6)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as r:
+                body = r.read().decode("utf-8")
+                self.assertIn("Unfiltered Audit", body)
+                self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
+                self.assertIn("v1.8.0", body)
         finally:
             server.shutdown()
             server.server_close()

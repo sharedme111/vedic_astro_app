@@ -38,7 +38,7 @@ def build_strengths_extras_html(d: dict, tip_fn) -> str:
         bb_rows.append(
             f"<tr><td><span class='house-pill'>H{b['house']}</span></td><td>{_esc(b['sign'])}</td><td>{b['lord']}</td>"
             f"<td class='mono'>{b['bhavadhipati_bala']:.1f}</td><td class='mono'>{b['bhava_digbala']:.1f}</td>"
-            f"<td class='mono'>{b['bhava_drishti_bala']:+.1f}</td><td class='mono'><b>{b['total_rupas']:.2f}R</b></td>"
+            f"<td class='mono'>{b['bhava_drishti_bala']:+.1f}</td><td class='mono'>{b.get('bphs_occ_rising_bonus', 0):+.0f}</td><td class='mono'><b>{b['total_rupas']:.2f}R</b> <span class='muted'>({b.get('total_bphs_full_rupas', b['total_rupas']):.2f}R)</span></td>"
             f"<td><span class='badge {rk_cls}'>#{b['rank']}</span></td></tr>"
         )
 
@@ -80,7 +80,7 @@ def build_strengths_extras_html(d: dict, tip_fn) -> str:
         f'<tbody>{bc_rows}</tbody></table></div></div>'
         '</div>'
         f'<div class="card"><h3>{tip_fn("Bhava Bala — 12-House Strength (BPHS Ch. 27)", "bhava_bala")}</h3>'
-        '<div style="overflow-x:auto"><table><thead><tr><th>House</th><th>Sign</th><th>Lord</th><th>Bhavadhipati</th><th>Bhava Dig</th><th>Bhava Drishti</th><th>Total Rupas</th><th>Rank</th></tr></thead>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>House</th><th>Sign</th><th>Lord</th><th>Bhavadhipati</th><th>Bhava Dig</th><th>Bhava Drishti</th><th>Occ/Rise</th><th>Total (Full BPHS)</th><th>Rank</th></tr></thead>'
         f'<tbody>{"".join(bb_rows)}</tbody></table></div></div>'
         '<div class="card"><h3>Vaiseshikamsa (Varga Bheda) &amp; Lajjitadi Avasthas</h3>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Planet</th><th>Shadvarga (6)</th><th>Saptavarga (7)</th><th>Dasavarga (10)</th><th>Shodasavarga (16)</th><th>Lajjitadi Avastha</th></tr></thead>'
@@ -426,4 +426,126 @@ def build_remedies_tab_html(d: dict, muhurta: dict, sensitivity: list, guide_htm
         f'<div style="overflow-x:auto"><table><thead><tr><th>Shift</th><th>Time</th><th>Lagna</th><th>D-9</th><th>D-10</th><th>D-24</th><th>D-60</th><th>Changed</th></tr></thead><tbody>{sens_rows}</tbody></table></div></div>'
         '</div>'
         f'<div class="card"><h3>BPHS Ch. 24 Bhava-Lord-in-House Effects (All 12 House Lords)</h3><div class="two-col">{bl_cards}</div></div>'
+    )
+
+
+def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
+    """Render the complete Genuine, Unfiltered Astrologer Report tab + Classical Book Reference Tables."""
+    rf = candid["quick_risk_flags"]
+    badh = candid["badhaka"]
+    trig = candid["crisis_triggers"]
+    bal = candid["balarishta"]
+
+    # Risk Flag Summary Chips
+    flag_items = [
+        ("Weak Shadbala (<1.0x)", ", ".join(rf["weak_shadbala"]) or "None", "danger" if rf["weak_shadbala"] else "ok"),
+        ("Debilitated Planets", ", ".join(rf["debilitated"]) or "None", "danger" if rf["debilitated"] else "ok"),
+        ("Combust (Kopa)", ", ".join(rf["combust"]) or "None", "warn" if rf["combust"] else "ok"),
+        ("Low SAV Houses (<25)", ", ".join(rf["low_sav_houses"]) or "None", "warn" if rf["low_sav_houses"] else "ok"),
+        ("High SAV Houses (30+)", ", ".join(rf["high_sav_houses"]) or "None", "ok"),
+        ("Challenging Yogas", ", ".join(rf["challenging_yogas"]) or "None", "warn" if rf["challenging_yogas"] else "ok"),
+    ]
+    flag_cards = "".join(
+        f"<div class='cheat-card'><div class='muted' style='font-size:10.5px;text-transform:uppercase;font-weight:700'>{_esc(k)}</div>"
+        f"<div style='margin-top:4px'><span class='badge {cls}'>{_esc(v)}</span></div></div>"
+        for k, v, cls in flag_items
+    )
+
+    # 6-Pillar Unfiltered Life Audit Cards
+    pillar_cards = []
+    for p in candid["life_pillars"]:
+        pros_li = "".join(f"<li>{_esc(x)}</li>" for x in p["pros"])
+        cons_li = "".join(f"<li>{_esc(x)}</li>" for x in p["cons"])
+        pillar_cards.append(
+            "<div class='item-card'>"
+            f"<div class='item-head'><b style='font-size:14.5px;color:var(--heading)'>{_esc(p['pillar'])}</b></div>"
+            "<div class='two-col' style='margin-top:8px;gap:10px'>"
+            f"<div style='background:rgba(22,163,74,0.08);border:1px solid rgba(22,163,74,0.28);border-radius:8px;padding:9px 11px'>"
+            f"<b style='font-size:12px;color:#15803d'>&#10003; Real Strengths</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{pros_li}</ul></div>"
+            f"<div style='background:rgba(220,38,38,0.07);border:1px solid rgba(220,38,38,0.28);border-radius:8px;padding:9px 11px'>"
+            f"<b style='font-size:12px;color:#b91c1c'>&#9888; Hard Truths &amp; Vulnerabilities</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{cons_li}</ul></div>"
+            "</div>"
+            f"<div style='margin-top:8px;font-size:12.5px'><b>Direct Guidance:</b> {_esc(p['advice'])}</div>"
+            "</div>"
+        )
+
+    # Gandanta & Mrityu Bhaga rows
+    gand_html = "".join(
+        f"<div class='item-card'><div class='item-head'><b>{_esc(g['body'])} ({g['degree']}&deg; {_esc(g['sign'])})</b> "
+        f"<span class='badge danger'>{_esc(g['intensity'])}</span></div>"
+        f"<div class='muted' style='font-size:11.5px'>{_esc(g['junction'])}</div>"
+        f"<p style='margin:4px 0 0;font-size:12.5px'>{_esc(g['note'])}</p></div>"
+        for g in candid["gandanta"]
+    ) or "<p class='muted'>No planets or Lagna fall in Water–Fire Gandanta junctions.</p>"
+
+    mb_html = "".join(
+        f"<div class='item-card'><div class='item-head'><b>{_esc(m['body'])} ({m['degree']}&deg; {_esc(m['sign'])})</b> "
+        f"<span class='badge danger'>Mrityu Bhaga {m['mrityu_degree']}&deg; (orb {m['orb']}&deg;)</span></div>"
+        f"<p style='margin:4px 0 0;font-size:12.5px'>{_esc(m['note'])}</p></div>"
+        for m in candid["mrityu_bhaga"]
+    ) or "<p class='muted'>No planets or Lagna fall within &plusmn;1&deg; of their Mrityu Bhaga degree.</p>"
+
+    # Balarishta & Antidotes
+    bal_risks = "".join(f"<li>{_esc(x)}</li>" for x in bal["risks"]) or "<li>No classical BPHS Ch. 9 Balarishta or Dina-Mrityu/Roga triggered.</li>"
+    bal_ants = "".join(f"<li>{_esc(x)}</li>" for x in bal["antidotes"]) or "<li>No specific Kendra benefic antidote active; rely on discipline and health routines.</li>"
+
+    # Planetary Conjunctions (Phaladeepika Ch. 18)
+    conj_cards = []
+    for grp in candid["conjunctions"]:
+        st_tag = " <span class='badge indigo'>Stellium</span>" if grp["is_stellium"] else ""
+        pair_blocks = "".join(
+            f"<div style='margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);font-size:12.5px'>"
+            f"<b>{_esc(pr['title'])}</b> <span class='badge warn'>{_esc(pr['intensity'])} ({pr['separation_deg']}&deg;)</span><br>{_esc(pr['reading'])}</div>"
+            for pr in grp["pairs"]
+        )
+        conj_cards.append(
+            f"<div class='item-card'><div class='item-head'><b>House {grp['house']} ({_esc(grp['sign'])}): {_esc(', '.join(grp['planets']))}</b>{st_tag}</div>{pair_blocks}</div>"
+        )
+    conj_html = "".join(conj_cards) or "<p class='muted'>No multi-planet conjunctions in Rasi chart.</p>"
+
+    # Complete Classical Reference Tables (BPHS Ch. 3-4 & Phaladeepika Ch. 1-2, 14)
+    pl_ref_rows = "".join(
+        f"<tr><td><b>{_esc(p['planet'])}</b></td><td>{_esc(p['nature'])}</td><td>{_esc(p['cabinet'])}</td>"
+        f"<td>{_esc(p['guna'])} / {_esc(p['element'])}</td><td>{_esc(p['exalt'])} / {_esc(p['debil'])}</td>"
+        f"<td>{_esc(p['dhatu'])}</td><td style='font-size:12px'>{_esc(p['diseases'])}</td></tr>"
+        for p in candid["planet_encyclopedia"]
+    )
+    sg_ref_rows = "".join(
+        f"<tr><td class='mono'>{s['num']}</td><td><b>{_esc(s['name'])}</b> <span class='muted'>({_esc(s['sanskrit'])})</span></td>"
+        f"<td>{_esc(s['lord'])}</td><td>{_esc(s['element'])} / {_esc(s['modality'])}</td>"
+        f"<td>{_esc(s['rising'])}</td><td>{_esc(s['body_part'])}</td><td>{_esc(s['dosha'])}</td><td>{_esc(s['badhaka'])}</td></tr>"
+        for s in candid["sign_encyclopedia"]
+    )
+
+    return (
+        f'<div class="card">{guide_html}'
+        f'<div class="dasa-banner"><h3 style="margin-bottom:4px">{_esc(candid["headline"])}</h3>'
+        f'<p style="margin:0;font-size:13px">{_esc(candid["honesty_pledge"])}</p></div>'
+        f'<div class="cheat-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">{flag_cards}</div>'
+        '</div>'
+        f'<div class="card"><h3>6-Pillar Unfiltered Life Diagnosis (Strengths vs. Hard Truths)</h3>{"".join(pillar_cards)}</div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>{tip_fn("Badhaka Sthana & Badhakesh (BPHS Vol. 2 Ch. 50)", "badhaka")}</h3>'
+        f'<p style="margin-top:0;font-size:13px">{_esc(badh["summary"])}</p>'
+        f'<h3 style="margin-top:14px">{tip_fn("22nd Drekkana (Khara) & 64th Navamsa", "khara")}</h3>'
+        f'<div class="item-card" style="font-size:12.5px"><b>22nd Drekkana (Khara):</b> {_esc(trig["khara_22nd_drekkana"]["sign"])} (Lord: <b>{_esc(trig["khara_22nd_drekkana"]["lord"])}</b>)<br>{_esc(trig["khara_22nd_drekkana"]["note"])}</div>'
+        f'<div class="item-card" style="font-size:12.5px"><b>64th Navamsa from Moon:</b> {_esc(trig["navamsa_64th_from_moon"]["sign"])} (Lord: <b>{_esc(trig["navamsa_64th_from_moon"]["lord"])}</b>) &bull; <b>From Lagna:</b> {_esc(trig["navamsa_64th_from_lagna"]["sign"])} ({_esc(trig["navamsa_64th_from_lagna"]["lord"])})</div>'
+        '</div>'
+        f'<div class="card"><h3>{tip_fn("Gandanta", "gandanta")} &amp; {tip_fn("Mrityu Bhaga (Fateful Degrees)", "mrityu_bhaga")}</h3>'
+        f'{gand_html}<h3 style="margin-top:14px">Mrityu Bhaga Hits (&plusmn;1&deg;)</h3>{mb_html}</div>'
+        '</div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>Planetary Conjunctions (Phaladeepika Ch. 18)</h3>{conj_html}</div>'
+        f'<div class="card"><h3>Balarishta &amp; Arishta Bhanga (BPHS Ch. 9–10 / Phaladeepika Ch. 13)</h3>'
+        f'<p style="margin-top:0"><span class="badge info">{_esc(bal["verdict"])}</span></p>'
+        f'<b style="font-size:12px;color:#b91c1c">Classical Risk Factors:</b><ul style="margin:4px 0 10px 18px;font-size:12.5px">{bal_risks}</ul>'
+        f'<b style="font-size:12px;color:#15803d">Protective Antidotes (Arishta Bhanga):</b><ul style="margin:4px 0 0 18px;font-size:12.5px">{bal_ants}</ul></div>'
+        '</div>'
+        '<details class="card"><summary><b>Complete Classical Book Reference Tables (BPHS Ch. 3–4 &amp; Phaladeepika Ch. 1–2, 14)</b></summary>'
+        '<h3 style="margin-top:12px">9 Grahas — Classical Attributes &amp; Disease Governance</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Planet</th><th>Nature</th><th>Cabinet</th><th>Guna / Elem</th><th>Exalt / Debil</th><th>Dhatu</th><th>Health / Disease Governance</th></tr></thead>'
+        f'<tbody>{pl_ref_rows}</tbody></table></div>'
+        '<h3 style="margin-top:16px">12 Rasis — Classical Attributes, Rising Mode &amp; Body Parts</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>#</th><th>Sign (Sanskrit)</th><th>Lord</th><th>Elem / Mod</th><th>Rising</th><th>Kalapurusha Body Part</th><th>Dosha</th><th>Badhaka Sign</th></tr></thead>'
+        f'<tbody>{sg_ref_rows}</tbody></table></div></details>'
     )

@@ -42,12 +42,13 @@ from .remedies import (
 )
 from .transits import compute_transits, compute_sade_sati_timeline
 from .tajaka import compute_varshaphal
+from .candid_analysis import build_candid_astrologer_report
 from .charts import render_south_indian_ascii, render_north_indian_svg, render_south_indian_svg
 
 
 class VedicHoroscope:
     """
-    Complete Pure-Python Vedic Astrology (Jyotish) Engine (v1.7.0).
+    Complete Pure-Python Vedic Astrology (Jyotish) Engine (v1.8.0).
     """
 
     def __init__(
@@ -242,7 +243,8 @@ class VedicHoroscope:
             self.planets, system=self.bhava_system,
         )
         self.bhava_bala = compute_bhava_bala(
-            self.bhava_chalit, self.planets, self.shadbala, drig_school=self.drig_school,
+            self.bhava_chalit, self.planets, self.shadbala,
+            drig_school=self.drig_school, is_day_birth=self.panchanga['is_day_birth'],
         )
         self.avasthas = compute_avasthas(self.planets)
         self.lajjitadi_avasthas = compute_lajjitadi_avasthas(self.asc_sign, self.planets)
@@ -363,6 +365,11 @@ class VedicHoroscope:
     def get_guidance(self) -> dict:
         from .guidance import build_personalized_walkthrough
         return build_personalized_walkthrough(self.to_dict())
+
+    def get_candid_report(self, transit_dt: datetime.datetime = None) -> dict:
+        """Return the genuine, unfiltered, zero-sugarcoating classical Jyotish audit."""
+        tr = self.get_transits(transit_dt) if transit_dt is not None else self.get_transits()
+        return build_candid_astrologer_report(self.to_dict(), transit_dict=tr)
 
     def to_dict(self) -> dict:
         def _clean(obj):

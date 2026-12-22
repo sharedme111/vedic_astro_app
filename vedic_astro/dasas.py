@@ -451,7 +451,11 @@ def compute_conditional_nakshatra_dasas(
     birth_dt: datetime.datetime, asc_sign: int, asc_lon: float,
     planets: dict, panchanga: dict, vargas: dict, year_days: float = 365.2425,
 ) -> list:
-    """Evaluate applicability & compute active BPHS Ch. 46 conditional Nakshatra Dasas."""
+    """
+    Evaluate applicability & compute ALL 8 BPHS Vol. 2 Ch. 46 conditional Nakshatra Dasas:
+      1. Shodasottari (116y)   2. Dwadashottari (112y)  3. Panchottari (105y)  4. Satabdika (100y)
+      5. Chaturashitisama (84y) 6. Dwisaptatisama (72y) 7. Shashtihayani (60y) 8. Shattrimshatsama (36y)
+    """
     from .constants import SIGN_LORDS
     moon_lon = planets["Moon"]["longitude"]
     l1 = SIGN_LORDS[asc_sign]
@@ -462,42 +466,117 @@ def compute_conditional_nakshatra_dasas(
     h10_l = planets[l10]["house"]
     is_day = panchanga["is_day_birth"]
     paksha = panchanga["tithi"]["paksha"]
-    d2_asc = vargas["D-2"]["asc_sign"]  # 3=Cancer(Moon Hora), 4=Leo(Sun Hora)
+    d2_asc = vargas["D-2"]["asc_sign"]   # 3=Cancer (Moon Hora), 4=Leo (Sun Hora)
+    d9_asc = vargas["D-9"]["asc_sign"]
+    d12_asc = vargas["D-12"]["asc_sign"]
 
+    # Standard forward-count conditional Dasas
     specs = [
         (
             "Shodasottari Dasa (116y)",
             ("Krishna" in paksha and d2_asc == 3) or ("Shukla" in paksha and d2_asc == 4),
-            "Krishna Paksha in Moon Hora OR Shukla Paksha in Sun Hora",
+            "Krishna Paksha in Moon Hora OR Shukla Paksha in Sun Hora (BPHS Ch. 46 v.24-26)",
             7, [("Sun",11),("Mars",12),("Jupiter",13),("Saturn",14),("Ketu",15),("Moon",16),("Mercury",17),("Venus",18)],
+            False,
         ),
         (
-            "Dwisaptatisama Dasa (72y)",
-            (h1_l == 7) or (h7_l == 1),
-            "Lagna lord in 7th house OR 7th lord in Lagna",
-            18, [("Sun",9),("Moon",9),("Mars",9),("Mercury",9),("Jupiter",9),("Venus",9),("Saturn",9),("Rahu",9)],
+            "Dwadashottari Dasa (112y)",
+            d9_asc in (1, 6),  # Taurus or Libra (Venus Navamsa)
+            "Ascendant in Venus Navamsa — Taurus or Libra D-9 (BPHS Ch. 46 v.27-28)",
+            26, [("Sun",7),("Jupiter",9),("Ketu",11),("Mercury",13),("Rahu",15),("Mars",17),("Saturn",19),("Moon",21)],
+            True,  # Count from Janma Nakshatra to Revati!
+        ),
+        (
+            "Panchottari Dasa (105y)",
+            (asc_sign == 3 and d12_asc == 3),
+            "Cancer Ascendant in Cancer Dwadasamsa D-12 (BPHS Ch. 46 v.29-31)",
+            16, [("Sun",12),("Mercury",13),("Saturn",14),("Mars",15),("Venus",16),("Moon",17),("Jupiter",18)],
+            False,
+        ),
+        (
+            "Satabdika Dasa (100y)",
+            (vargas["D-1"]["asc_sign"] == d9_asc),
+            "Vargottama Ascendant — same sign in D-1 and D-9 (BPHS Ch. 46 v.32-34)",
+            26, [("Sun",5),("Moon",5),("Venus",10),("Mercury",10),("Jupiter",20),("Mars",20),("Saturn",30)],
+            False,
         ),
         (
             "Chaturashitisama Dasa (84y)",
             (h10_l == 10),
-            "10th lord placed in the 10th house",
+            "10th lord placed in the 10th house (BPHS Ch. 46 v.35-36)",
             14, [("Sun",12),("Moon",12),("Mars",12),("Mercury",12),("Jupiter",12),("Venus",12),("Saturn",12)],
+            False,
+        ),
+        (
+            "Dwisaptatisama Dasa (72y)",
+            (h1_l == 7) or (h7_l == 1),
+            "Lagna lord in 7th house OR 7th lord in Lagna (BPHS Ch. 46 v.37-39)",
+            18, [("Sun",9),("Moon",9),("Mars",9),("Mercury",9),("Jupiter",9),("Venus",9),("Saturn",9),("Rahu",9)],
+            False,
         ),
         (
             "Shattrimshatsama Dasa (36y)",
-            (is_day and planets["Sun"]["sign_index"] == asc_sign) or ((not is_day) and planets["Moon"]["sign_index"] == asc_sign),
-            "Day birth with Sun in Lagna OR Night birth with Moon in Lagna",
+            (is_day and d2_asc == 4) or ((not is_day) and d2_asc == 3),
+            "Day birth in Sun Hora (Leo D-2) OR Night birth in Moon Hora (Cancer D-2) (BPHS Ch. 46 v.42-43)",
             21, [("Moon",1),("Sun",2),("Jupiter",3),("Mars",4),("Mercury",5),("Saturn",6),("Venus",7),("Rahu",8)],
-        ),
-        (
-            "Satabdika Dasa (100y)",
-            (vargas["D-1"]["asc_sign"] == vargas["D-9"]["asc_sign"]),
-            "Vargottama Lagna (same Lagna in D-1 and D-9)",
-            26, [("Sun",5),("Moon",5),("Venus",10),("Mercury",10),("Jupiter",20),("Mars",20),("Saturn",30)],
+            False,
         ),
     ]
+
     out = []
-    for name, applicable, cond, start_n, order in specs:
-        res = _calc_nak_dasa_cycle(birth_dt, moon_lon, start_n, order, year_days)
+    nak_span = 360.0 / 27.0
+    lon = norm360(moon_lon)
+    nak_idx = min(26, max(0, int(lon // nak_span)))
+    traversed = max(0.0, min(1.0 - 1e-12, (lon - nak_idx * nak_span) / nak_span))
+
+    for name, applicable, cond, ref_nak, order, rev_to_ref in specs:
+        if rev_to_ref:
+            # Dwadashottari: count inclusively from Janma Nakshatra to Revati (26), mod 8
+            n = len(order)
+            cnt = ((ref_nak - nak_idx) % 27) + 1
+            pos = (cnt - 1) % n
+            first_lord, first_yrs = order[pos]
+            cursor = _add_years(birth_dt, -(first_yrs * traversed), year_days)
+            periods = []
+            for i in range(n):
+                lord, yrs = order[(pos + i) % n]
+                en = _add_years(cursor, yrs, year_days)
+                periods.append({"lord": lord, "years": yrs, "start": max(cursor, birth_dt).strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+                cursor = en
+            res = {"balance_lord": first_lord, "balance_years": round(first_yrs * (1.0 - traversed), 2), "periods": periods}
+        else:
+            res = _calc_nak_dasa_cycle(birth_dt, moon_lon, ref_nak, order, year_days)
         out.append({"name": name, "applicable": applicable, "condition": cond, **res})
+
+    # 8. Shashtihayani Dasa (60y — BPHS Ch. 46 v.40-41: Sun in Ascendant; 8 unequal nakshatra arcs from Ashwini)
+    shashti_arcs = [
+        ("Jupiter", 10, 3), ("Sun", 10, 4), ("Mars", 10, 3), ("Moon", 6, 4),
+        ("Mercury", 6, 3), ("Venus", 6, 4), ("Saturn", 6, 3), ("Rahu", 6, 3),
+    ]
+    acc_n = 0
+    sh_idx, sh_frac = 0, 0.0
+    for idx_s, (pl_s, yrs_s, n_cnt) in enumerate(shashti_arcs):
+        span_deg = n_cnt * nak_span
+        start_deg = acc_n * nak_span
+        if lon < start_deg + span_deg or idx_s == len(shashti_arcs) - 1:
+            sh_idx = idx_s
+            sh_frac = max(0.0, min(1.0 - 1e-12, (lon - start_deg) / span_deg))
+            break
+        acc_n += n_cnt
+    fl_s, fy_s, _ = shashti_arcs[sh_idx]
+    cur_s = _add_years(birth_dt, -(fy_s * sh_frac), year_days)
+    sh_periods = []
+    for i in range(8):
+        pl_s, yrs_s, _ = shashti_arcs[(sh_idx + i) % 8]
+        en_s = _add_years(cur_s, yrs_s, year_days)
+        sh_periods.append({"lord": pl_s, "years": yrs_s, "start": max(cur_s, birth_dt).strftime("%Y-%m-%d"), "end": en_s.strftime("%Y-%m-%d")})
+        cur_s = en_s
+    out.append({
+        "name": "Shashtihayani Dasa (60y)",
+        "applicable": (planets["Sun"]["sign_index"] == asc_sign),
+        "condition": "Sun posited in the Ascendant / 1st house (BPHS Ch. 46 v.40-41)",
+        "balance_lord": fl_s,
+        "balance_years": round(fy_s * (1.0 - sh_frac), 2),
+        "periods": sh_periods,
+    })
     return out

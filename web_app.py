@@ -34,7 +34,7 @@ from vedic_astro.vargas import SHODASHAVARGA_KEYS
 from vedic_astro.web_sections import (
     build_strengths_extras_html, build_advanced_dasas_html,
     build_transits_tab_html, build_varshaphal_tab_html,
-    build_compatibility_tab_html, build_remedies_tab_html,
+    build_compatibility_tab_html, build_remedies_tab_html, build_candid_tab_html,
 )
 
 VALID_THEMES = ("celestial", "midnight", "classic")
@@ -503,8 +503,13 @@ def render_html_report(
     chara_row_list = []
     for p in d["chara_dasa"]["periods"] + d["chara_dasa"].get("second_cycle", []):
         c2_tag = ' <span class="muted">(C2)</span>' if p.get("cycle") == 2 else ""
+        c_ads = p.get("antardasas") or []
+        ad_html = ""
+        if c_ads:
+            ad_items = " &bull; ".join(f"<b>{a['sign'][:3]}</b> ({a['start']}..{a['end']})" for a in c_ads)
+            ad_html = f'<details style="margin:3px 0 0;padding:3px 7px;font-size:11px"><summary class="muted">Antardasas (12)</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
         chara_row_list.append(
-            f"<tr><td><b>{p['sign']}</b>{c2_tag}</td><td>{p['lord']}</td><td class='mono'>{p['years']}y</td>"
+            f"<tr><td><b>{p['sign']}</b>{c2_tag}{ad_html}</td><td>{p['lord']}</td><td class='mono'>{p['years']}y</td>"
             f"<td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
         )
     chara_rows = "".join(chara_row_list)
@@ -1022,6 +1027,9 @@ def render_html_report(
     remedies_tab_html = build_remedies_tab_html(
         d, muh_data, sens_data, _guide_banner("remedies"), _tip
     )
+    from vedic_astro.candid_analysis import build_candid_astrologer_report
+    candid_data = build_candid_astrologer_report(d, transit_dict=tr_data)
+    candid_tab_html = build_candid_tab_html(candid_data, _guide_banner("candid"), _tip)
 
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>'
@@ -1044,6 +1052,7 @@ def render_html_report(
         f'{walkthrough_html}'
         '<div class="tabs">'
         '<button type="button" class="tab-btn active" data-tab="t-overview" onclick="openTab(event,\'t-overview\')">Charts &amp; Planets</button>'
+        '<button type="button" class="tab-btn" data-tab="t-candid" onclick="openTab(event,\'t-candid\')">&#9878; Unfiltered Audit</button>'
         '<button type="button" class="tab-btn" data-tab="t-vargas" onclick="openTab(event,\'t-vargas\')">16 Divisional Charts</button>'
         '<button type="button" class="tab-btn" data-tab="t-strength" onclick="openTab(event,\'t-strength\')">Shadbala &amp; Strengths</button>'
         '<button type="button" class="tab-btn" data-tab="t-ashtaka" onclick="openTab(event,\'t-ashtaka\')">Ashtakavarga (SAV)</button>'
@@ -1096,6 +1105,7 @@ def render_html_report(
         f'<p style="font-size:13.5px"><b>Functional Benefics:</b> {_esc(", ".join(func["benefics"])) or "None"} &bull; <b>Yogakaraka:</b> {_esc(", ".join(func["yogakaraka"])) or "None"} &bull; <b>Functional Malefics:</b> {_esc(", ".join(func["malefics"])) or "None"} &bull; <b>{_tip("Marakas", "maraka")}:</b> {_esc(", ".join(d["longevity"]["marakas"]["all_marakas"]))}</p>'
         f'<p style="font-size:13.5px;margin-bottom:0"><b>Three-Pairs Longevity:</b> {_esc(lon_tp["compartment"])} ({_esc(lon_tp["range"])}) &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs &bull; <b>Amsayurdaya:</b> {d["longevity"]["amsayurdaya_estimate"]["total_years"]} yrs &bull; <b>Naisargayurdaya:</b> {d["longevity"]["naisargayurdaya_estimate"]["total_years"]} yrs</p></div>'
         f'<div class="card"><h3>Systematic 12-House Judgment</h3><div class="two-col">{house_cards}</div></div></div>'
+        f'<div id="t-candid" class="tab-pane">{candid_tab_html}</div>'
         f'<div id="t-transits" class="tab-pane">{transits_tab_html}</div>'
         f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}</div>'
         f'<div id="t-compat" class="tab-pane">{compat_tab_html}</div>'
@@ -1264,6 +1274,13 @@ class VedicHandler(BaseHTTPRequestHandler):
 
             if parsed.path == "/api/chart":
                 payload = chart.to_json().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
+            elif parsed.path == "/api/candid":
+                payload = json.dumps(chart.get_candid_report(tr_dt), indent=2, ensure_ascii=False).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self._send_nocache()

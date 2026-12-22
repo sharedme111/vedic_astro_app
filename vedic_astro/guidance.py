@@ -47,6 +47,10 @@ TOOLTIPS = {
     "muntha": "Muntha: An annual progressed sensitive point moving 1 sign per year of life from your birth Lagna; its house in the Solar Return chart spotlights the year's focus.",
     "ashtakoota": "Ashtakoota (36-Point Matching): Traditional 8-factor synastry from Moon signs & Nakshatras (18+ acceptable, 24+ very good, 28+ excellent), always checked alongside Kuja Dosha & D-9.",
     "muhurta": "Muhurta (Electional Timing): Daily auspicious/cautious windows calculated from local sunrise & sunset (Abhijit & Amrit/Shubh Choghadiya are favored; Rahu Kalam avoided for new starts).",
+    "badhaka": "Badhaka Sthana & Badhakesh (BPHS Vol. 2 Ch. 50): The house/lord of hidden or sudden obstacles (11th for Movable, 9th for Fixed, 7th for Dual Lagnas).",
+    "gandanta": "Gandanta (Water-Fire Junction): Last 3°20' of Pi/Cn/Sc or first 3°20' of Ar/Le/Sg — raw karmic knots bringing intense lessons and sudden pivots.",
+    "mrityu_bhaga": "Mrityu Bhaga (Phaladeepika Ch. 13): Specific fateful degree per sign/planet; placements within ±1° demand extra caution in that planet's periods.",
+    "khara": "22nd Drekkana (Khara) & 64th Navamsa: Classical crisis/health trigger signs & lords (8th from Lagna in D-3 and 4th from Moon/Lagna in D-9).",
 }
 
 
@@ -174,6 +178,14 @@ TAB_GUIDES = {
         "bullets": [
             "Scores of 18–23 are acceptable, 24–27 very good, and 28+ excellent—always weigh Bhakoot/Nadi cancellations and D-9 synastry before drawing conclusions.",
             "Avakhada & Tara Chakra below summarize your own birth Nakshatra attributes (Gana, Yoni, Nadi, Varna, Vashya, Paya, and naming syllable).",
+        ],
+    },
+    "candid": {
+        "title": "Genuine Astrologer Audit — Honest Strengths & Hard Truths (Zero Sugarcoating)",
+        "summary": "A genuine Jyotishi never hides difficult placements. This tab lays out EVERY classical strength alongside EVERY challenging factor—Badhaka, Gandanta, Mrityu Bhaga, 22nd Drekkana/64th Navamsa, Balarishta/Antidotes, planetary conjunctions, and unfiltered 6-pillar life blind spots.",
+        "bullets": [
+            "Both Sides Shown Clearly: Green cards show real chart advantages; red/amber cards expose exact pitfalls, delays, and health/financial/relationship risks directly from BPHS, Phaladeepika, Brihat Jataka, PVR & B.V. Raman.",
+            "Scroll to the bottom for the complete BPHS Ch. 3–4 & Phaladeepika Ch. 1–2, 14 Reference Tables for all 12 Signs and 9 Planets.",
         ],
     },
     "remedies": {

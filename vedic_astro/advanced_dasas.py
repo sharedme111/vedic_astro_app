@@ -18,19 +18,35 @@ from .strengths import rasi_drishti_signs
 
 ODD_FOOTED = {0, 1, 2, 6, 7, 8}
 KCD_YEARS = [7, 16, 9, 21, 5, 9, 16, 7, 10, 4, 4, 10]
-_KCD_SAVYA = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8],
-    [9, 10, 11, 7, 6, 5, 3, 4, 2],
-    [1, 0, 11, 10, 9, 8, 0, 1, 2],
-    [3, 4, 5, 6, 7, 8, 9, 10, 11],
+# Exact 4-group Kalachakra Dasa sequences verbatim from PVR Tables 44-47 (pp. 291-292)
+_KCD_SAVYA_1 = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8],      # Pada 1 (100y)
+    [9, 10, 11, 7, 6, 5, 3, 4, 2],    # Pada 2 (85y)
+    [1, 0, 11, 10, 9, 8, 0, 1, 2],    # Pada 3 (83y)
+    [3, 4, 5, 6, 7, 8, 9, 10, 11],    # Pada 4 (86y)
 ]
-_KCD_APASAVYA = [
-    [8, 7, 6, 5, 4, 3, 2, 1, 0],
-    [11, 10, 9, 8, 7, 6, 5, 4, 3],
-    [2, 1, 0, 8, 9, 10, 11, 0, 1],
-    [2, 4, 3, 5, 6, 7, 11, 10, 9],
+_KCD_SAVYA_2 = [
+    [7, 6, 5, 3, 4, 2, 1, 0, 11],     # Pada 1 (100y)
+    [10, 9, 8, 0, 1, 2, 3, 4, 5],     # Pada 2 (85y)
+    [6, 7, 8, 9, 10, 11, 7, 6, 5],    # Pada 3 (83y)
+    [3, 4, 2, 1, 0, 11, 10, 9, 8],    # Pada 4 (86y)
 ]
-_SAVYA_NAKS = {0, 1, 2, 6, 7, 8, 12, 13, 14, 18, 19, 20, 24, 25, 26}
+_KCD_APASAVYA_1 = [
+    [8, 9, 10, 11, 0, 1, 2, 4, 3],    # Pada 1 (86y)
+    [5, 6, 7, 11, 10, 9, 8, 7, 6],    # Pada 2 (83y)
+    [5, 4, 3, 2, 1, 0, 8, 9, 10],     # Pada 3 (85y)
+    [11, 0, 1, 2, 4, 3, 5, 6, 7],     # Pada 4 (100y)
+]
+_KCD_APASAVYA_2 = [
+    [11, 10, 9, 8, 7, 6, 5, 4, 3],    # Pada 1 (86y)
+    [2, 1, 0, 8, 9, 10, 11, 0, 1],    # Pada 2 (83y)
+    [2, 4, 3, 5, 6, 7, 11, 10, 9],    # Pada 3 (85y)
+    [8, 7, 6, 5, 4, 3, 2, 1, 0],      # Pada 4 (100y)
+]
+_SAVYA_1_NAKS = {0, 2, 6, 8, 12, 14, 18, 20, 24}       # Table 44
+_SAVYA_2_NAKS = {1, 7, 13, 19, 25, 26}                  # Table 45
+_APASAVYA_1_NAKS = {3, 9, 15, 21}                       # Table 46
+_APASAVYA_2_NAKS = {4, 5, 10, 11, 16, 17, 22, 23}       # Table 47
 
 
 def _add_years(dt: datetime.datetime, years: float, year_days: float = 365.2425) -> datetime.datetime:
@@ -99,8 +115,14 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
     nak_idx = min(26, max(0, int(lon // nak_span)))
     pada_idx = min(3, max(0, int((lon - nak_idx * nak_span) // pada_span)))
     pada_frac = max(0.0, min(1.0 - 1e-12, (lon - (nak_idx * nak_span + pada_idx * pada_span)) / pada_span))
-    is_savya = nak_idx in _SAVYA_NAKS
-    seq = _KCD_SAVYA[pada_idx] if is_savya else _KCD_APASAVYA[pada_idx]
+    if nak_idx in _SAVYA_1_NAKS:
+        is_savya, sub_group, seq = True, "Savya-1 (Clockwise)", _KCD_SAVYA_1[pada_idx]
+    elif nak_idx in _SAVYA_2_NAKS:
+        is_savya, sub_group, seq = True, "Savya-2 (Clockwise)", _KCD_SAVYA_2[pada_idx]
+    elif nak_idx in _APASAVYA_1_NAKS:
+        is_savya, sub_group, seq = False, "Apasavya-1 (Anti-Clockwise)", _KCD_APASAVYA_1[pada_idx]
+    else:
+        is_savya, sub_group, seq = False, "Apasavya-2 (Anti-Clockwise)", _KCD_APASAVYA_2[pada_idx]
     paramayush = sum(KCD_YEARS[s] for s in seq)
     cursor = _add_years(birth_dt, -(paramayush * pada_frac), year_days)
     periods, prev_s = [], None
@@ -120,7 +142,7 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
         cursor, prev_s = en, s
     return {
         "system": "Kalachakra Dasa",
-        "group": "Savya (Clockwise)" if is_savya else "Apasavya (Anti-Clockwise)",
+        "group": sub_group,
         "paramayush": paramayush,
         "deha": SIGNS[seq[0]] if is_savya else SIGNS[seq[-1]],
         "jeeva": SIGNS[seq[-1]] if is_savya else SIGNS[seq[0]],

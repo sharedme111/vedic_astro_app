@@ -309,7 +309,13 @@ def compute_extended_special_lagnas(
     sun_mod = sun_s % 3
     base_sun = sun_lon_sunrise if sun_mod == 0 else (norm360(sun_lon_sunrise + 240.0) if sun_mod == 1 else norm360(sun_lon_sunrise + 120.0))
     pp_lon = norm360(base_sun + (vighatis / 15.0) * 30.0)
-    base["Pranapada"] = {"longitude": pp_lon, "sign_index": int(pp_lon // 30), "sign": SIGNS[int(pp_lon // 30)]}
+    pp_s = int(pp_lon // 30)
+    pp_h = ((pp_s - int(norm360(asc_lon) // 30)) % 12) + 1
+    pp_ausp = pp_h in (2, 4, 5, 9, 10, 11)
+    base["Pranapada"] = {
+        "longitude": pp_lon, "sign_index": pp_s, "sign": SIGNS[pp_s], "house": pp_h,
+        "verdict": "Auspicious (H2/4/5/9/10/11 — BPHS Ch. 3 v.74)" if pp_ausp else "Challenging / Karmic (H1/3/6/7/8/12 — BPHS Ch. 3 v.74)",
+    }
 
     # 2. Indu Lagna (Wealth): Kala values of 9th lords from Lagna & Moon summed mod 12 counted from Moon
     kalas = {"Sun": 30, "Moon": 16, "Mars": 6, "Mercury": 8, "Jupiter": 10, "Venus": 12, "Saturn": 1}
