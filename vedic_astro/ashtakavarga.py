@@ -1,18 +1,12 @@
 """
 Ashtakavarga System (BPHS Vol. 2 Ch. 66-72, Phaladeepika Ch. 23, P.V.R. Narasimha Rao Ch. 12).
-Computes:
-  - Exact Parasari Bhinna Ashtakavarga (BAV) for Sun..Saturn (verified against BPHS Ch. 66 & PVR Tables 19-25)
-  - Lagna Ashtakavarga (PVR Table 26, sum = 49)
-  - Sarvashtakavarga / Samudaya Ashtakavarga (SAV, invariant sum = 337)
-  - Trikona Sodhana (Trinal Reduction per BPHS Ch. 67 / PVR Ch. 12.7.1)
-  - Ekadhipatya Sodhana (Co-owned Reduction per BPHS Ch. 68 / PVR Ch. 12.7.2) -> Sodhita Ashtakavarga
-  - Rasi Pinda, Graha Pinda & Sodhya Pinda (BPHS Ch. 69)
+Supports both 'parasara' (BPHS/PVR) and 'phaladeepika'/'astrosage' (Phaladeepika/Raman) schools,
+Prastharashtakavarga (8x12 contributor matrix), Kaksha lords, Lagna BAV (49), SAV (337),
+Trikona/Ekadhipatya reductions, and Sodhya Pinda.
 """
 
 from .constants import SIGNS, PLANETS_7
 
-# Exact Parasari benefic houses (1-indexed from each contributor) for each planet's BAV
-# Verified cell-by-cell against BPHS Vol. 2 Ch. 66 and PVR Tables 19-25 (SAV invariant = 337)
 BAV_RULES = {
     "Sun": {
         "Sun":       (1, 2, 4, 7, 8, 9, 10, 11),
@@ -86,7 +80,14 @@ BAV_RULES = {
     },
 }
 
-# Lagna Ashtakavarga (PVR Table 26, p. 150; total = 49, kept separate from 7-planet SAV = 337)
+BAV_RULES_PHALADEEPIKA = {p: dict(r) for p, r in BAV_RULES.items()}
+BAV_RULES_PHALADEEPIKA["Moon"]["Moon"] = (1, 3, 6, 7, 10, 11)
+BAV_RULES_PHALADEEPIKA["Moon"]["Mars"] = (2, 3, 5, 6, 9, 10, 11)
+BAV_RULES_PHALADEEPIKA["Moon"]["Jupiter"] = (1, 4, 7, 8, 10, 11, 12)
+BAV_RULES_PHALADEEPIKA["Venus"]["Mars"] = (3, 5, 6, 9, 11, 12)
+
+KAKSHA_LORDS = ["Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon", "Ascendant"]
+
 LAGNA_BAV_RULES = {
     "Sun":       (3, 4, 6, 10, 11, 12),
     "Moon":      (3, 6, 10, 11, 12),
@@ -98,24 +99,11 @@ LAGNA_BAV_RULES = {
     "Ascendant": (3, 6, 10, 11),
 }
 
-# Rasi Multipliers (BPHS Vol. 2 Ch. 69, p. 879): Aries..Pisces
 RASI_MULTIPLIERS = [7, 10, 8, 4, 10, 5, 7, 8, 9, 5, 11, 12]
-
-# Graha Multipliers (BPHS Vol. 2 Ch. 69, p. 879)
-GRAHA_MULTIPLIERS = {
-    "Sun": 5, "Moon": 5, "Mars": 8, "Mercury": 5,
-    "Jupiter": 10, "Venus": 7, "Saturn": 5,
-}
+GRAHA_MULTIPLIERS = {"Sun": 5, "Moon": 5, "Mars": 8, "Mercury": 5, "Jupiter": 10, "Venus": 7, "Saturn": 5}
 
 
 def trikona_sodhana(rekhas: list) -> list:
-    """
-    Apply Trikona Sodhana (Trinal Reduction) across the 4 trinal groups
-    per Parasara (BPHS Ch. 67 / PVR Ch. 12.7.1, p. 157):
-      1. If at least one sign in the trine has 0, no reduction is performed.
-      2. If all three signs have equal values, replace all three with 0.
-      3. Otherwise subtract the smallest value from all three signs.
-    """
     out = list(rekhas)
     for start in range(4):
         idxs = (start, start + 4, start + 8)
@@ -129,27 +117,21 @@ def trikona_sodhana(rekhas: list) -> list:
 
 
 def ekadhipatya_sodhana(rekhas: list, occupied_signs: set) -> list:
-    """Apply Ekadhipatya Sodhana (Co-owned Sign Reduction) for dual-ruled signs (BPHS Ch. 68 / PVR Ch. 12.7.2)."""
     out = list(rekhas)
-    dual_pairs = [(0, 7), (1, 6), (2, 5), (8, 11), (9, 10)]  # Ma, Ve, Me, Ju, Sa
+    dual_pairs = [(0, 7), (1, 6), (2, 5), (8, 11), (9, 10)]
     for s1, s2 in dual_pairs:
         v1, v2 = out[s1], out[s2]
         if v1 == 0 or v2 == 0:
             continue
-        o1 = s1 in occupied_signs
-        o2 = s2 in occupied_signs
+        o1, o2 = s1 in occupied_signs, s2 in occupied_signs
         if o1 and o2:
-            continue  # Both occupied -> no reduction
+            continue
         elif (not o1) and (not o2):
             if v1 == v2:
-                out[s1] = 0
-                out[s2] = 0
+                out[s1] = out[s2] = 0
             else:
-                m = min(v1, v2)
-                out[s1] = m
-                out[s2] = m
+                out[s1] = out[s2] = min(v1, v2)
         else:
-            # One occupied, one unoccupied
             occ, unocc = (s1, s2) if o1 else (s2, s1)
             if out[unocc] < out[occ]:
                 out[unocc] = 0
@@ -160,34 +142,42 @@ def ekadhipatya_sodhana(rekhas: list, occupied_signs: set) -> list:
     return out
 
 
-def compute_ashtakavarga(asc_sign: int, planets: dict) -> dict:
-    """
-    Compute BAV for all 7 planets + Lagna BAV, SAV (by sign and by house, total = 337),
-    Trikona/Ekadhipatya reductions, and Sodhya Pinda.
-    """
+def kaksha_lord_for_degree(deg_in_sign: float) -> str:
+    idx = min(7, max(0, int((deg_in_sign % 30.0) / 3.75)))
+    return KAKSHA_LORDS[idx]
+
+
+def compute_ashtakavarga(asc_sign: int, planets: dict, school: str = "parasara") -> dict:
+    sch = (school or "parasara").strip().lower()
+    rules_map = BAV_RULES_PHALADEEPIKA if sch in ("phaladeepika", "astrosage", "raman") else BAV_RULES
+    school_label = "phaladeepika" if rules_map is BAV_RULES_PHALADEEPIKA else "parasara"
+
     pos = {p: planets[p]["sign_index"] for p in PLANETS_7}
     pos["Ascendant"] = asc_sign
     occupied_7 = set(planets[p]["sign_index"] for p in PLANETS_7)
 
-    bav = {}
-    sodhita = {}
-    pindas = {}
+    bav, prasthara, trikona_bav, sodhita, pindas = {}, {}, {}, {}, {}
     sav_by_sign = [0] * 12
 
     for target in PLANETS_7:
         counts = [0] * 12
-        for contrib, houses in BAV_RULES[target].items():
+        matrix = {}
+        for contrib in KAKSHA_LORDS:
+            row = [0] * 12
             c_sign = pos[contrib]
-            for h in houses:
+            for h in rules_map[target][contrib]:
                 s_idx = (c_sign + h - 1) % 12
+                row[s_idx] = 1
                 counts[s_idx] += 1
+            matrix[contrib] = row
         bav[target] = counts
+        prasthara[target] = matrix
         for i in range(12):
             sav_by_sign[i] += counts[i]
 
-        # Reductions & Pindas
         tri = trikona_sodhana(counts)
         eka = ekadhipatya_sodhana(tri, occupied_7)
+        trikona_bav[target] = tri
         sodhita[target] = eka
 
         rasi_pinda = sum(eka[i] * RASI_MULTIPLIERS[i] for i in range(12))
@@ -198,7 +188,6 @@ def compute_ashtakavarga(asc_sign: int, planets: dict) -> dict:
             "sodhya_pinda": rasi_pinda + graha_pinda,
         }
 
-    # Lagna Ashtakavarga (PVR Table 26, sum = 49)
     lagna_bav = [0] * 12
     for contrib, houses in LAGNA_BAV_RULES.items():
         c_sign = pos[contrib]
@@ -208,12 +197,15 @@ def compute_ashtakavarga(asc_sign: int, planets: dict) -> dict:
     sav_by_house = {h: sav_by_sign[(asc_sign + h - 1) % 12] for h in range(1, 13)}
 
     return {
+        "school": school_label,
         "bav": bav,
+        "prasthara": prasthara,
         "lagna_bav": lagna_bav,
         "lagna_bav_total": sum(lagna_bav),
         "sav_by_sign": sav_by_sign,
         "sav_by_house": sav_by_house,
         "sav_total": sum(sav_by_sign),
+        "trikona_bav": trikona_bav,
         "sodhita_bav": sodhita,
         "pindas": pindas,
     }

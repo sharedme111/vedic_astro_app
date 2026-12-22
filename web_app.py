@@ -11,24 +11,191 @@ Then open http://127.0.0.1:8080 in your browser (or run with --open to launch au
 import datetime
 import html
 import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
 import urllib.parse
+import urllib.request
 import webbrowser
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 from vedic_astro import (
-    VedicHoroscope, WORLD_CITIES, DEFAULT_CHART,
+    VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, __version__,
     find_city, search_cities, SIGNS, PLANETS_9, PLANETS_7,
     GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, build_personalized_walkthrough,
 )
+from vedic_astro.ephemeris import parse_birth_datetime
 from vedic_astro.vargas import SHODASHAVARGA_KEYS
+from vedic_astro.web_sections import (
+    build_strengths_extras_html, build_advanced_dasas_html,
+    build_transits_tab_html, build_varshaphal_tab_html,
+    build_compatibility_tab_html, build_remedies_tab_html,
+)
 
 VALID_THEMES = ("celestial", "midnight", "classic")
+VALID_STYLES = ("north", "south")
+VALID_AYANAMSAS = ("lahiri", "raman", "kp", "fagan_bradley")
+VALID_GENDERS = ("M", "F", "O")
 DEFAULT_THEME = "celestial"
 DEFAULT_PORT = 8080
 
 
-class ReusableHTTPServer(HTTPServer):
-    allow_reuse_address = True
+class ReusableHTTPServer(ThreadingHTTPServer):
+    """
+    Multi-threaded HTTP server that prevents silent port-8080 double-binding on Windows.
+    On POSIX, SO_REUSEADDR lets rapid restarts reclaim TIME_WAIT sockets cleanly;
+    on Windows, SO_REUSEADDR allows two processes to bind the same port simultaneously
+    (routing traffic to the stale old server!), so we enforce SO_EXCLUSIVEADDRUSE.
+    """
+    daemon_threads = True
+    allow_reuse_address = (os.name != "nt")
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            try:
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            except OSError:
+                pass
+        super().server_bind()
+
+
+def _port_is_listening(host: str, port: int, timeout: float = 0.4) -> bool:
+    """Return True if any process is actively accepting TCP connections on host:port."""
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
+    try:
+        with socket.create_connection((probe_host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _probe_existing_server(host: str, port: int) -> dict:
+    """Inspect whatever HTTP server is currently listening on host:port."""
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
+    base = f"http://{probe_host}:{port}"
+    info = {"is_vedic_astro": False, "has_shutdown": False, "version": "unknown"}
+    try:
+        with urllib.request.urlopen(f"{base}/api/health", timeout=0.8) as resp:
+            if resp.status == 200 and "json" in (resp.headers.get("Content-Type", "").lower()):
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                if data.get("app") == "vedic_astro":
+                    info["is_vedic_astro"] = True
+                    info["has_shutdown"] = bool(data.get("supports_shutdown", True))
+                    info["version"] = str(data.get("version", "unknown"))
+                    info["pid"] = data.get("pid")
+                    return info
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen(f"{base}/", timeout=1.0) as resp:
+            body = resp.read(4096).decode("utf-8", errors="ignore")
+            if "Vedic Astrology" in body or "Jyotish" in body:
+                info["is_vedic_astro"] = True
+                m = re.search(r"v(\d+\.\d+\.\d+)", body)
+                if m:
+                    info["version"] = m.group(1)
+    except Exception:
+        pass
+    return info
+
+
+def _find_listening_pids(port: int) -> list:
+    """Best-effort lookup of local PIDs listening on TCP `port` (Windows / macOS / Linux)."""
+    pids = set()
+    my_pid = os.getpid()
+    try:
+        if os.name == "nt":
+            out = subprocess.run(
+                ["netstat", "-ano", "-p", "TCP"],
+                capture_output=True, text=True, timeout=3,
+            ).stdout
+            for ln in out.splitlines():
+                if f":{port} " in ln and "LISTENING" in ln.upper():
+                    parts = ln.split()
+                    if parts and parts[-1].isdigit():
+                        pid = int(parts[-1])
+                        if pid != my_pid and pid > 0:
+                            pids.add(pid)
+        else:
+            res = subprocess.run(
+                ["lsof", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"],
+                capture_output=True, text=True, timeout=3,
+            )
+            if res.returncode == 0:
+                for tok in res.stdout.split():
+                    if tok.isdigit() and int(tok) != my_pid:
+                        pids.add(int(tok))
+    except Exception:
+        pass
+    return sorted(pids)
+
+
+def _is_python_pid(pid: int) -> bool:
+    """Verify a PID belongs to a Python process before terminating it."""
+    try:
+        if os.name == "nt":
+            out = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                capture_output=True, text=True, timeout=3,
+            ).stdout.lower()
+            return "python" in out or "py.exe" in out
+        else:
+            out = subprocess.run(
+                ["ps", "-p", str(pid), "-o", "comm="],
+                capture_output=True, text=True, timeout=3,
+            ).stdout.lower()
+            return "python" in out
+    except Exception:
+        return False
+
+
+def _stop_old_vedic_server(host: str, port: int) -> bool:
+    """Gracefully stop an older Vedic Astrology server occupying host:port."""
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "", "::") else host
+    info = _probe_existing_server(probe_host, port)
+    if not info["is_vedic_astro"]:
+        return False
+
+    print(f"[Startup] Detected older Vedic Astrology server (v{info['version']}) on {probe_host}:{port}. Stopping it...")
+
+    # 1. Try clean /api/shutdown first (v1.6.0+ servers)
+    if info["has_shutdown"]:
+        try:
+            req = urllib.request.Request(f"http://{probe_host}:{port}/api/shutdown", method="POST", data=b"")
+            with urllib.request.urlopen(req, timeout=1.0):
+                pass
+        except Exception:
+            pass
+        for _ in range(15):
+            if not _port_is_listening(probe_host, port, timeout=0.15):
+                return True
+            time.sleep(0.15)
+
+    # 2. Fallback: terminate verified Python PID listening on that port (older v1.0-v1.5 servers)
+    pids = _find_listening_pids(port)
+    if info.get("pid") and info["pid"] != os.getpid():
+        pids = sorted(set(pids + [int(info["pid"])]))
+    for pid in pids:
+        if not _is_python_pid(pid):
+            continue
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=3)
+            else:
+                os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+
+    for _ in range(20):
+        if not _port_is_listening(probe_host, port, timeout=0.15):
+            return True
+        time.sleep(0.15)
+    return not _port_is_listening(probe_host, port, timeout=0.2)
 
 
 def _esc(val) -> str:
@@ -143,6 +310,10 @@ def render_html_report(
     chart_style: str = "north",
     embed_form: bool = False,
     theme: str = DEFAULT_THEME,
+    transit_dt: datetime.datetime = None,
+    vp_year: int = None,
+    match_res: dict = None,
+    partner_defaults: dict = None,
 ) -> str:
     """Render a complete, guided, theme-aware, self-contained HTML page (Web UI & HTML export)."""
     active_theme = theme if theme in VALID_THEMES else DEFAULT_THEME
@@ -307,8 +478,13 @@ def render_html_report(
         ad_rows = []
         for ad in md["antardasas"]:
             ad_cls = ' class="highlight-row"' if (is_curr and ad["lord"] == run_ad) else ""
+            pads = ad.get("pratyantardasas") or []
+            pad_html = ""
+            if pads:
+                pad_items = " &bull; ".join(f"<b>{p['lord']}</b> ({p['start']}..{p['end']})" for p in pads)
+                pad_html = f'<details style="margin:4px 0 0;padding:4px 8px;font-size:11.5px"><summary class="muted">Pratyantar Dashas ({len(pads)})</summary><div style="margin-top:4px;line-height:1.55">{pad_items}</div></details>'
             ad_rows.append(
-                f"<tr{ad_cls}><td>{md['lord']} &rarr; <b>{ad['lord']}</b></td><td class='mono'>{ad['start']}</td>"
+                f"<tr{ad_cls}><td>{md['lord']} &rarr; <b>{ad['lord']}</b>{pad_html}</td><td class='mono'>{ad['start']}</td>"
                 f"<td class='mono'>{ad['end']}</td><td class='mono'>{ad['years']:.2f} yrs</td></tr>"
             )
         vim_blocks.append(
@@ -413,6 +589,10 @@ def render_html_report(
             "place": chart.place,
             "ayanamsa": chart.ayanamsa_mode,
             "trueNode": "1" if chart.true_node else "0",
+            "avSchool": chart.ashtakavarga_school,
+            "charaMode": chart.chara_mode,
+            "drigSchool": chart.drig_school,
+            "bhavaSys": chart.bhava_system,
             "style": chart_style,
             "theme": active_theme,
         }
@@ -499,7 +679,7 @@ def render_html_report(
             f'<div class="quick-pills"><span class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Quick Pick:</span> {quick_pills}</div>'
             '</div>'
             '<details class="adv-settings">'
-            f'<summary>Coordinates, Timezone &amp; Calculation Settings <span class="mono muted">({chart.latitude:.5f}, {chart.longitude:.5f} &bull; {_esc(chart.tz_name or "Custom")} &bull; {chart.ayanamsa_mode.title()})</span></summary>'
+            f'<summary>Coordinates, Timezone &amp; Calculation Settings <span id="coordSummary" class="mono muted">({chart.latitude:.5f}, {chart.longitude:.5f} &bull; {_esc(chart.tz_name or "Custom")} &bull; {chart.ayanamsa_mode.title()})</span></summary>'
             '<div class="form-adv">'
             f'<div><label>Latitude (+N/-S)</label><input id="latIn" name="lat" type="number" step="0.00001" min="-90" max="90" value="{chart.latitude}" required></div>'
             f'<div><label>Longitude (+E/-W)</label><input id="lonIn" name="lon" type="number" step="0.00001" min="-180" max="180" value="{chart.longitude}" required></div>'
@@ -516,6 +696,18 @@ def render_html_report(
             f'<div><label>Chart Style</label><select name="style">'
             f'<option value="north"{sel_n}>North Indian (Diamond)</option>'
             f'<option value="south"{sel_s}>South Indian (Square)</option></select></div>'
+            f'<div><label>Ashtakavarga School</label><select name="avSchool">'
+            f'<option value="parasara"{" selected" if chart.ashtakavarga_school=="parasara" else ""}>Parasara / PVR (Default)</option>'
+            f'<option value="phaladeepika"{" selected" if chart.ashtakavarga_school!="parasara" else ""}>Phaladeepika / AstroSage</option></select></div>'
+            f'<div><label>Chara Dasa Mode</label><select name="charaMode">'
+            f'<option value="parasara"{" selected" if chart.chara_mode=="parasara" else ""}>BPHS (+1/-1 Exalt)</option>'
+            f'<option value="knrao"{" selected" if chart.chara_mode=="knrao" else ""}>K.N. Rao / AstroSage</option></select></div>'
+            f'<div><label>Shadbala Drig Mode</label><select name="drigSchool">'
+            f'<option value="bphs"{" selected" if chart.drig_school=="bphs" else ""}>BPHS (Extra Ju/Me)</option>'
+            f'<option value="standard"{" selected" if chart.drig_school!="bphs" else ""}>Standard (&plusmn;1/4 AstroSage)</option></select></div>'
+            f'<div><label>Bhava Chalit System</label><select name="bhavaSys">'
+            f'<option value="sripati"{" selected" if chart.bhava_system!="equal" else ""}>Sripati (Porphyry)</option>'
+            f'<option value="equal"{" selected" if chart.bhava_system=="equal" else ""}>Equal Mid-Cusp</option></select></div>'
             '</div></details>'
             '</form>'
         )
@@ -523,6 +715,14 @@ def render_html_report(
     lon_tp = d["longevity"]["three_pairs"]
     func = d["interpretations"]["functional_nature"]
     tz_disp = f"{meta['tz_name']} (UTC{meta['tz_offset']:+.2f})" if meta.get("tz_name") else f"UTC{meta['tz_offset']:+.2f}"
+    run_vim_label = (
+        f"{d['running_dasa']['mahadasa']} / {d['running_dasa']['antardasa']}"
+        if d["running_dasa"].get("antardasa") else d["running_dasa"]["mahadasa"]
+    )
+    run_ash_label = (
+        f"{d['running_ashtottari']['mahadasa']} / {d['running_ashtottari']['antardasa']}"
+        if d["running_ashtottari"].get("antardasa") else d["running_ashtottari"]["mahadasa"]
+    )
 
     css = (
         _theme_css_vars(active_theme)
@@ -654,18 +854,50 @@ def render_html_report(
         ".cheat-h{font-size:13px;font-weight:700;color:var(--heading);}"
         ".tip-wrap{position:relative;display:inline-flex;align-items:center;gap:3px;cursor:help;}"
         ".tip-q{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:9.5px;font-weight:800;opacity:0.75;}"
-        ".tip-wrap:hover::after,.tip-wrap:focus::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);width:250px;max-width:75vw;background:#0f172a;color:#f8fafc;border:1px solid #f59e0b;border-radius:7px;padding:7px 10px;font-size:11.5px;font-weight:500;text-transform:none;letter-spacing:0;line-height:1.4;z-index:120;box-shadow:0 8px 20px rgba(0,0,0,0.3);pointer-events:none;white-space:normal;}"
+        "#floatingTip{position:fixed;z-index:9999;display:none;max-width:min(290px,85vw);background:#0f172a;color:#f8fafc;border:1px solid #f59e0b;border-radius:8px;padding:8px 11px;font-size:12px;font-weight:500;line-height:1.42;box-shadow:0 10px 26px rgba(0,0,0,0.36);pointer-events:none;white-space:normal;}"
         "@media print{.birth-form,.hdr-actions,.tabs{display:none !important;} .tab-pane{display:block !important;}}"
     )
 
     js = (
         f"const WORLD_CITIES={cities_js_blob};"
         "function escHtml(s){return String(s).replace(/[&<>\"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[m]);});}"
-        "function openTab(evt,id){"
+        "function activateTab(id){"
+        "var pane=document.getElementById(id);if(!pane)return;"
         "document.querySelectorAll('.tab-pane').forEach(function(el){el.classList.remove('active');});"
         "document.querySelectorAll('.tab-btn').forEach(function(el){el.classList.remove('active');});"
-        "var pane=document.getElementById(id);if(pane)pane.classList.add('active');"
-        "if(evt&&evt.currentTarget)evt.currentTarget.classList.add('active');}"
+        "pane.classList.add('active');"
+        "var btn=document.querySelector('.tab-btn[data-tab="'+id+'"]');"
+        "if(btn)btn.classList.add('active');"
+        "try{sessionStorage.setItem('jyotish_active_tab',id);}catch(e){}"
+        "if(history&&history.replaceState){try{history.replaceState(null,'','#'+id);}catch(e){}}}"
+        "function openTab(evt,id){activateTab(id);}"
+        "(function(){"
+        "var h=(location.hash||'').replace('#','');"
+        "var saved='';try{saved=sessionStorage.getItem('jyotish_active_tab')||'';}catch(e){}"
+        "var target=(h&&document.getElementById(h))?h:((saved&&document.getElementById(saved))?saved:'');"
+        "if(target)activateTab(target);"
+        "})();"
+        "(function(){"
+        "var tip=document.getElementById('floatingTip');if(!tip)return;"
+        "function showTip(el){"
+        "var txt=el.getAttribute('data-tip');if(!txt)return;"
+        "tip.textContent=txt;tip.style.display='block';"
+        "var r=el.getBoundingClientRect(),tr=tip.getBoundingClientRect();"
+        "var left=r.left+(r.width-tr.width)/2;"
+        "left=Math.max(8,Math.min(window.innerWidth-tr.width-8,left));"
+        "var top=r.top-tr.height-8;"
+        "if(top<8)top=r.bottom+8;"
+        "tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';}"
+        "function hideTip(){tip.style.display='none';}"
+        "document.querySelectorAll('[data-tip]').forEach(function(el){"
+        "el.addEventListener('mouseenter',function(){showTip(el);});"
+        "el.addEventListener('focus',function(){showTip(el);});"
+        "el.addEventListener('mouseleave',hideTip);"
+        "el.addEventListener('blur',hideTip);"
+        "el.addEventListener('click',function(e){if(tip.style.display==='block'&&tip.textContent===el.getAttribute('data-tip')){hideTip();}else{showTip(el);}});"
+        "});"
+        "window.addEventListener('scroll',hideTip,{passive:true});"
+        "})();"
         "function filterVargas(q){"
         "var s=(q||'').trim().toLowerCase();"
         "document.querySelectorAll('.varga-card').forEach(function(el){"
@@ -706,10 +938,12 @@ def render_html_report(
         "return WORLD_CITIES.filter(function(c){"
         "var hay=(c.name+' '+(c.aliases?c.aliases.join(' '):'')).toLowerCase();"
         "return tokens.every(function(t){return hay.indexOf(t)!==-1;});}).slice(0,40);}"
+        "var cs=document.getElementById('coordSummary');"
+        "function syncCoordSum(){if(cs){cs.textContent='('+latIn.value+', '+lonIn.value+' \u2022 '+(tzNameIn.value||'Custom')+')';}}"
         "function pickCity(c,idx){"
         "inp.value=c.name;latIn.value=c.lat;lonIn.value=c.lon;tzNameIn.value=c.tzName;tzOvIn.value='';"
         "if(qSel&&typeof idx==='number')qSel.value=String(idx);"
-        "cityDirty=false;coordsEdited=false;closeDD();}"
+        "cityDirty=false;coordsEdited=false;syncCoordSum();closeDD();}"
         "selectCityByIdx=function(idx){var c=WORLD_CITIES[idx];if(c)pickCity(c,idx);};"
         "function closeDD(){dd.style.display='none';ddOpen=false;activeIdx=-1;}"
         "function renderDD(q,showAll){"
@@ -726,8 +960,9 @@ def render_html_report(
         "if(qSel){qSel.addEventListener('change',function(){if(this.value!==''){var wi=parseInt(this.value,10);pickCity(WORLD_CITIES[wi],wi);}});}"
         "if(clrBtn){clrBtn.addEventListener('click',function(){inp.value='';cityDirty=true;coordsEdited=false;inp.focus();renderDD('',true);});}"
         "if(togBtn){togBtn.addEventListener('click',function(){if(ddOpen){closeDD();}else{inp.focus();renderDD('',true);}});}"
-        "latIn.addEventListener('input',function(){coordsEdited=true;});"
-        "lonIn.addEventListener('input',function(){coordsEdited=true;});"
+        "latIn.addEventListener('input',function(){coordsEdited=true;syncCoordSum();});"
+        "lonIn.addEventListener('input',function(){coordsEdited=true;syncCoordSum();});"
+        "tzNameIn.addEventListener('input',syncCoordSum);"
         "inp.addEventListener('focus',function(){renderDD(inp.value,false);});"
         "inp.addEventListener('input',function(){cityDirty=true;coordsEdited=false;renderDD(inp.value,false);});"
         "inp.addEventListener('keydown',function(e){"
@@ -742,13 +977,59 @@ def render_html_report(
         "})();"
     )
 
+    # Compute v1.7.0 tab payloads (Transits, Sade Sati, Varshaphal, Compatibility, Remedies/Muhurta/Rectification)
+    eff_tr_dt = transit_dt if transit_dt is not None else datetime.datetime.now()
+    tr_data = chart.get_transits(eff_tr_dt)
+    ss_timeline = chart.get_sade_sati_timeline(100)
+    vp_data = chart.get_varshaphal(vp_year)
+    muh_data = chart.get_muhurta(eff_tr_dt.date())
+    sens_data = chart.get_birthtime_sensitivity()
+
+    if embed_form:
+        bdt_cur = chart.birth_dt
+        base_hidden_map = {
+            "name": chart.name, "gender": chart.gender,
+            "date": bdt_cur.strftime("%Y-%m-%d"), "time": bdt_cur.strftime("%H:%M:%S"),
+            "place": chart.place, "lat": str(chart.latitude), "lon": str(chart.longitude),
+            "tzName": chart.tz_name, "tzOverride": chart.tz_override,
+            "ayanamsa": chart.ayanamsa_mode, "trueNode": "1" if chart.true_node else "0",
+            "avSchool": chart.ashtakavarga_school, "charaMode": chart.chara_mode,
+            "drigSchool": chart.drig_school, "bhavaSys": chart.bhava_system,
+            "style": chart_style, "theme": active_theme,
+        }
+        base_hidden_inputs = "".join(
+            f'<input type="hidden" name="{_esc(k)}" value="{_esc(v)}">' for k, v in base_hidden_map.items()
+        )
+    else:
+        base_hidden_inputs = None
+
+    p_def = partner_defaults or {
+        "name": "Partner", "date": "2001-05-15", "time": "10:30:00",
+        "lat": chart.latitude, "lon": chart.longitude, "tz": chart.tz_offset,
+    }
+
+    strengths_extras_html = build_strengths_extras_html(d, _tip)
+    adv_dasas_html = build_advanced_dasas_html(chart, d, theme=active_theme)
+    transits_tab_html = build_transits_tab_html(
+        chart, tr_data, ss_timeline, base_hidden_inputs, _guide_banner("transits"), _tip, eff_tr_dt.strftime("%Y-%m-%d")
+    )
+    varshaphal_tab_html = build_varshaphal_tab_html(
+        vp_data, chart_style, active_theme, base_hidden_inputs, _guide_banner("varshaphal"), _tip
+    )
+    compat_tab_html = build_compatibility_tab_html(
+        d, match_res, p_def, base_hidden_inputs, _guide_banner("compatibility"), _tip
+    )
+    remedies_tab_html = build_remedies_tab_html(
+        d, muh_data, sens_data, _guide_banner("remedies"), _tip
+    )
+
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>'
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>'
         f'<title>Vedic Astrology (Jyotish) — {_esc(chart.name)}</title>'
         f'<style>{css}</style></head><body data-theme="{_esc(active_theme)}">'
         '<header><div class="hdr-inner">'
-        '<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v1.5.0</span></h1>'
+        f'<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span></h1>'
         f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)}</p></div>'
         f'{header_actions}'
         '</div></header>'
@@ -757,20 +1038,24 @@ def render_html_report(
         f'<div class="stat"><div class="k">Native &amp; Birth</div><div class="v">{_esc(meta["name"])} ({_esc(meta["gender"])})</div><div class="s">{_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])}</div></div>'
         f'<div class="stat"><div class="k">{_tip("Lagna (Ascendant)", "lagna")}</div><div class="v">{_esc(asc["formatted"])}</div><div class="s">{_esc(asc["sign"])} &bull; {_esc(asc["nakshatra"])} P{asc["pada"]}</div></div>'
         f'<div class="stat"><div class="k">{_tip("Janma Rasi & Star", "nakshatra")}</div><div class="v">{_esc(d["planets"]["Moon"]["sign"])}</div><div class="s">{_esc(panch["nakshatra"]["name"])} Pada {panch["nakshatra"]["pada"]} (Lord: {_esc(panch["nakshatra"]["lord"])})</div></div>'
-        f'<div class="stat"><div class="k">{_tip("Running Vimshottari", "vimshottari")}</div><div class="v">{_esc(d["running_dasa"]["mahadasa"])} / {_esc(d["running_dasa"]["antardasa"])}</div><div class="s">Ayanamsa: {_esc(meta["ayanamsa_dms"])} ({_esc(meta["ayanamsa_mode"].title())})</div></div>'
+        f'<div class="stat"><div class="k">{_tip("Running Vimshottari", "vimshottari")}</div><div class="v">{_esc(run_vim_label)}</div><div class="s">Ayanamsa: {_esc(meta["ayanamsa_dms"])} ({_esc(meta["ayanamsa_mode"].title())})</div></div>'
         f'<div class="stat"><div class="k">{_tip("Panchanga", "panchanga")}</div><div class="v">{_esc(panch["tithi"]["name"])}</div><div class="s">{_esc(panch["vara"]["name"])} &bull; {_esc(panch["yoga"]["name"])} &bull; SR {panch["sunrise"]}</div></div>'
         '</div>'
         f'{walkthrough_html}'
         '<div class="tabs">'
-        '<button type="button" class="tab-btn active" onclick="openTab(event,\'t-overview\')">Charts &amp; Planets</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-vargas\')">16 Divisional Charts</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-strength\')">Shadbala &amp; Strengths</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-ashtaka\')">Ashtakavarga (SAV)</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-dasas\')">Dasas (4 Systems)</button>'
-        f'<button type="button" class="tab-btn" onclick="openTab(event,\'t-yogas\')">Yogas &amp; Doshas ({len(d["yogas"])})</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-special\')">Special Points &amp; Arudhas</button>'
-        '<button type="button" class="tab-btn" onclick="openTab(event,\'t-interp\')">12-House Judgment</button>'
-        '<button type="button" class="tab-btn guide-tab" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
+        '<button type="button" class="tab-btn active" data-tab="t-overview" onclick="openTab(event,\'t-overview\')">Charts &amp; Planets</button>'
+        '<button type="button" class="tab-btn" data-tab="t-vargas" onclick="openTab(event,\'t-vargas\')">16 Divisional Charts</button>'
+        '<button type="button" class="tab-btn" data-tab="t-strength" onclick="openTab(event,\'t-strength\')">Shadbala &amp; Strengths</button>'
+        '<button type="button" class="tab-btn" data-tab="t-ashtaka" onclick="openTab(event,\'t-ashtaka\')">Ashtakavarga (SAV)</button>'
+        '<button type="button" class="tab-btn" data-tab="t-dasas" onclick="openTab(event,\'t-dasas\')">Dasas &amp; Sudarshana</button>'
+        f'<button type="button" class="tab-btn" data-tab="t-yogas" onclick="openTab(event,\'t-yogas\')">Yogas &amp; Doshas ({len(d["yogas"])})</button>'
+        '<button type="button" class="tab-btn" data-tab="t-special" onclick="openTab(event,\'t-special\')">Special Points &amp; Arudhas</button>'
+        '<button type="button" class="tab-btn" data-tab="t-interp" onclick="openTab(event,\'t-interp\')">12-House Judgment</button>'
+        '<button type="button" class="tab-btn" data-tab="t-transits" onclick="openTab(event,\'t-transits\')">Transits &amp; Sade Sati</button>'
+        '<button type="button" class="tab-btn" data-tab="t-varshaphal" onclick="openTab(event,\'t-varshaphal\')">Varshaphal (Annual)</button>'
+        '<button type="button" class="tab-btn" data-tab="t-compat" onclick="openTab(event,\'t-compat\')">Compatibility</button>'
+        '<button type="button" class="tab-btn" data-tab="t-remedies" onclick="openTab(event,\'t-remedies\')">Remedies &amp; Muhurta</button>'
+        '<button type="button" class="tab-btn guide-tab" data-tab="t-guide" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
         '</div>'
         f'<div id="t-overview" class="tab-pane active"><div class="card">{_guide_banner("overview")}'
         f'<div class="charts-grid"><div class="chart-box">{svg_d1}</div><div class="chart-box">{svg_d9}</div><div class="chart-box">{svg_d10}</div></div>'
@@ -787,7 +1072,7 @@ def render_html_report(
         f'<div id="t-strength" class="tab-pane"><div class="card">{_guide_banner("strength")}'
         '<h3>Shadbala (Six-Fold Strength in Virupas &amp; Rupas) &amp; Vimsopaka Bala</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>{_tip("Sthana", "sthana")}</th><th>{_tip("Dig", "dig")}</th><th>{_tip("Kala", "kala")}</th><th>{_tip("Chesta", "chesta")}</th><th>{_tip("Naisargika", "naisargika")}</th><th>{_tip("Drig", "drig")}</th><th>Total Rupas</th><th>Strength Ratio</th><th>{_tip("Vimsopaka", "vimsopaka")}</th></tr></thead>'
-        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div></div>'
+        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div>{strengths_extras_html}</div>'
         f'<div id="t-ashtaka" class="tab-pane"><div class="card">{_guide_banner("ashtakavarga")}'
         f'<h3>{_tip("Sarvashtakavarga by House", "sav")} (SAV Total = {d["ashtakavarga"]["sav_total"]})</h3>'
         f'<div class="sav-chips">{sav_house_chips}</div>'
@@ -797,10 +1082,10 @@ def render_html_report(
         f'<div class="dasa-banner"><h3 style="margin-bottom:4px">Running Period Analysis</h3><p style="margin:0;font-size:13.5px">{_esc(d["interpretations"]["dasa_reading"])}</p></div>'
         f'<h3>{_tip("Vimshottari Mahadasa & Antardasa (120 Years)", "vimshottari")}</h3><p class="muted" style="margin-top:0">Birth Balance: <b>{_esc(d["vimshottari"]["birth_balance_lord"])}</b> ({d["vimshottari"]["birth_balance_years"]:.2f} years) &bull; Span: {d["vimshottari"]["span_start"]} to {d["vimshottari"]["span_end"]}</p>{"".join(vim_blocks)}</div>'
         f'<div class="card"><h3>{_tip("Ashtottari Dasa (108-Year Cycle)", "ashtottari")} {asht_badge}</h3>'
-        f'<p class="muted" style="margin-top:0;font-size:12.5px">{_esc(asht_note)} &bull; Running: <b>{_esc(d["running_ashtottari"]["mahadasa"])} / {_esc(d["running_ashtottari"]["antardasa"])}</b></p>'
+        f'<p class="muted" style="margin-top:0;font-size:12.5px">{_esc(asht_note)} &bull; Running: <b>{_esc(run_ash_label)}</b></p>'
         f'<table><thead><tr><th>Mahadasa Lord</th><th>Duration</th><th>Start</th><th>End</th></tr></thead><tbody>{asht_rows}</tbody></table></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Yogini Dasa (36-Year Cycle)", "yogini")}</h3><table><thead><tr><th>Yogini</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{yogini_rows}</tbody></table></div>'
-        f'<div class="card"><h3>{_tip("Chara Dasa", "chara_dasa")} ({_esc(d["chara_dasa"]["direction"])})</h3><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{chara_rows}</tbody></table></div></div></div>'
+        f'<div class="card"><h3>{_tip("Chara Dasa", "chara_dasa")} ({_esc(d["chara_dasa"]["direction"])})</h3><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{chara_rows}</tbody></table></div></div>{adv_dasas_html}</div>'
         f'<div id="t-yogas" class="tab-pane"><div class="card">{_guide_banner("yogas")}<h3>Classical Yogas &amp; Doshas Detected ({len(d["yogas"])})</h3>{"".join(yoga_cards)}</div></div>'
         f'<div id="t-special" class="tab-pane"><div class="card">{_guide_banner("special")}<h3>{_tip("Chara Karakas (8-Karaka Parasari Scheme)", "karaka")}</h3><div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Karaka</th><th>Planet</th><th>Sign</th><th>Advancement</th><th>Signification</th></tr></thead><tbody>{karaka_rows}</tbody></table></div></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Arudha Padas (AL, UL, A2-A11)", "arudha")}</h3><table><thead><tr><th>Pada</th><th>Source</th><th>Lord</th><th>Sign</th><th>House</th></tr></thead><tbody>{arudha_rows}</tbody></table></div>'
@@ -809,8 +1094,12 @@ def render_html_report(
         f'<div id="t-interp" class="tab-pane"><div class="card">{_guide_banner("interp")}<h3>Ascendant, Functional Nature &amp; Longevity</h3>'
         f'<p style="margin-top:0"><b>{_esc(d["interpretations"]["ascendant_profile"])}</b></p>'
         f'<p style="font-size:13.5px"><b>Functional Benefics:</b> {_esc(", ".join(func["benefics"])) or "None"} &bull; <b>Yogakaraka:</b> {_esc(", ".join(func["yogakaraka"])) or "None"} &bull; <b>Functional Malefics:</b> {_esc(", ".join(func["malefics"])) or "None"} &bull; <b>{_tip("Marakas", "maraka")}:</b> {_esc(", ".join(d["longevity"]["marakas"]["all_marakas"]))}</p>'
-        f'<p style="font-size:13.5px;margin-bottom:0"><b>Three-Pairs Longevity:</b> {_esc(lon_tp["compartment"])} ({_esc(lon_tp["range"])}) &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs</p></div>'
+        f'<p style="font-size:13.5px;margin-bottom:0"><b>Three-Pairs Longevity:</b> {_esc(lon_tp["compartment"])} ({_esc(lon_tp["range"])}) &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs &bull; <b>Amsayurdaya:</b> {d["longevity"]["amsayurdaya_estimate"]["total_years"]} yrs &bull; <b>Naisargayurdaya:</b> {d["longevity"]["naisargayurdaya_estimate"]["total_years"]} yrs</p></div>'
         f'<div class="card"><h3>Systematic 12-House Judgment</h3><div class="two-col">{house_cards}</div></div></div>'
+        f'<div id="t-transits" class="tab-pane">{transits_tab_html}</div>'
+        f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}</div>'
+        f'<div id="t-compat" class="tab-pane">{compat_tab_html}</div>'
+        f'<div id="t-remedies" class="tab-pane">{remedies_tab_html}</div>'
         '<div id="t-guide" class="tab-pane">'
         '<div class="card"><h3>How to Read Vedic Charts in 30 Seconds</h3>'
         '<div class="two-col">'
@@ -828,7 +1117,7 @@ def render_html_report(
         f'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">{gloss_cat_btns}</div>'
         f'<div class="two-col">{glossary_cards}</div>'
         '</div></div>'
-        f'</div><script>{js}</script></body></html>'
+        f'</div><div id="floatingTip" role="tooltip"></div><script>{js}</script></body></html>'
     )
 
 
@@ -839,15 +1128,14 @@ def _extract_theme(params: dict) -> str:
 
 def _build_chart_from_params(params: dict):
     dc = DEFAULT_CHART
-    name = (params.get("name", [dc["name"]])[0] or dc["name"]).strip()
-    gender = (params.get("gender", [dc["gender"]])[0] or dc["gender"]).strip().upper()
+    name = (params.get("name", [dc["name"]])[0] or dc["name"]).strip() or dc["name"]
+    raw_gender = (params.get("gender", [dc["gender"]])[0] or dc["gender"]).strip().upper()
+    gender = raw_gender if raw_gender in VALID_GENDERS else dc["gender"]
     date_s = (params.get("date", [dc["dob"]])[0] or dc["dob"]).strip()
     time_s = (params.get("time", [dc["tob"]])[0] or dc["tob"]).strip()
-    if time_s.count(":") == 1:
-        time_s += ":00"
-    bdt = datetime.datetime.strptime(f"{date_s} {time_s}", "%Y-%m-%d %H:%M:%S")
+    bdt = parse_birth_datetime(date_s, time_s)
 
-    place = (params.get("place", [dc["place"]])[0] or dc["place"]).strip()
+    place = (params.get("place", [dc["place"]])[0] or dc["place"]).strip() or dc["place"]
     matched = find_city(place) if ("lat" not in params or "lon" not in params) else None
 
     lat = float(params.get("lat", [str(matched["lat"] if matched else dc["lat"])])[0])
@@ -859,9 +1147,20 @@ def _build_chart_from_params(params: dict):
         tz_override = (params["tz"][0] or "").strip()
     else:
         tz_override = dc["tzOverride"]
-    ayanamsa = (params.get("ayanamsa", ["lahiri"])[0] or "lahiri").strip()
+    raw_ayan = (params.get("ayanamsa", ["lahiri"])[0] or "lahiri").strip().lower()
+    ayanamsa = raw_ayan if raw_ayan in VALID_AYANAMSAS else "lahiri"
     true_node = (params.get("trueNode", ["0"])[0] or "0").strip().lower() in ("1", "true", "yes")
-    style = (params.get("style", ["north"])[0] or "north").strip()
+    raw_style = (params.get("style", ["north"])[0] or "north").strip().lower()
+    style = raw_style if raw_style in VALID_STYLES else "north"
+
+    raw_av = (params.get("avSchool", ["parasara"])[0] or "parasara").strip().lower()
+    av_school = "phaladeepika" if raw_av in ("phaladeepika", "astrosage", "raman") else "parasara"
+    raw_cm = (params.get("charaMode", ["parasara"])[0] or "parasara").strip().lower()
+    chara_mode = "knrao" if raw_cm == "knrao" else "parasara"
+    raw_ds = (params.get("drigSchool", ["bphs"])[0] or "bphs").strip().lower()
+    drig_school = "standard" if raw_ds in ("standard", "astrosage", "raman") else "bphs"
+    raw_bs = (params.get("bhavaSys", ["sripati"])[0] or "sripati").strip().lower()
+    bhava_sys = "equal" if raw_bs == "equal" else "sripati"
 
     chart = VedicHoroscope(
         birth_dt=bdt,
@@ -875,6 +1174,10 @@ def _build_chart_from_params(params: dict):
         tz_override=tz_override,
         ayanamsa=ayanamsa,
         true_node=true_node,
+        ashtakavarga_school=av_school,
+        chara_mode=chara_mode,
+        drig_school=drig_school,
+        bhava_system=bhava_sys,
     )
     return chart, style
 
@@ -883,12 +1186,42 @@ class VedicHandler(BaseHTTPRequestHandler):
     def _send_nocache(self):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        self.send_header("X-Vedic-App-Version", __version__)
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/shutdown" and self.client_address[0] in ("127.0.0.1", "::1"):
+            payload = json.dumps({"status": "shutting_down", "version": __version__, "pid": os.getpid()}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self._send_nocache()
+            self.end_headers()
+            self.wfile.write(payload)
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
+        self.send_response(404)
+        self.end_headers()
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/favicon.ico":
             self.send_response(204)
             self.end_headers()
+            return
+        if parsed.path == "/api/health":
+            payload = json.dumps({
+                "app": "vedic_astro",
+                "version": __version__,
+                "default_theme": DEFAULT_THEME,
+                "pid": os.getpid(),
+                "supports_shutdown": True,
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self._send_nocache()
+            self.end_headers()
+            self.wfile.write(payload)
             return
         params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         params = {k: v for k, v in params.items() if k == "tzOverride" or (v and v[0].strip() != "")}
@@ -905,6 +1238,30 @@ class VedicHandler(BaseHTTPRequestHandler):
 
             chart, style = _build_chart_from_params(params)
             theme = _extract_theme(params)
+
+            # Optional transit date, varshaphal year, & partner match parameters
+            tr_dt = None
+            if "trDate" in params:
+                tr_dt = parse_birth_datetime(params["trDate"][0], "12:00:00")
+            vp_year = int(params["vpYear"][0]) if "vpYear" in params else None
+            match_res = None
+            partner_defaults = None
+            if "pDate" in params:
+                p_name = (params.get("pName", ["Partner"])[0] or "Partner").strip()
+                p_date = params["pDate"][0].strip()
+                p_time = (params.get("pTime", ["12:00:00"])[0] or "12:00:00").strip()
+                p_lat = float(params.get("pLat", [str(chart.latitude)])[0])
+                p_lon = float(params.get("pLon", [str(chart.longitude)])[0])
+                p_tz = float(params.get("pTz", [str(chart.tz_offset)])[0])
+                partner_defaults = {"name": p_name, "date": p_date, "time": p_time, "lat": p_lat, "lon": p_lon, "tz": p_tz}
+                partner_chart = VedicHoroscope(
+                    birth_dt=parse_birth_datetime(p_date, p_time),
+                    tz_offset=p_tz, latitude=p_lat, longitude=p_lon,
+                    name=p_name, ayanamsa=chart.ayanamsa_mode, true_node=chart.true_node,
+                    include_pratyantardasa=False,
+                )
+                match_res = chart.match_with(partner_chart)
+
             if parsed.path == "/api/chart":
                 payload = chart.to_json().encode("utf-8")
                 self.send_response(200)
@@ -912,8 +1269,37 @@ class VedicHandler(BaseHTTPRequestHandler):
                 self._send_nocache()
                 self.end_headers()
                 self.wfile.write(payload)
+            elif parsed.path == "/api/transits":
+                payload = json.dumps({
+                    "transits": chart.get_transits(tr_dt),
+                    "sade_sati": chart.get_sade_sati_timeline(100),
+                }, indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
+            elif parsed.path == "/api/varshaphal":
+                payload = json.dumps(chart.get_varshaphal(vp_year), indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
+            elif parsed.path == "/api/match":
+                if match_res is None:
+                    raise ValueError("Provide pDate (YYYY-MM-DD), pTime, pLat, pLon, pTz to compute Ashtakoota match.")
+                payload = json.dumps(match_res, indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
             elif parsed.path == "/export/html":
-                page = render_html_report(chart, chart_style=style, embed_form=False, theme=theme).encode("utf-8")
+                page = render_html_report(
+                    chart, chart_style=style, embed_form=False, theme=theme,
+                    transit_dt=tr_dt, vp_year=vp_year, match_res=match_res, partner_defaults=partner_defaults,
+                ).encode("utf-8")
                 safe_fn = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in chart.name).strip("_") or "horoscope"
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -922,7 +1308,10 @@ class VedicHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(page)
             else:
-                page = render_html_report(chart, chart_style=style, embed_form=True, theme=theme).encode("utf-8")
+                page = render_html_report(
+                    chart, chart_style=style, embed_form=True, theme=theme,
+                    transit_dt=tr_dt, vp_year=vp_year, match_res=match_res, partner_defaults=partner_defaults,
+                ).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self._send_nocache()
@@ -945,20 +1334,43 @@ class VedicHandler(BaseHTTPRequestHandler):
         print(f"[WebApp] {self.address_string()} - {fmt % args}")
 
 
-def run_server(host: str = "127.0.0.1", port: int = DEFAULT_PORT, open_browser: bool = False):
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = DEFAULT_PORT,
+    open_browser: bool = False,
+    replace_existing: bool = True,
+):
+    if _port_is_listening(host, port):
+        if replace_existing:
+            freed = _stop_old_vedic_server(host, port)
+            if not freed:
+                pids = _find_listening_pids(port)
+                pid_msg = f" (PID(s): {', '.join(str(p) for p in pids)})" if pids else ""
+                raise SystemExit(
+                    f"ERROR: Port {port} is already in use by another process{pid_msg} and could not be replaced.\n"
+                    f"Stop that process first (Windows: 'taskkill /PID <pid> /F' | macOS/Linux: 'kill <pid>'),\n"
+                    f"or launch on another port: python web_app.py --port {port + 1} --open"
+                )
+        else:
+            raise SystemExit(
+                f"ERROR: Port {port} is already in use. Stop the existing server or run without --no-replace."
+            )
+
     server = ReusableHTTPServer((host, port), VedicHandler)
     url = f"http://{host}:{port}"
-    print(f"Vedic Astrology (Jyotish) Workstation v1.5.0 running at {url}")
+    open_url = f"{url}/?v={__version__}"
+    print(f"Vedic Astrology (Jyotish) Workstation v{__version__} running at {url} (PID {os.getpid()})")
     print(f"Theme: Celestial Indigo & Gold (switchable to Midnight / Classic in header)")
     print(f"Default Chart: {DEFAULT_CHART['name']} ({DEFAULT_CHART['gender']}, {DEFAULT_CHART['dob']} {DEFAULT_CHART['tob']}, {DEFAULT_CHART['place']})")
     print(f"Loaded {len(WORLD_CITIES)} world cities ([0]={WORLD_CITIES[0]['name']}, [1]={WORLD_CITIES[1]['name']}).")
     print("Press Ctrl+C to stop.")
     if open_browser:
-        webbrowser.open(url)
+        webbrowser.open(open_url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nServer stopped.")
+    finally:
         server.server_close()
 
 
@@ -968,5 +1380,6 @@ if __name__ == "__main__":
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--open", action="store_true", help="Automatically open the UI in your default browser")
+    ap.add_argument("--no-replace", action="store_true", help="Do not automatically stop an older Vedic Astrology server already using the port")
     args = ap.parse_args()
-    run_server(args.host, args.port, open_browser=args.open)
+    run_server(args.host, args.port, open_browser=args.open, replace_existing=(not args.no_replace))

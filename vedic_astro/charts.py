@@ -205,8 +205,10 @@ def render_north_indian_svg(
         if h == 1:
             items = ["Asc"] + items
         if items:
+            scale = S / 360.0
             per_row = 3 if len(items) >= 5 else 2
-            font_sz = 9.0 if len(items) >= 5 else (10.0 if S < 300 else 11.0)
+            base_fs = 8.8 if len(items) >= 5 else (9.6 if len(items) >= 3 else 11.0)
+            font_sz = max(7.5, round(base_fs * max(0.82, scale), 1))
             line_h = font_sz + 2.2
             rows = [" ".join(items[i:i + per_row]) for i in range(0, len(items), per_row)]
             start_y = cy - (len(rows) - 1) * (line_h / 2.0) + 3.0
@@ -261,8 +263,10 @@ def render_south_indian_svg(
 
         items = buckets[s_idx]
         if items:
+            scale = S / 360.0
             per_row = 3 if len(items) >= 5 else 2
-            font_sz = 9.0 if len(items) >= 5 else (10.0 if S < 300 else 11.0)
+            base_fs = 8.8 if len(items) >= 5 else (9.6 if len(items) >= 3 else 11.0)
+            font_sz = max(7.5, round(base_fs * max(0.82, scale), 1))
             line_h = font_sz + 2.5
             rows = [" ".join(items[i:i + per_row]) for i in range(0, len(items), per_row)]
             body_cy = y + 14.0 + (C - 16.0) / 2.0

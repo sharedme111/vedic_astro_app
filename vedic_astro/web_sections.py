@@ -1,0 +1,429 @@
+"""
+Modular HTML Section Builders for v1.7.0 Web UI Tabs & Panels:
+  - Bhava Chalit, Bhava Bala, Ishta/Kashta Phala, Vaiseshikamsa & Lajjitadi Avasthas
+  - Pratyantar Dasha accordion, Advanced Dasas (Narayana, Kalachakra, Sudasa, Drigdasa, Shoola, Conditional) & Sudarshana Chakra SVG
+  - Transits (Gochara, Vedha, Kaksha, Tara Bala, Latta) & 100-Yr Sade Sati Timeline
+  - Varshaphal (Tajaka Solar Return, Muntha, Varsheshwara, Panchavargeeya Bala, 10 Sahams, Tajaka Yogas, Mudda & Patyayini Dasas)
+  - Compatibility (Interactive 36-pt Ashtakoota Matcher + Avakhada & Tara Chakra)
+  - Remedies (Upaya, Ishta Devata), 144 Bhava-Lord Effects, Daily Muhurta & Birth-Time Rectification Sensitivity
+"""
+
+import datetime
+import html
+from .constants import SIGNS, PLANETS_7, PLANETS_9
+from .charts import render_north_indian_svg, render_south_indian_svg
+
+
+def _esc(v) -> str:
+    return html.escape(str(v), quote=True)
+
+
+def build_strengths_extras_html(d: dict, tip_fn) -> str:
+    """Ishta/Kashta Phala, Bhava Chalit + Bhava Bala, Vaiseshikamsa, and Lajjitadi Avasthas."""
+    # 1. Ishta / Kashta Phala
+    ik_rows = []
+    for p in PLANETS_7:
+        ik = d["ishta_kashta"][p]
+        cls = "ok" if ik["net"] >= 5 else ("danger" if ik["net"] <= -5 else "neutral")
+        ik_rows.append(
+            f"<tr><td><b>{p}</b></td><td class='mono'>{ik['ishta']:.2f}</td>"
+            f"<td class='mono'>{ik['kashta']:.2f}</td><td class='mono'><b>{ik['net']:+.2f}</b></td>"
+            f"<td><span class='badge {cls}'>{_esc(ik['tendency'])}</span></td></tr>"
+        )
+
+    # 2. Bhava Bala (12 Houses)
+    bb_rows = []
+    for b in d["bhava_bala"]:
+        rk_cls = "ok" if b["rank"] <= 4 else ("warn" if b["rank"] >= 10 else "info")
+        bb_rows.append(
+            f"<tr><td><span class='house-pill'>H{b['house']}</span></td><td>{_esc(b['sign'])}</td><td>{b['lord']}</td>"
+            f"<td class='mono'>{b['bhavadhipati_bala']:.1f}</td><td class='mono'>{b['bhava_digbala']:.1f}</td>"
+            f"<td class='mono'>{b['bhava_drishti_bala']:+.1f}</td><td class='mono'><b>{b['total_rupas']:.2f}R</b></td>"
+            f"<td><span class='badge {rk_cls}'>#{b['rank']}</span></td></tr>"
+        )
+
+    # 3. Bhava Chalit Cusps & Shifted Planets
+    bc = d["bhava_chalit"]
+    shifted_list = bc.get("shifted_planets", [])
+    shifted_html = (
+        " ".join(f"<span class='badge warn'>{_esc(s['planet'])}: H{s['from_house']} &rarr; H{s['to_house']}</span>" for s in shifted_list)
+        if shifted_list else "<span class='badge ok'>No planets shifted from Rasi house</span>"
+    )
+    bc_rows = "".join(
+        f"<tr><td><span class='house-pill'>H{c['house']}</span></td><td class='mono'>{_esc(c['sandhi_formatted'])}</td>"
+        f"<td class='mono'><b>{_esc(c['madhya_formatted'])}</b></td></tr>"
+        for c in bc["cusps"]
+    )
+
+    # 4. Vaiseshikamsa (Varga Bheda) & Lajjitadi Avasthas
+    vb_rows = []
+    for p in PLANETS_9:
+        v = d["vaiseshikamsa"][p]
+        laj = ", ".join(d["lajjitadi_avasthas"].get(p, ["—"]))
+        vb_rows.append(
+            f"<tr><td><b>{p}</b></td>"
+            f"<td>{v['shadvarga']['count']} ({_esc(v['shadvarga']['title'])})</td>"
+            f"<td>{v['saptavarga']['count']} ({_esc(v['saptavarga']['title'])})</td>"
+            f"<td>{v['dasavarga']['count']} ({_esc(v['dasavarga']['title'])})</td>"
+            f"<td>{v['shodasavarga']['count']} ({_esc(v['shodasavarga']['title'])})</td>"
+            f"<td>{_esc(laj)}</td></tr>"
+        )
+
+    return (
+        '<div class="two-col">'
+        f'<div class="card"><h3>{tip_fn("Ishta & Kashta Phala (BPHS Ch. 28)", "ishta_kashta")}</h3>'
+        '<table><thead><tr><th>Planet</th><th>Ishta (V)</th><th>Kashta (V)</th><th>Net</th><th>Tendency</th></tr></thead>'
+        f'<tbody>{"".join(ik_rows)}</tbody></table></div>'
+        f'<div class="card"><h3>{tip_fn("Bhava Chalit", "bhava_chalit")} ({_esc(bc["system"])})</h3>'
+        f'<div style="margin-bottom:8px"><b style="font-size:12px">Shifted Planets:</b> {shifted_html}</div>'
+        '<div style="max-height:290px;overflow-y:auto"><table><thead><tr><th>House</th><th>Bhava Sandhi (Start)</th><th>Bhava Madhya (Midpoint)</th></tr></thead>'
+        f'<tbody>{bc_rows}</tbody></table></div></div>'
+        '</div>'
+        f'<div class="card"><h3>{tip_fn("Bhava Bala — 12-House Strength (BPHS Ch. 27)", "bhava_bala")}</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>House</th><th>Sign</th><th>Lord</th><th>Bhavadhipati</th><th>Bhava Dig</th><th>Bhava Drishti</th><th>Total Rupas</th><th>Rank</th></tr></thead>'
+        f'<tbody>{"".join(bb_rows)}</tbody></table></div></div>'
+        '<div class="card"><h3>Vaiseshikamsa (Varga Bheda) &amp; Lajjitadi Avasthas</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Planet</th><th>Shadvarga (6)</th><th>Saptavarga (7)</th><th>Dasavarga (10)</th><th>Shodasavarga (16)</th><th>Lajjitadi Avastha</th></tr></thead>'
+        f'<tbody>{"".join(vb_rows)}</tbody></table></div></div>'
+    )
+
+
+def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
+    """Narayana, Kalachakra, Sudasa, Drigdasa, Shoola, Conditional Dasas, and Sudarshana Chakra SVG."""
+    nd = d["narayana_dasa"]
+    nd_rows = "".join(
+        f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        for p in nd["periods"]
+    )
+    kcd = d["kalachakra_dasa"]
+    kcd_rows = "".join(
+        f"<tr><td><b>{_esc(p['sign'])}</b></td><td class='mono'>{p['years']}y</td><td>{_esc(p['gati'])}</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        for p in kcd["periods"]
+    )
+    sud_rows = "".join(
+        f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        for p in d["sudasa"]["periods"]
+    )
+    drig_rows = "".join(
+        f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        for p in d["drigdasa"]["periods"]
+    )
+    shoola_rows = "".join(
+        f"<tr><td><b>{_esc(p['sign'])}</b></td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        for p in d["shoola_dasa"]["periods"]
+    )
+
+    cond_cards = []
+    for cd in d["conditional_dasas"]:
+        badge = '<span class="badge ok">Applicable</span>' if cd["applicable"] else '<span class="badge neutral">Not Triggered</span>'
+        c_rows = "".join(
+            f"<tr><td><b>{_esc(p['lord'])}</b></td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+            for p in cd["periods"]
+        )
+        cond_cards.append(
+            f'<details{" open" if cd["applicable"] else ""}><summary><b>{_esc(cd["name"])}</b> {badge} '
+            f'<span class="muted" style="font-size:12px">&mdash; {_esc(cd["condition"])}</span></summary>'
+            f'<table><thead><tr><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{c_rows}</tbody></table></details>'
+        )
+
+    sud_svg = chart.get_sudarshana_svg(size=350, theme=theme)
+    sc = d["sudarshana"]
+
+    return (
+        '<div class="two-col">'
+        f'<div class="card"><h3>Narayana Dasa ({_esc(nd["progression"])}, {_esc(nd["direction"])})</h3>'
+        f'<p class="muted" style="margin-top:0;font-size:12.5px">Seed Sign: <b>{_esc(nd["seed"])}</b> (PVR Ch. 18)</p>'
+        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{nd_rows}</tbody></table></div>'
+        f'<div class="card"><h3>Kalachakra Dasa ({_esc(kcd["group"])})</h3>'
+        f'<p class="muted" style="margin-top:0;font-size:12.5px">Paramayush: <b>{kcd["paramayush"]}y</b> &bull; Deha: <b>{_esc(kcd["deha"])}</b> &bull; Jeeva: <b>{_esc(kcd["jeeva"])}</b></p>'
+        f'<table><thead><tr><th>Sign</th><th>Yrs</th><th>Gati</th><th>Start</th><th>End</th></tr></thead><tbody>{kcd_rows}</tbody></table></div>'
+        '</div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>Sudarshana Chakra (3-Ring: Lagna / Moon / Sun)</h3>{sud_svg}'
+        f'<div class="item-card" style="margin-top:10px;font-size:12.5px">'
+        f'<b>Active Year #{sc["running_year_of_life"]} &bull; Month #{sc["running_month_in_year"]}</b> ({_esc(sc["target_date"])})<br>'
+        f'Lagna Ring: <b>{_esc(sc["from_lagna"]["year_sign"])}</b> / {_esc(sc["from_lagna"]["month_sign"])} / {_esc(sc["from_lagna"]["day_sign"])}<br>'
+        f'Moon Ring: <b>{_esc(sc["from_moon"]["year_sign"])}</b> / {_esc(sc["from_moon"]["month_sign"])} / {_esc(sc["from_moon"]["day_sign"])}<br>'
+        f'Sun Ring: <b>{_esc(sc["from_sun"]["year_sign"])}</b> / {_esc(sc["from_sun"]["month_sign"])} / {_esc(sc["from_sun"]["day_sign"])}'
+        '</div></div>'
+        f'<div class="card"><h3>Shoola Dasa (108y Ayur Dasa &bull; Seed: {_esc(d["shoola_dasa"]["seed"])})</h3>'
+        f'<table><thead><tr><th>Sign</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{shoola_rows}</tbody></table></div>'
+        '</div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>Sudasa (Wealth from Sree Lagna: {_esc(d["sudasa"]["sree_lagna"])})</h3>'
+        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{sud_rows}</tbody></table></div>'
+        f'<div class="card"><h3>Drigdasa (Spirituality from 9th: {_esc(d["drigdasa"]["seed"])})</h3>'
+        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{drig_rows}</tbody></table></div>'
+        '</div>'
+        f'<div class="card"><h3>Conditional Nakshatra Dasas (BPHS Vol. 2 Ch. 46)</h3>{"".join(cond_cards)}</div>'
+    )
+
+
+def build_transits_tab_html(chart, tr: dict, ss_timeline: list, base_hidden_inputs: str, guide_html: str, tip_fn, tr_date_str: str) -> str:
+    """Complete Transits (Gochara), Vedha, Kaksha, Tara Bala, Latta, & 100-Yr Sade Sati Timeline tab."""
+    tb = tr["tara_bala"]
+    tb_cls = "ok" if tb["tara_status"] == "Favorable" else ("warn" if tb["tara_status"] == "Mixed" else "danger")
+
+    tr_rows = []
+    for r in tr["planets"]:
+        v_cls = "ok" if r["verdict"] == "Favorable" else ("warn" if "Vedha" in r["verdict"] or r["verdict"] == "Mixed" else "danger")
+        vedha_txt = ", ".join(r["vedha_by"]) if r["vedha_by"] else "None"
+        bav_txt = str(r["bav_bindus"]) if r["bav_bindus"] is not None else "—"
+        kk_txt = f"{r['kaksha_lord']} ({r['kaksha_bindu']})" if r["kaksha_bindu"] is not None else r["kaksha_lord"]
+        ret_tag = " <span class='badge warn'>R</span>" if (r["retrograde"] and r["planet"] not in ("Rahu", "Ketu")) else ""
+        tr_rows.append(
+            f"<tr><td><b>{r['planet']}</b>{ret_tag}</td><td class='mono'>{_esc(r['formatted'])}</td>"
+            f"<td>{_esc(r['nakshatra'])}</td><td><span class='house-pill'>H{r['house_from_moon']}</span></td>"
+            f"<td><span class='house-pill'>H{r['house_from_lagna']}</span></td>"
+            f"<td>{_esc(vedha_txt)}</td><td class='mono'>{bav_txt} / SAV {r['sav_bindus']}</td>"
+            f"<td>{_esc(kk_txt)}</td><td><span class='badge {v_cls}'>{_esc(r['verdict'])}</span></td></tr>"
+        )
+
+    latta_pills = " ".join(
+        f"<span class='badge {'danger' if x['hits_janma_nakshatra'] else 'neutral'}'>{x['planet']}: {_esc(x['latta_nakshatra'])}{' (HITS JANMA!)' if x['hits_janma_nakshatra'] else ''}</span>"
+        for x in tr["latta"]
+    )
+
+    today_str = tr["date"][:10]
+    ss_rows = []
+    for seg in ss_timeline:
+        is_now = (seg["start"] <= today_str <= seg["end"])
+        rcls = ' class="highlight-row"' if is_now else ""
+        p_cls = "danger" if seg["phase"] == "Peak" else ("warn" if seg["type"] == "Sade Sati" else "info")
+        now_b = " <span class='badge ok'>Active</span>" if is_now else ""
+        ss_rows.append(
+            f"<tr{rcls}><td><b>{_esc(seg['type'])}</b>{now_b}</td>"
+            f"<td><span class='badge {p_cls}'>{_esc(seg['phase'])}</span></td>"
+            f"<td>{_esc(seg['saturn_sign'])}</td><td class='mono'>{seg['start']}</td><td class='mono'>{seg['end']}</td></tr>"
+        )
+
+    date_form = (
+        '<form method="GET" action="/#t-transits" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px">'
+        f'{base_hidden_inputs}'
+        f'<div><label>Transit Date</label><input type="date" name="trDate" value="{_esc(tr_date_str)}" style="width:170px"></div>'
+        '<button type="submit" class="btn">Update Transits</button>'
+        '</form>'
+    ) if base_hidden_inputs is not None else ""
+
+    return (
+        f'<div class="card">{guide_html}{date_form}'
+        '<div class="summary-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">'
+        f'<div class="stat"><div class="k">{tip_fn("Sade Sati / Dhaiya Status", "sade_sati")}</div><div class="v" style="font-size:14px">{_esc(tr["sade_sati_status"])}</div><div class="s">Date: {_esc(tr["date"])}</div></div>'
+        f'<div class="stat"><div class="k">Tara Bala ({_esc(tb["transit_nakshatra"])})</div><div class="v">{_esc(tb["tara_name"])} <span class="badge {tb_cls}">{_esc(tb["tara_status"])}</span></div><div class="s">{_esc(tb["tara_note"])}</div></div>'
+        f'<div class="stat"><div class="k">Chandra Bala &amp; Jupiter Transit</div><div class="v">Moon H{tb["chandra_house"]} &bull; Jupiter H{tr["jupiter_house_from_moon"]}</div><div class="s">Chandra Bala: {"Favorable" if tb["chandra_bala_favorable"] else "Cautious"} (from Natal Moon)</div></div>'
+        '</div>'
+        f'<h3>{tip_fn("Gochara Transit Overlay (Vedha + Ashtakavarga + Kaksha)", "gochara")}</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Planet</th><th>Transit Pos</th><th>Nakshatra</th><th>From Moon</th><th>From Lagna</th><th>Vedha</th><th>BAV / SAV</th><th>Kaksha (Bindu)</th><th>Verdict</th></tr></thead>'
+        f'<tbody>{"".join(tr_rows)}</tbody></table></div>'
+        f'<div style="margin-top:12px"><b style="font-size:12px;color:var(--heading)">Latta Nakshatras (Phaladeepika Ch. 23):</b> <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:5px">{latta_pills}</div></div>'
+        '</div>'
+        f'<div class="card"><h3>100-Year Sade Sati &amp; Dhaiya (Small Panoti) Timeline ({len(ss_timeline)} periods)</h3>'
+        '<div style="max-height:380px;overflow-y:auto"><table><thead><tr><th>Cycle</th><th>Phase</th><th>Saturn Sign</th><th>Start</th><th>End</th></tr></thead>'
+        f'<tbody>{"".join(ss_rows)}</tbody></table></div></div>'
+    )
+
+
+def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidden_inputs: str, guide_html: str, tip_fn) -> str:
+    """Complete Tajaka Varshaphal (Annual Solar Return) tab."""
+    vp_psigns = {p: vp["planets"][p]["sign_index"] for p in PLANETS_9}
+    vp_retro = {p: vp["planets"][p]["retrograde"] for p in PLANETS_9}
+    v_title = f"Varshaphal {vp['target_year']}"
+    vp_svg = (
+        render_south_indian_svg(v_title, vp["varsha_lagna"]["sign_index"], vp_psigns, vp_retro, size=340, theme=theme)
+        if chart_style.startswith("s") else
+        render_north_indian_svg(v_title, vp["varsha_lagna"]["sign_index"], vp_psigns, vp_retro, size=340, theme=theme)
+    )
+
+    pvb_rows = "".join(
+        f"<tr><td><b>{p}</b></td><td class='mono'>{vp['panchavargeeya_bala'][p]['kshetra']}</td>"
+        f"<td class='mono'>{vp['panchavargeeya_bala'][p]['uchcha']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['hadda']}</td>"
+        f"<td class='mono'>{vp['panchavargeeya_bala'][p]['drekkana']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['navamsa']}</td>"
+        f"<td class='mono'><b>{vp['panchavargeeya_bala'][p]['total']}</b></td>"
+        f"<td><span class='badge {'ok' if vp['panchavargeeya_bala'][p]['total']>=10 else 'warn'}'>{_esc(vp['panchavargeeya_bala'][p]['status'])}</span></td></tr>"
+        for p in PLANETS_7
+    )
+    saham_rows = "".join(
+        f"<tr><td><b>{_esc(s['name'])}</b></td><td class='mono'>{_esc(s['formatted'])}</td><td><span class='house-pill'>H{s['house']}</span></td><td>{_esc(s['lord'])}</td></tr>"
+        for s in vp["sahams"]
+    )
+    ty_cards = "".join(
+        f"<div class='item-card'><div class='item-head'><b>{_esc(y['name'])}</b> <span class='badge {'ok' if 'Ithasala' in y['name'] else 'warn'}'>{_esc(', '.join(y['planets']))}</span></div>"
+        f"<p style='margin:5px 0 0;font-size:13px'>{_esc(y['description'])}</p></div>"
+        for y in vp["tajaka_yogas"]
+    ) or "<p class='muted'>No close-orb Tajaka yogas detected in this solar return.</p>"
+
+    mudda_rows = "".join(
+        f"<tr><td><b>{_esc(m['lord'])}</b></td><td class='mono'>{m['days']}d</td><td class='mono'>{m['start']}</td><td class='mono'>{m['end']}</td></tr>"
+        for m in vp["mudda_dasa"]
+    )
+    pat_rows = "".join(
+        f"<tr><td><b>{_esc(m['lord'])}</b></td><td class='mono'>{m['degree']}&deg;</td><td class='mono'>{m['days']}d</td><td class='mono'>{m['start']}</td><td class='mono'>{m['end']}</td></tr>"
+        for m in vp["patyayini_dasa"]
+    )
+
+    yr_form = (
+        '<form method="GET" action="/#t-varshaphal" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px">'
+        f'{base_hidden_inputs}'
+        f'<div><label>Target Solar Year</label><input type="number" name="vpYear" min="1900" max="2150" value="{vp["target_year"]}" style="width:130px"></div>'
+        '<button type="submit" class="btn">Calculate Varshaphal</button>'
+        '</form>'
+    ) if base_hidden_inputs is not None else ""
+
+    return (
+        f'<div class="card">{guide_html}{yr_form}'
+        '<div class="summary-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">'
+        f'<div class="stat"><div class="k">{tip_fn("Solar Return Moment", "varshaphal")}</div><div class="v" style="font-size:14px">{_esc(vp["solar_return_datetime"])}</div><div class="s">Running Age Year #{vp["running_age_year"]} &bull; Ayan {_esc(vp["ayanamsa_dms"])}</div></div>'
+        f'<div class="stat"><div class="k">Varsha Lagna</div><div class="v">{_esc(vp["varsha_lagna"]["formatted"])}</div><div class="s">{_esc(vp["varsha_lagna"]["sign"])} (Lord: {_esc(vp["varsha_lagna"]["lord"])})</div></div>'
+        f'<div class="stat"><div class="k">{tip_fn("Muntha", "muntha")}</div><div class="v">{_esc(vp["muntha"]["sign"])} (H{vp["muntha"]["house"]})</div><div class="s">Muntha Lord: {_esc(vp["muntha"]["lord"])}</div></div>'
+        f'<div class="stat"><div class="k">Varsheshwara (Year Lord)</div><div class="v">{_esc(vp["varsheshwara"])}</div><div class="s">Strongest Panchadhikari by PVB</div></div>'
+        '</div>'
+        '<div class="two-col">'
+        f'<div class="chart-box">{vp_svg}</div>'
+        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>Total</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div>'
+        '</div></div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>10 Key Tajaka Sahams</h3><table><thead><tr><th>Saham</th><th>Position</th><th>House</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div>'
+        f'<div class="card"><h3>Tajaka Yogas (Ithasala / Eesarpha)</h3>{ty_cards}</div>'
+        '</div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>Mudda Dasa (Compressed 1-Yr Vimshottari)</h3><table><thead><tr><th>Lord</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{mudda_rows}</tbody></table></div>'
+        f'<div class="card"><h3>Patyayini Dasa (Advancement Order)</h3><table><thead><tr><th>Body</th><th>Deg</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{pat_rows}</tbody></table></div>'
+        '</div>'
+    )
+
+
+def build_compatibility_tab_html(d: dict, match_res: dict, partner_defaults: dict, base_hidden_inputs: str, guide_html: str, tip_fn) -> str:
+    """Ashtakoota 36-point Matcher + Avakhada Chakra + Tara Chakra."""
+    avk = d["avakhada"]
+    avk_items = [
+        ("Varna", avk["varna"]), ("Vashya", avk["vashya"]), ("Yoni", f"{avk['yoni']} ({avk['yoni_gender']})"),
+        ("Gana", avk["gana"]), ("Nadi", avk["nadi"]), ("Paya", avk["paya"]),
+        ("Name Syllable", avk["name_syllable"]), ("Moon Rasi", f"{avk['rasi']} ({avk['rasi_lord']})"),
+        ("Nakshatra", f"{avk['nakshatra']} P{avk['pada']} ({avk['nakshatra_lord']})"), ("Lagna", f"{avk['lagna']} ({avk['lagna_lord']})"),
+    ]
+    avk_grid = "".join(
+        f'<div class="cheat-card"><div class="muted" style="font-size:10.5px;text-transform:uppercase;font-weight:700">{_esc(k)}</div><div class="cheat-h">{_esc(v)}</div></div>'
+        for k, v in avk_items
+    )
+
+    tara_cols = "".join(f"<th>{_esc(k)}</th>" for k in d["tara_chakra"].keys())
+    tara_rows = []
+    for r_i in range(3):
+        cells = "".join(f"<td>{_esc(d['tara_chakra'][k][r_i])}</td>" for k in d["tara_chakra"].keys())
+        tara_rows.append(f"<tr>{cells}</tr>")
+
+    match_form = (
+        '<form method="GET" action="/#t-compat" class="form-adv" style="margin-bottom:14px;padding-top:0;border-top:none">'
+        f'{base_hidden_inputs}'
+        f'<div><label>Partner Name</label><input name="pName" value="{_esc(partner_defaults["name"])}" required></div>'
+        f'<div><label>Partner Date</label><input type="date" name="pDate" value="{_esc(partner_defaults["date"])}" required></div>'
+        f'<div><label>Partner Time (24h)</label><input type="time" step="1" name="pTime" value="{_esc(partner_defaults["time"])}" required></div>'
+        f'<div><label>Partner Lat (+N/-S)</label><input name="pLat" type="number" step="0.0001" value="{partner_defaults["lat"]}" required></div>'
+        f'<div><label>Partner Lon (+E/-W)</label><input name="pLon" type="number" step="0.0001" value="{partner_defaults["lon"]}" required></div>'
+        f'<div><label>Partner UTC Offset</label><input name="pTz" type="number" step="0.25" value="{partner_defaults["tz"]}" required></div>'
+        '<div style="display:flex;align-items:flex-end"><button type="submit" class="btn full-btn">Match Horoscopes (36 Pts)</button></div>'
+        '</form>'
+    ) if base_hidden_inputs is not None else ""
+
+    match_html = ""
+    if match_res:
+        m_cls = "ok" if match_res["total_score"] >= 24 else ("warn" if match_res["total_score"] >= 18 else "danger")
+        k_rows = []
+        for k in match_res["kootas"]:
+            canc = f"<div class='muted' style='font-size:11px'>Note: {_esc('; '.join(k['cancellations']))}</div>" if k.get("cancellations") else ""
+            k_rows.append(
+                f"<tr><td><b>{_esc(k['name'])}</b><div class='muted' style='font-size:11px'>{_esc(k['meaning'])}</div></td>"
+                f"<td>{_esc(k['a'])}</td><td>{_esc(k['b'])}</td>"
+                f"<td class='mono'><b>{k['score']}</b> / {k['max']}{canc}</td></tr>"
+            )
+        match_html = (
+            f'<div class="dasa-banner" style="margin-top:8px">'
+            f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">'
+            f'<div><b>{_esc(match_res["partner_a"]["name"])}</b> ({_esc(match_res["partner_a"]["rasi"])}, {_esc(match_res["partner_a"]["nakshatra"])}) &harr; '
+            f'<b>{_esc(match_res["partner_b"]["name"])}</b> ({_esc(match_res["partner_b"]["rasi"])}, {_esc(match_res["partner_b"]["nakshatra"])})</div>'
+            f'<span class="badge {m_cls}" style="font-size:13px;padding:4px 12px">{match_res["total_score"]} / 36 &mdash; {_esc(match_res["verdict"])}</span>'
+            f'</div>'
+            f'<div style="font-size:12.5px;margin-top:6px"><b>Kuja Dosha Balance:</b> {_esc(match_res["kuja_dosha_match"])}<br><b>D-9 Synastry:</b> {_esc(match_res["navamsa_synastry"])}</div>'
+            '</div>'
+            f'<table><thead><tr><th>Koota</th><th>{_esc(match_res["partner_a"]["name"])}</th><th>{_esc(match_res["partner_b"]["name"])}</th><th>Points</th></tr></thead>'
+            f'<tbody>{"".join(k_rows)}</tbody></table>'
+        )
+    else:
+        match_html = '<p class="muted" style="margin:6px 0 0">Enter a partner\'s birth details above and click <b>Match Horoscopes</b> to compute the 36-point Ashtakoota score.</p>'
+
+    return (
+        f'<div class="card">{guide_html}'
+        f'<h3>{tip_fn("36-Point Ashtakoota Marriage Compatibility (B.V. Raman Vol. 2)", "ashtakoota")}</h3>'
+        f'{match_form}{match_html}</div>'
+        f'<div class="card"><h3>Avakhada Chakra ({_esc(d["meta"]["name"])})</h3><div class="cheat-grid">{avk_grid}</div>'
+        '<h3 style="margin-top:18px">Tara Chakra (9-Star Favorability Matrix from Birth Nakshatra)</h3>'
+        f'<div style="overflow-x:auto"><table><thead><tr>{tara_cols}</tr></thead><tbody>{"".join(tara_rows)}</tbody></table></div></div>'
+    )
+
+
+def build_remedies_tab_html(d: dict, muhurta: dict, sensitivity: list, guide_html: str, tip_fn) -> str:
+    """Remedies (Upaya), Karakamsa & Ishta Devata, 144 Bhava-Lord Effects, Daily Muhurta & Birth-Time Rectification."""
+    rem = d["remedies"]
+    kk = d["karakamsa"]
+    ishta = kk["ishta_devata"]
+
+    gem_rows = "".join(
+        f"<tr><td><b>{_esc(g['role'])}</b></td><td>{_esc(g['planet'])}</td><td><b>{_esc(g['gem'])}</b></td>"
+        f"<td>{_esc(g['metal'])}</td><td>{_esc(g['color'])}</td><td class='mono' style='font-size:11.5px'>{_esc(g['mantra'])}</td></tr>"
+        for g in rem["trikona_gemstones"]
+    )
+    pac_cards = "".join(
+        f"<div class='item-card'><div class='item-head'><b>{_esc(p['planet'])} Shanti / Dana</b> "
+        f"<span class='badge warn'>{_esc(', '.join(p['reasons']))}</span></div>"
+        f"<div style='font-size:13px;margin-top:5px'><b>Deity:</b> {_esc(p['deity'])} &bull; <b>Charity (Dana):</b> {_esc(p['dana'])}<br>"
+        f"<b>Mantra:</b> <span class='mono'>{_esc(p['mantra'])}</span><br><span class='muted'>{_esc(p['note'])}</span></div></div>"
+        for p in rem["pacification_remedies"]
+    ) or "<p class='muted'>All 7 physical planets meet minimum Shadbala without debilitation or combustion.</p>"
+
+    bl_cards = "".join(
+        f"<div class='item-card'><div class='item-head'><b>H{e['source_house']} Lord ({_esc(e['lord'])}) &rarr; H{e['placed_house']} ({_esc(e['placed_sign'])})</b> "
+        f"<span class='badge {'ok' if 'Supportive' in e['quality'] or 'Swakshetra' in e['quality'] else ('info' if 'Vipareeta' in e['quality'] else 'warn')}'>{_esc(e['quality'])}</span></div>"
+        f"<p style='margin:5px 0 0;font-size:13px'>{_esc(e['reading'])}</p></div>"
+        for e in d["bhava_lord_effects"]
+    )
+
+    chogh_rows = "".join(
+        f"<tr><td><b>{_esc(c['name'])}</b></td><td class='mono'>{_esc(c['window'])}</td>"
+        f"<td><span class='badge {'ok' if c['favorable'] else 'danger'}'>{_esc(c['quality'])}</span></td></tr>"
+        for c in muhurta["choghadiya"]
+    )
+
+    sens_row_list = []
+    for r in sensitivity:
+        rcls = ' class="highlight-row"' if r["offset_min"] == 0 else ""
+        chg = ", ".join(r["changed_vargas"]) if r["changed_vargas"] else '<span class="muted">No change</span>'
+        sens_row_list.append(
+            f"<tr{rcls}><td class='mono'><b>{r['offset_min']:+d} min</b></td><td class='mono'>{_esc(r['time'])}</td>"
+            f"<td class='mono'>{_esc(r['lagna'])}</td><td>{_esc(r['d9'])}</td><td>{_esc(r['d10'])}</td>"
+            f"<td>{_esc(r['d24'])}</td><td>{_esc(r['d60'])}</td><td>{chg}</td></tr>"
+        )
+    sens_rows = "".join(sens_row_list)
+
+    return (
+        f'<div class="card">{guide_html}'
+        f'<div class="dasa-banner"><h3 style="margin-bottom:4px">Karakamsa &amp; Ishta Devata (BPHS Ch. 33)</h3>'
+        f'<p style="margin:0;font-size:13.5px">Atmakaraka: <b>{_esc(kk["atmakaraka"])}</b> &bull; Karakamsa (D-9 sign of AK): <b>{_esc(kk["karakamsa_sign"])}</b> &bull; '
+        f'Ishta Devata: <b>{_esc(ishta["deity"])}</b> ({_esc(ishta["planet"])} &mdash; {_esc(ishta["basis"])})</p></div>'
+        '<h3>Functional-Benefic Trikona Gemstones &amp; Mantras (PVR Ch. 34)</h3>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Role</th><th>Planet</th><th>Gemstone</th><th>Metal</th><th>Color</th><th>Beeja Mantra</th></tr></thead>'
+        f'<tbody>{gem_rows}</tbody></table></div>'
+        f'<h3 style="margin-top:16px">Pacification &amp; Charity (Dana) Remedies</h3>{pac_cards}'
+        f'<p class="muted" style="font-size:11.5px;margin-bottom:0">{_esc(rem["disclaimer"])}</p></div>'
+        '<div class="two-col">'
+        f'<div class="card"><h3>{tip_fn("Daily Muhurta", "muhurta")} ({_esc(muhurta["date"])}, {_esc(muhurta["weekday"])})</h3>'
+        f'<p style="margin-top:0;font-size:13px"><b>Abhijit Muhurta (Best):</b> <span class="badge ok">{_esc(muhurta["abhijit_muhurta"])}</span><br>'
+        f'<b>Rahu Kalam (Avoid):</b> <span class="badge danger">{_esc(muhurta["rahu_kalam"])}</span> &bull; '
+        f'<b>Yamagandam:</b> <span class="badge warn">{_esc(muhurta["yamagandam"])}</span> &bull; '
+        f'<b>Gulika:</b> <span class="badge neutral">{_esc(muhurta["gulika_kalam"])}</span></p>'
+        f'<table><thead><tr><th>Choghadiya</th><th>Window</th><th>Quality</th></tr></thead><tbody>{chogh_rows}</tbody></table></div>'
+        '<div class="card"><h3>Birth-Time Rectification Sensitivity (PVR Ch. 32)</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12.5px">Shows how small clock errors (&plusmn;2 to &plusmn;10 min) shift D-9, D-10, D-24, and D-60 Lagnas.</p>'
+        f'<div style="overflow-x:auto"><table><thead><tr><th>Shift</th><th>Time</th><th>Lagna</th><th>D-9</th><th>D-10</th><th>D-24</th><th>D-60</th><th>Changed</th></tr></thead><tbody>{sens_rows}</tbody></table></div></div>'
+        '</div>'
+        f'<div class="card"><h3>BPHS Ch. 24 Bhava-Lord-in-House Effects (All 12 House Lords)</h3><div class="two-col">{bl_cards}</div></div>'
+    )

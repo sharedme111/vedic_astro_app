@@ -38,6 +38,15 @@ TOOLTIPS = {
     "arudha": "Arudha Padas: How each house manifests externally in the material world (e.g. AL = your public image & status; UL = marriage institution).",
     "maraka": "Marakas: Lords/occupants of Houses 2 and 7 (classical longevity/health sensitivity indicators — never a standalone prediction of death).",
     "pindayurdaya": "Pindayurdaya: Classical Brihat Jataka Ch. 7 mathematical longevity index combining planetary arcs, Lagnayurdaya, and 4 Harana reductions.",
+    "bhava_chalit": "Bhava Chalit: Exact house-cusp chart (Sripati/Equal). A planet near a sign border can shift into an adjacent house's real-world results.",
+    "bhava_bala": "Bhava Bala: 3-component strength of each house (Bhavadhipati lord strength + Bhava Digbala + Bhava Drigbala). Higher Rupas = stronger life arena.",
+    "ishta_kashta": "Ishta & Kashta Phala (BPHS Ch. 28): Compares a planet's Uchcha (exaltation) and Chesta (motion) rays. Positive Net = smooth blessings; Negative Net = effort/lessons.",
+    "gochara": "Gochara (Transits): Current sky positions overlaid on your natal Moon sign. Vedha checks whether another transiting planet blocks a favorable transit.",
+    "sade_sati": "Sade Sati: Saturn's ~7.5-year transit across the 12th (Rising), 1st (Peak), and 2nd (Setting) signs from your natal Moon—a cycle of maturity, discipline, and restructuring.",
+    "varshaphal": "Varshaphal (Tajaka Solar Return): An annual chart cast for the exact second the Sun returns to its birth degree each year, forecasting that year's key themes.",
+    "muntha": "Muntha: An annual progressed sensitive point moving 1 sign per year of life from your birth Lagna; its house in the Solar Return chart spotlights the year's focus.",
+    "ashtakoota": "Ashtakoota (36-Point Matching): Traditional 8-factor synastry from Moon signs & Nakshatras (18+ acceptable, 24+ very good, 28+ excellent), always checked alongside Kuja Dosha & D-9.",
+    "muhurta": "Muhurta (Electional Timing): Daily auspicious/cautious windows calculated from local sunrise & sunset (Abhijit & Amrit/Shubh Choghadiya are favored; Rahu Kalam avoided for new starts).",
 }
 
 
@@ -133,7 +142,48 @@ TAB_GUIDES = {
         ),
         "bullets": [
             "Functional Benefics & Yogakaraka: Planets whose house lordships actively support your specific Ascendant.",
-            "Longevity & Marakas: Classical textbook indicators (Method of Three Pairs & Pindayurdaya) presented strictly for educational study—never deterministic.",
+            "Longevity & Marakas: Classical textbook indicators (Three Pairs, Pindayurdaya, Amsayurdaya, Naisargayurdaya) presented strictly for educational study—never deterministic.",
+        ],
+    },
+    "transits": {
+        "title": "How to Read Transits (Gochara) & Sade Sati",
+        "summary": (
+            "Transits compare where planets are in the sky on any chosen date against your birth Moon sign (Janma Rasi) and Ashtakavarga scores."
+        ),
+        "bullets": [
+            "Favorable + No Vedha + High BAV (5+) + Kaksha Bindu (1): Strongest green light for that planet's themes.",
+            "Sade Sati & Dhaiya Timeline: Shows Saturn's 100-year schedule across your Moon's 12th/1st/2nd (Sade Sati) and 4th/8th (Dhaiya) houses, including retrograde re-entries.",
+            "Tara Bala & Latta: Quick daily lunar-star favorability check for the selected transit date.",
+        ],
+    },
+    "varshaphal": {
+        "title": "What Is Varshaphal (Tajaka Annual Solar Return)?",
+        "summary": (
+            "Each birthday, the Sun returns to the exact degree it held when you were born. The chart cast for that exact second acts as a 12-month weather map."
+        ),
+        "bullets": [
+            "Varsheshwara (Year Lord) & Muntha: The planet with highest Panchavargeeya Bala among the 5 Panchadhikaris steers the year's tone, while Muntha's house shows where attention centers.",
+            "Sahams & Tajaka Yogas: Applying Ithasala Yogas favor fruition; Mudda & Patyayini Dasas break the 12 months into short sub-chapters.",
+        ],
+    },
+    "compatibility": {
+        "title": "How to Use Ashtakoota Matching & Avakhada Chakra",
+        "summary": (
+            "Enter a partner's birth details below to compute the complete 36-point Ashtakoota compatibility breakdown, Nadi/Bhakoot cancellations, mutual Kuja Dosha balance, and Navamsa (D-9) alignment."
+        ),
+        "bullets": [
+            "Scores of 18–23 are acceptable, 24–27 very good, and 28+ excellent—always weigh Bhakoot/Nadi cancellations and D-9 synastry before drawing conclusions.",
+            "Avakhada & Tara Chakra below summarize your own birth Nakshatra attributes (Gana, Yoni, Nadi, Varna, Vashya, Paya, and naming syllable).",
+        ],
+    },
+    "remedies": {
+        "title": "Remedies (Upaya), 144 Bhava-Lord Effects, Muhurta & Rectification",
+        "summary": (
+            "Combines BPHS Ch. 24 house-lord placements, PVR Ch. 34 classical remedies (strictly filtering gemstones to functional benefics), daily Muhurta windows, and a Birth-Time Sensitivity table."
+        ),
+        "bullets": [
+            "Birth-Time Rectification Table: Shows at a glance if a ±2 to ±10 minute uncertainty in your birth clock flips your D-9, D-10, D-24, or D-60 Ascendant.",
+            "Daily Muhurta: Pick any date to see Rahu Kalam, Yamagandam, Abhijit Muhurta, and all 8 daytime Choghadiya slots.",
         ],
     },
 }

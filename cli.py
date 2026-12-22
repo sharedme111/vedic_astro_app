@@ -10,6 +10,7 @@ Examples:
 import argparse
 import datetime
 from vedic_astro import VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, find_city, search_cities
+from vedic_astro.ephemeris import parse_birth_datetime
 from web_app import render_html_report
 
 
@@ -28,6 +29,12 @@ def main():
     parser.add_argument("--place", default="", help="Custom place label")
     parser.add_argument("--ayanamsa", default="lahiri", choices=["lahiri", "raman", "kp", "fagan_bradley"])
     parser.add_argument("--true-node", action="store_true", help="Use True Rahu/Ketu instead of Mean Nodes")
+    parser.add_argument("--av-school", default="parasara", choices=["parasara", "phaladeepika"], help="Ashtakavarga BAV school")
+    parser.add_argument("--chara-mode", default="parasara", choices=["parasara", "knrao"], help="Chara Dasa calculation mode")
+    parser.add_argument("--drig-school", default="bphs", choices=["bphs", "standard"], help="Shadbala Drig Bala convention")
+    parser.add_argument("--bhava-system", default="sripati", choices=["sripati", "equal"], help="Bhava Chalit cusp system")
+    parser.add_argument("--transits", action="store_true", help="Also print today's Gochara transits & Sade Sati status")
+    parser.add_argument("--varshaphal", type=int, default=None, metavar="YEAR", help="Also print Tajaka Varshaphal summary for YEAR")
     parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
     parser.add_argument("--theme", default="celestial", choices=["celestial", "midnight", "classic"], help="Visual theme for HTML export")
     parser.add_argument("--guide", action="store_true", help="Print a plain-English 4-step beginner walkthrough before the report")
@@ -45,7 +52,11 @@ def main():
         return
 
     if args.default:
-        chart = VedicHoroscope.from_default(ayanamsa=args.ayanamsa, true_node=args.true_node)
+        chart = VedicHoroscope.from_default(
+            ayanamsa=args.ayanamsa, true_node=args.true_node,
+            ashtakavarga_school=args.av_school, chara_mode=args.chara_mode,
+            drig_school=args.drig_school, bhava_system=args.bhava_system,
+        )
     else:
         dc = DEFAULT_CHART
         if not args.date:
@@ -70,8 +81,7 @@ def main():
         name = args.name or dc["name"]
         gender = args.gender or dc["gender"]
         time_raw = args.time or dc["tob"]
-        t_str = time_raw if len(time_raw) == 8 else f"{time_raw}:00"
-        birth_dt = datetime.datetime.strptime(f"{args.date} {t_str}", "%Y-%m-%d %H:%M:%S")
+        birth_dt = parse_birth_datetime(args.date, time_raw)
 
         if args.city:
             matched = find_city(args.city)
@@ -100,6 +110,10 @@ def main():
             tz_override=args.tz_override,
             ayanamsa=args.ayanamsa,
             true_node=args.true_node,
+            ashtakavarga_school=args.av_school,
+            chara_mode=args.chara_mode,
+            drig_school=args.drig_school,
+            bhava_system=args.bhava_system,
         )
 
     if args.guide:
@@ -109,6 +123,15 @@ def main():
             print(f"  Step {st['step']} [{st['badge']}] {st['title']}:\n    {st['text']}")
         print()
     print(chart.text_report())
+    if args.transits:
+        tr = chart.get_transits()
+        print(f"\n--- GOCHARA TRANSITS ({tr['date']}) | {tr['sade_sati_status']} ---")
+        for row in tr['planets']:
+            print(f"  {row['planet']:<8} {row['formatted']:<15} H{row['house_from_moon']:>2}(Mo) BAV={str(row['bav_bindus']):>4} Kaksha={row['kaksha_lord']:<9} -> {row['verdict']}")
+    if args.varshaphal is not None:
+        vp = chart.get_varshaphal(args.varshaphal)
+        print(f"\n--- TAJAKA VARSHAPHAL ({vp['target_year']}) ---")
+        print(f"  Solar Return: {vp['solar_return_datetime']} | Varsha Lagna: {vp['varsha_lagna']['formatted']} | Muntha: {vp['muntha']['sign']} (H{vp['muntha']['house']}) | Varsheshwara: {vp['varsheshwara']}")
 
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:

@@ -87,7 +87,7 @@ def compute_panchanga(
     else:
         karana_name = KARANA_MOVABLE[(karana_num - 2) % 7]
 
-    # Planetary Hora (1st Hora of Vedic day is ruled by Vara lord; 24 equal hours from Vedic sunrise)
+    # Planetary Hora: Equal 60m (Shadbala) + Unequal 12-part Solar Hora (Panchang)
     elapsed_sec = (dt_local - v_sr).total_seconds()
     if elapsed_sec < 0:
         elapsed_sec += 86400.0
@@ -96,6 +96,14 @@ def compute_panchanga(
     hora_lord = HORA_ORDER[(start_hora_pos + hora_index) % 7]
 
     is_day_birth = v_sr <= dt_local < v_ss
+    if is_day_birth:
+        day_span = max(60.0, (v_ss - v_sr).total_seconds())
+        unequal_idx = min(11, max(0, int((dt_local - v_sr).total_seconds() / (day_span / 12.0))))
+    else:
+        nxt_sr = v_sr + datetime.timedelta(days=1)
+        night_span = max(60.0, (nxt_sr - v_ss).total_seconds())
+        unequal_idx = 12 + min(11, max(0, int((dt_local - v_ss).total_seconds() / (night_span / 12.0))))
+    unequal_hora_lord = HORA_ORDER[(start_hora_pos + unequal_idx) % 7]
 
     return {
         "vara": {"name": vara_name, "sanskrit": vara_sanskrit, "lord": vara_lord},
@@ -117,7 +125,7 @@ def compute_panchanga(
         },
         "yoga": {"index": yoga_idx + 1, "name": yoga_name},
         "karana": {"number": karana_num, "name": karana_name},
-        "hora": {"index": hora_index + 1, "lord": hora_lord},
+        "hora": {"index": hora_index + 1, "lord": hora_lord, "solar_unequal_index": unequal_idx + 1, "solar_unequal_lord": unequal_hora_lord},
         "is_day_birth": is_day_birth,
         "sunrise": sunrise_dt.strftime("%H:%M:%S"),
         "sunset": sunset_dt.strftime("%H:%M:%S"),

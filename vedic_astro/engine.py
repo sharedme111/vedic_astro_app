@@ -1,5 +1,6 @@
 """
-Unified VedicHoroscope Engine combining all modules into a single high-level API.
+Unified VedicHoroscope Engine combining all classical Parasari, Jaimini, and Tajaka modules
+into a single cohesive API (v1.7.0).
 """
 
 import datetime
@@ -12,39 +13,41 @@ from .ephemeris import (
 from .panchanga import compute_panchanga
 from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info
 from .special_points import (
-    compute_upagrahas, compute_gulika_mandi, compute_special_lagnas,
-    compute_chara_karakas, compute_arudha_padas,
+    compute_upagrahas, compute_all_kalavelas, compute_extended_special_lagnas,
+    compute_chara_karakas, compute_arudha_padas, compute_karakamsa_analysis,
 )
 from .strengths import (
     planet_dignity, check_combustion, compute_aspects_summary,
     compute_argala, compute_shadbala, compute_avasthas, detect_planetary_wars,
+    compute_ishta_kashta, compute_vaiseshikamsa, compute_lajjitadi_avasthas,
 )
+from .bhava import compute_bhava_chalit, compute_bhava_bala
 from .ashtakavarga import compute_ashtakavarga
 from .dasas import (
     compute_vimshottari, find_running_dasa, compute_yogini_dasa,
     compute_chara_dasa, compute_ashtottari_dasa, check_ashtottari_applicability,
+    compute_conditional_nakshatra_dasas,
+)
+from .advanced_dasas import (
+    compute_narayana_dasa, compute_kalachakra_dasa, compute_sudasa,
+    compute_drigdasa, compute_shoola_dasa, compute_sudarshana_chakra, render_sudarshana_svg,
 )
 from .yogas import detect_all_yogas, check_kuja_dosha
 from .longevity import compute_longevity_and_marakas
 from .interpretations import generate_interpretations
+from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
+from .remedies import (
+    compute_bhava_lord_effects, compute_remedies,
+    compute_muhurta_windows, compute_birthtime_sensitivity,
+)
+from .transits import compute_transits, compute_sade_sati_timeline
+from .tajaka import compute_varshaphal
 from .charts import render_south_indian_ascii, render_north_indian_svg, render_south_indian_svg
 
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Horoscope Calculator built from scratch.
-
-    Example:
-        chart = VedicHoroscope(
-            name="Example Native",
-            birth_dt=datetime.datetime(1990, 5, 15, 10, 30, 0),
-            tz_offset=5.5,
-            latitude=28.6139,
-            longitude=77.2090,
-            place="New Delhi, India",
-            ayanamsa="lahiri",
-        )
-        print(chart.text_report())
+    Complete Pure-Python Vedic Astrology (Jyotish) Engine (v1.7.0).
     """
 
     def __init__(
@@ -62,6 +65,11 @@ class VedicHoroscope:
         gender: str = "M",
         tz_name: str = "",
         tz_override: str = "",
+        ashtakavarga_school: str = "parasara",
+        chara_mode: str = "parasara",
+        drig_school: str = "bphs",
+        bhava_system: str = "sripati",
+        include_pratyantardasa: bool = True,
     ):
         from .cities import resolve_tz_offset
         self.name = name
@@ -83,29 +91,34 @@ class VedicHoroscope:
         self.true_node = true_node
         self.karaka_scheme = karaka_scheme
         self.dasa_year_days = dasa_year_days
+        self.ashtakavarga_school = (ashtakavarga_school or "parasara").strip().lower()
+        self.chara_mode = (chara_mode or "parasara").strip().lower()
+        self.drig_school = (drig_school or "bphs").strip().lower()
+        self.bhava_system = (bhava_system or "sripati").strip().lower()
+        self.include_pratyantardasa = bool(include_pratyantardasa)
 
         self._calculate()
 
     @classmethod
-    def from_default(cls, ayanamsa: str = "lahiri", true_node: bool = False):
+    def from_default(cls, **overrides):
         """Create the built-in DEFAULT_CHART (Dishant, 1999-12-18 12:45:00, Morbi, India)."""
         from .cities import DEFAULT_CHART
         bdt = datetime.datetime.strptime(
             f"{DEFAULT_CHART['dob']} {DEFAULT_CHART['tob']}", "%Y-%m-%d %H:%M:%S"
         )
-        return cls(
-            birth_dt=bdt,
-            tz_offset=None,
-            latitude=DEFAULT_CHART["lat"],
-            longitude=DEFAULT_CHART["lon"],
-            name=DEFAULT_CHART["name"],
-            gender=DEFAULT_CHART["gender"],
-            place=DEFAULT_CHART["place"],
-            tz_name=DEFAULT_CHART["tzName"],
-            tz_override=DEFAULT_CHART["tzOverride"],
-            ayanamsa=ayanamsa,
-            true_node=true_node,
-        )
+        kwargs = {
+            "birth_dt": bdt,
+            "tz_offset": None,
+            "latitude": DEFAULT_CHART["lat"],
+            "longitude": DEFAULT_CHART["lon"],
+            "name": DEFAULT_CHART["name"],
+            "gender": DEFAULT_CHART["gender"],
+            "place": DEFAULT_CHART["place"],
+            "tz_name": DEFAULT_CHART["tzName"],
+            "tz_override": DEFAULT_CHART["tzOverride"],
+        }
+        kwargs.update(overrides)
+        return cls(**kwargs)
 
     def _calculate(self):
         # 1. Astronomical Ephemeris
@@ -122,7 +135,7 @@ class VedicHoroscope:
             self.latitude, self.longitude, self.tz_offset,
         )
 
-        # Exact Vedic-day sunrise/sunset boundaries (before-sunrise births belong to previous Vedic day)
+        # Exact Vedic-day sunrise/sunset boundaries
         if self.birth_dt < self.sunrise_dt:
             prev_d = self.birth_dt.date() - datetime.timedelta(days=1)
             self.vedic_sunrise_dt, self.vedic_sunset_dt = compute_sunrise_sunset(
@@ -139,12 +152,10 @@ class VedicHoroscope:
                 self.latitude, self.longitude, self.tz_offset,
             )
 
-        # Sun longitude at the exact Vedic-day sunrise (for Bhava/Hora/Ghati Lagnas)
         sr_jd = datetime_to_jd(self.vedic_sunrise_dt, self.tz_offset)
         sr_planets, _ = compute_all_planets(sr_jd, self.ayanamsa_mode, true_node=self.true_node)
         self.sun_at_sunrise = sr_planets["Sun"]["longitude"]
 
-        # Enrich each planet with house, nakshatra, pada, dignity, combustion, D-60 deity
         nak_span = 360.0 / 27.0
         for p in PLANETS_9:
             lon = self.planets[p]["longitude"]
@@ -166,7 +177,6 @@ class VedicHoroscope:
                 "shashtiamsa": shashtiamsa_info(lon),
             })
 
-        # Enrich Ascendant with nakshatra/pada
         asc_nf = norm360(self.ascendant["longitude"]) / nak_span
         asc_ni = min(26, max(0, int(asc_nf)))
         self.ascendant.update({
@@ -178,35 +188,40 @@ class VedicHoroscope:
             "pada": min(4, max(1, int((asc_nf - asc_ni) * 4.0) + 1)),
         })
 
-        # 2. Panchanga
+        # 2. Panchanga & Avakhada / Tara Chakra
         self.panchanga = compute_panchanga(
             self.birth_dt, self.sunrise_dt, self.sunset_dt,
             self.planets["Sun"]["longitude"], self.planets["Moon"]["longitude"],
             vedic_sunrise_dt=self.vedic_sunrise_dt,
             vedic_sunset_dt=self.vedic_sunset_dt,
         )
+        avk = compute_avakhada_and_tara(self.planets["Moon"]["longitude"], self.asc_sign)
+        self.avakhada = avk["avakhada"]
+        self.tara_chakra = avk["tara_chakra"]
 
-        # 3. 16 Divisional Charts (Shodashavarga) & Vimsopaka Bala (full 5-fold compound)
+        # 3. 16 Divisional Charts, Vimsopaka Bala & Vaiseshikamsa
         self.vargas = compute_all_vargas(self.ascendant["longitude"], self.planets)
         self.vimsopaka = compute_vimsopaka_bala(self.vargas, planets=self.planets)
+        self.vaiseshikamsa = compute_vaiseshikamsa(self.vargas, self.planets)
 
-        # 4. Special Points: Upagrahas, Gulika/Mandi, Special Lagnas, Chara Karakas, Arudhas
+        # 4. Special Points: Upagrahas, All 5 Kalavelas, Extended Special Lagnas, Chara Karakas, Arudhas, Karakamsa
         self.upagrahas = compute_upagrahas(self.planets["Sun"]["longitude"])
-        self.kalavelas = compute_gulika_mandi(
+        self.kalavelas = compute_all_kalavelas(
             self.birth_dt, self.sunrise_dt, self.sunset_dt,
             self.latitude, self.longitude, self.tz_offset, self.ayanamsa_mode,
             vedic_sunrise_dt=self.vedic_sunrise_dt,
             vedic_sunset_dt=self.vedic_sunset_dt,
             next_sunrise_dt=self.next_sunrise_dt,
         )
-        self.special_lagnas = compute_special_lagnas(
+        self.special_lagnas = compute_extended_special_lagnas(
             self.birth_dt, self.vedic_sunrise_dt, self.ascendant["longitude"],
-            self.sun_at_sunrise, self.planets["Moon"]["longitude"],
+            self.sun_at_sunrise, self.planets["Moon"]["longitude"], self.planets,
         )
         self.chara_karakas = compute_chara_karakas(self.planets, scheme=self.karaka_scheme)
         self.arudha_padas = compute_arudha_padas(self.asc_sign, self.planets)
+        self.karakamsa = compute_karakamsa_analysis(self.chara_karakas, self.vargas, self.planets)
 
-        # 5. Strengths, Aspects, Argala, Shadbala & Avasthas
+        # 5. Strengths, Bhava Chalit, Bhava Bala, Ishta/Kashta, Avasthas & Lajjitadi
         self.aspects = compute_aspects_summary(self.asc_sign, self.planets)
         self.lagna_argala = compute_argala(self.asc_sign, self.planets)
         self.planetary_wars = detect_planetary_wars(self.planets)
@@ -218,22 +233,35 @@ class VedicHoroscope:
             vedic_sunset_dt=self.vedic_sunset_dt,
             next_sunrise_dt=self.next_sunrise_dt,
             jd_ut=self.jd_ut,
+            ayanamsa_mode=self.ayanamsa_mode,
+            drig_school=self.drig_school,
+        )
+        self.ishta_kashta = compute_ishta_kashta(self.shadbala)
+        self.bhava_chalit = compute_bhava_chalit(
+            self.ascendant["longitude"], self.ascendant["mc_longitude"],
+            self.planets, system=self.bhava_system,
+        )
+        self.bhava_bala = compute_bhava_bala(
+            self.bhava_chalit, self.planets, self.shadbala, drig_school=self.drig_school,
         )
         self.avasthas = compute_avasthas(self.planets)
+        self.lajjitadi_avasthas = compute_lajjitadi_avasthas(self.asc_sign, self.planets)
 
-        # 6. Ashtakavarga (BAV, SAV, Sodhita, Pindas)
-        self.ashtakavarga = compute_ashtakavarga(self.asc_sign, self.planets)
+        # 6. Ashtakavarga (BAV, Prasthara, Lagna BAV, SAV, Sodhita, Pindas)
+        self.ashtakavarga = compute_ashtakavarga(self.asc_sign, self.planets, school=self.ashtakavarga_school)
 
-        # 7. Dasa Systems
+        # 7. All Dasa Systems (Nakshatra + Rasi + Ayur + Conditional + Sudarshana)
         self.vimshottari = compute_vimshottari(
-            self.birth_dt, self.planets["Moon"]["longitude"], year_days=self.dasa_year_days
+            self.birth_dt, self.planets["Moon"]["longitude"],
+            year_days=self.dasa_year_days, include_pratyantardasa=self.include_pratyantardasa,
         )
         self.running_dasa = find_running_dasa(self.vimshottari)
         self.yogini_dasa = compute_yogini_dasa(
             self.birth_dt, self.planets["Moon"]["longitude"], year_days=self.dasa_year_days
         )
         self.chara_dasa = compute_chara_dasa(
-            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
+            self.birth_dt, self.asc_sign, self.planets,
+            year_days=self.dasa_year_days, mode=self.chara_mode,
         )
         asht_app = check_ashtottari_applicability(self.asc_sign, self.planets, self.panchanga)
         self.ashtottari = compute_ashtottari_dasa(
@@ -241,11 +269,31 @@ class VedicHoroscope:
             year_days=self.dasa_year_days, applicability=asht_app,
         )
         self.running_ashtottari = find_running_dasa(self.ashtottari)
+        self.narayana_dasa = compute_narayana_dasa(
+            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
+        )
+        self.kalachakra_dasa = compute_kalachakra_dasa(
+            self.birth_dt, self.planets["Moon"]["longitude"], year_days=self.dasa_year_days
+        )
+        self.sudasa = compute_sudasa(
+            self.birth_dt, self.special_lagnas["Sree Lagna"]["longitude"], self.planets, year_days=self.dasa_year_days
+        )
+        self.drigdasa = compute_drigdasa(
+            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
+        )
+        self.shoola_dasa = compute_shoola_dasa(
+            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
+        )
+        self.conditional_dasas = compute_conditional_nakshatra_dasas(
+            self.birth_dt, self.asc_sign, self.ascendant["longitude"],
+            self.planets, self.panchanga, self.vargas, year_days=self.dasa_year_days,
+        )
+        self.sudarshana = compute_sudarshana_chakra(self.birth_dt, self.asc_sign, self.planets)
 
         # 8. Yogas, Kuja Dosha & Longevity
         self.yogas = detect_all_yogas(
             self.asc_sign, self.planets, self.vargas,
-            gender=self.gender, is_day_birth=self.panchanga['is_day_birth'],
+            gender=self.gender, is_day_birth=self.panchanga["is_day_birth"],
         )
         self.kuja_dosha = check_kuja_dosha(self.asc_sign, self.planets)
         self.longevity = compute_longevity_and_marakas(
@@ -253,14 +301,20 @@ class VedicHoroscope:
             asc_lon=self.ascendant["longitude"],
         )
 
-        # 9. Interpretations
+        # 9. Interpretations, 144 Bhava-Lord-in-House Effects & Classical Remedies
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
         )
+        self.bhava_lord_effects = compute_bhava_lord_effects(self.asc_sign, self.planets, self.shadbala)
+        self.remedies = compute_remedies(
+            self.asc_sign, self.planets, self.shadbala,
+            self.interpretations["functional_nature"], self.karakamsa,
+        )
+
+    # --- Dynamic / On-Demand Computations ---
 
     def get_svg_chart(self, varga_key: str = "D-1", style: str = "north", size: int = 360, theme: str = "celestial") -> str:
-        """Render any divisional chart (D-1..D-60) as North or South Indian SVG."""
         vc = self.vargas[varga_key]
         retro = {p: self.planets[p]["retrograde"] for p in PLANETS_9}
         title = f"{varga_key} {vc['name']}"
@@ -268,13 +322,49 @@ class VedicHoroscope:
             return render_south_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size, theme=theme)
         return render_north_indian_svg(title, vc["asc_sign"], vc["planets"], retro, size=size, theme=theme)
 
+    def get_sudarshana_svg(self, size: int = 360, theme: str = "celestial") -> str:
+        return render_sudarshana_svg(self.asc_sign, self.planets, size=size, theme=theme)
+
+    def get_transits(self, transit_dt: datetime.datetime = None) -> dict:
+        return compute_transits(
+            self.asc_sign, self.planets, self.ashtakavarga,
+            transit_dt=transit_dt, tz_offset=self.tz_offset,
+            ayanamsa_mode=self.ayanamsa_mode, true_node=self.true_node,
+        )
+
+    def get_sade_sati_timeline(self, years_span: int = 100) -> list:
+        return compute_sade_sati_timeline(
+            self.birth_dt, self.planets["Moon"]["sign_index"],
+            tz_offset=self.tz_offset, ayanamsa_mode=self.ayanamsa_mode, years_span=years_span,
+        )
+
+    def get_varshaphal(self, target_year: int = None) -> dict:
+        return compute_varshaphal(
+            self.birth_dt, self.asc_sign,
+            self.planets["Sun"]["longitude"], self.planets["Moon"]["longitude"],
+            self.latitude, self.longitude, self.tz_offset,
+            target_year=target_year, ayanamsa_mode=self.ayanamsa_mode, true_node=self.true_node,
+        )
+
+    def get_muhurta(self, target_date: datetime.date = None) -> dict:
+        if target_date is None:
+            target_date = datetime.date.today()
+        return compute_muhurta_windows(target_date, self.latitude, self.longitude, self.tz_offset)
+
+    def get_birthtime_sensitivity(self, offsets_min: tuple = (-10, -5, -2, 0, 2, 5, 10)) -> list:
+        return compute_birthtime_sensitivity(
+            self.birth_dt, self.tz_offset, self.latitude, self.longitude,
+            ayanamsa_mode=self.ayanamsa_mode, offsets_min=offsets_min,
+        )
+
+    def match_with(self, partner_chart) -> dict:
+        return compute_ashtakoota_match(self, partner_chart)
+
     def get_guidance(self) -> dict:
-        """Return a personalized 4-step plain-English walkthrough for this horoscope."""
         from .guidance import build_personalized_walkthrough
         return build_personalized_walkthrough(self.to_dict())
 
     def to_dict(self) -> dict:
-        """Export complete horoscope data as a JSON-serializable dictionary."""
         def _clean(obj):
             if isinstance(obj, datetime.datetime):
                 return obj.isoformat()
@@ -299,22 +389,34 @@ class VedicHoroscope:
                 "ayanamsa_mode": self.ayanamsa_mode,
                 "ayanamsa_deg": round(self.ayanamsa_value, 6),
                 "ayanamsa_dms": dms_str(self.ayanamsa_value),
+                "ashtakavarga_school": self.ashtakavarga_school,
+                "chara_mode": self.chara_mode,
+                "drig_school": self.drig_school,
+                "bhava_system": self.bhava_system,
             },
             "ascendant": self.ascendant,
             "panchanga": self.panchanga,
+            "avakhada": self.avakhada,
+            "tara_chakra": self.tara_chakra,
             "planets": self.planets,
             "vargas": self.vargas,
             "vimsopaka": self.vimsopaka,
+            "vaiseshikamsa": self.vaiseshikamsa,
             "special_lagnas": self.special_lagnas,
             "upagrahas": self.upagrahas,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
+            "karakamsa": self.karakamsa,
             "aspects": self.aspects,
             "lagna_argala": self.lagna_argala,
             "planetary_wars": self.planetary_wars,
             "shadbala": self.shadbala,
+            "ishta_kashta": self.ishta_kashta,
+            "bhava_chalit": self.bhava_chalit,
+            "bhava_bala": self.bhava_bala,
             "avasthas": self.avasthas,
+            "lajjitadi_avasthas": self.lajjitadi_avasthas,
             "ashtakavarga": self.ashtakavarga,
             "running_dasa": self.running_dasa,
             "vimshottari": self.vimshottari,
@@ -322,17 +424,25 @@ class VedicHoroscope:
             "running_ashtottari": self.running_ashtottari,
             "yogini_dasa": self.yogini_dasa,
             "chara_dasa": self.chara_dasa,
+            "narayana_dasa": self.narayana_dasa,
+            "kalachakra_dasa": self.kalachakra_dasa,
+            "sudasa": self.sudasa,
+            "drigdasa": self.drigdasa,
+            "shoola_dasa": self.shoola_dasa,
+            "conditional_dasas": self.conditional_dasas,
+            "sudarshana": self.sudarshana,
             "yogas": self.yogas,
             "kuja_dosha": self.kuja_dosha,
             "longevity": self.longevity,
             "interpretations": self.interpretations,
+            "bhava_lord_effects": self.bhava_lord_effects,
+            "remedies": self.remedies,
         })
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent, ensure_ascii=False)
 
     def text_report(self) -> str:
-        """Render a comprehensive, readable text report for CLI or saving to .txt."""
         lines = []
         lines.append("=" * 78)
         lines.append(f"  VEDIC HOROSCOPE REPORT (JYOTISH) — {self.name.upper()} ({self.gender})")
@@ -343,89 +453,77 @@ class VedicHoroscope:
         lines.append(f"  Ayanamsa        : {self.ayanamsa_mode.title()} ({dms_str(self.ayanamsa_value)})")
         lines.append(f"  Lagna (Asc)     : {self.ascendant['formatted']} | {self.ascendant['nakshatra']} Pada {self.ascendant['pada']}")
         lines.append(f"  Sunrise / Sunset: {self.panchanga['sunrise']} / {self.panchanga['sunset']} ({'Day' if self.panchanga['is_day_birth'] else 'Night'} Birth)")
+        lines.append(f"  Avakhada        : Gana={self.avakhada['gana']}, Yoni={self.avakhada['yoni']}, Nadi={self.avakhada['nadi']}, Varna={self.avakhada['varna']}, Vashya={self.avakhada['vashya']}, Syllable={self.avakhada['name_syllable']}")
         lines.append("")
 
-        # Panchanga
         p = self.panchanga
         lines.append("--- PANCHANGA ---")
-        lines.append(f"  Vara      : {p['vara']['name']} ({p['vara']['sanskrit']}, Lord: {p['vara']['lord']}) | Hora: {p['hora']['lord']}")
+        lines.append(f"  Vara      : {p['vara']['name']} ({p['vara']['sanskrit']}, Lord: {p['vara']['lord']}) | Equal Hora: {p['hora']['lord']} | Solar Hora: {p['hora']['solar_unequal_lord']}")
         lines.append(f"  Tithi     : {p['tithi']['name']} (Lord: {p['tithi']['lord']}, {p['tithi']['percent_remaining']}% left)")
         lines.append(f"  Nakshatra : {p['nakshatra']['name']} Pada {p['nakshatra']['pada']} (Lord: {p['nakshatra']['lord']}, Deity: {p['nakshatra']['deity']})")
         lines.append(f"  Yoga      : {p['yoga']['name']} | Karana: {p['karana']['name']}")
         lines.append("")
 
-        # ASCII Rasi & Navamsa
         retro = {pl: self.planets[pl]["retrograde"] for pl in PLANETS_9}
         lines.append(render_south_indian_ascii("D-1 Rasi", self.asc_sign, self.vargas["D-1"]["planets"], retro))
         lines.append("")
         lines.append(render_south_indian_ascii("D-9 Navamsa", self.vargas["D-9"]["asc_sign"], self.vargas["D-9"]["planets"], retro))
         lines.append("")
 
-        # Planetary table
         lines.append("--- PLANETARY POSITIONS (NIRAYANA) ---")
-        lines.append(f"  {'Planet':<9} {'Longitude':<15} {'H':>2} {'Nakshatra':<17} {'Pd':>2} {'Dignity':<22} {'Flags'}")
-        lines.append("  " + "-" * 74)
+        lines.append(f"  {'Planet':<9} {'Longitude':<15} {'H':>2} {'Ch':>2} {'Nakshatra':<17} {'Pd':>2} {'Dignity':<22} {'Flags'}")
+        lines.append("  " + "-" * 76)
         for pl in PLANETS_9:
             d = self.planets[pl]
+            ch_h = self.bhava_chalit["planet_houses"][pl]["chalit_house"]
             flags = []
             if d["retrograde"] and pl not in ("Rahu", "Ketu"): flags.append("R")
             if d["combustion"]["combust"]: flags.append("Combust")
             if self.vimsopaka[pl]["vargottama"]: flags.append("Vargottama")
+            if ch_h != d["house"]: flags.append(f"Ch->H{ch_h}")
             lines.append(
-                f"  {pl:<9} {d['formatted']:<15} {d['house']:>2} {d['nakshatra']:<17} {d['pada']:>2} "
+                f"  {pl:<9} {d['formatted']:<15} {d['house']:>2} {ch_h:>2} {d['nakshatra']:<17} {d['pada']:>2} "
                 f"{d['dignity']:<22} {','.join(flags)}"
             )
         lines.append("")
 
-        # Chara Karakas
-        lines.append("--- CHARA KARAKAS (8-KARAKA SCHEME) ---")
-        for ck in self.chara_karakas:
-            lines.append(f"  {ck['code']:<4} ({ck['name']:<14}): {ck['planet']:<8} in {ck['sign']:<12} ({ck['advancement_deg']:.2f} deg) — {ck['meaning']}")
-        lines.append("")
-
-        # Shadbala
-        lines.append("--- SHADBALA (SIX-FOLD STRENGTH) ---")
-        lines.append(f"  {'Planet':<9} {'Sthana':>7} {'Dig':>6} {'Kala':>7} {'Chesta':>7} {'Naisar':>7} {'Drig':>7} | {'Rupas':>6} {'Ratio':>6}")
+        lines.append("--- SHADBALA, ISHTA/KASHTA & BHAVA BALA ---")
+        lines.append(f"  {'Planet':<9} {'Sthana':>7} {'Dig':>6} {'Kala':>7} {'Chesta':>7} {'Naisar':>7} {'Drig':>7} | {'Rupas':>6} {'Ishta':>6} {'Kashta':>6}")
         for pl in PLANETS_7:
             sb = self.shadbala[pl]
+            ik = self.ishta_kashta[pl]
             lines.append(
                 f"  {pl:<9} {sb['sthana_bala']:>7.1f} {sb['dig_bala']:>6.1f} {sb['kala_bala']:>7.1f} "
                 f"{sb['chesta_bala']:>7.1f} {sb['naisargika_bala']:>7.1f} {sb['drig_bala']:>7.1f} | "
-                f"{sb['total_rupas']:>6.2f} {sb['strength_ratio']:>5.2f}x"
+                f"{sb['total_rupas']:>6.2f} {ik['ishta']:>6.1f} {ik['kashta']:>6.1f}"
             )
+        top_b = sorted(self.bhava_bala, key=lambda x: x["rank"])[:3]
+        lines.append("  Top 3 Strongest Houses (Bhava Bala): " + ", ".join(f"H{b['house']} ({b['total_rupas']:.2f}R)" for b in top_b))
         lines.append("")
 
-        # Ashtakavarga SAV
-        lines.append("--- SARVASHTAKAVARGA (SAV, TOTAL = 337) ---")
+        lines.append(f"--- SARVASHTAKAVARGA (SAV = {self.ashtakavarga['sav_total']}, School: {self.ashtakavarga['school'].title()}) ---")
         sav_h = " ".join(f"H{h}:{self.ashtakavarga['sav_by_house'][h]}" for h in range(1, 13))
         lines.append(f"  By House: {sav_h}")
         lines.append("")
 
-        # Yogas
         lines.append(f"--- CLASSICAL YOGAS DETECTED ({len(self.yogas)}) ---")
         for y in self.yogas:
             lines.append(f"  * [{y['category']}] {y['name']} ({', '.join(y['planets'])}): {y['description']}")
-        lines.append(f"  * Kuja Dosha: {self.kuja_dosha['verdict']} (Mars in H{self.kuja_dosha['mars_house_from_lagna']} from Lagna, H{self.kuja_dosha['mars_house_from_moon']} from Moon)")
+        lines.append(f"  * Kuja Dosha: {self.kuja_dosha['verdict']} (Mars H{self.kuja_dosha['mars_house_from_lagna']} Lagna, H{self.kuja_dosha['mars_house_from_moon']} Moon)")
         lines.append("")
 
-        # Vimshottari Dasa
-        lines.append("--- VIMSHOTTARI MAHADASAS (120 YEARS) ---")
-        lines.append(f"  Birth Balance: {self.vimshottari['birth_balance_lord']} ({self.vimshottari['birth_balance_years']:.2f} yrs)")
-        for md in self.vimshottari["mahadasas"]:
-            lines.append(f"  {md['lord']:<9}: {md['start']}  ->  {md['end']} ({md['full_years']}y)")
-        lines.append("")
-        lines.append(f"  Running Dasa: {self.interpretations['dasa_reading']}")
-        ash_app = "Applicable" if self.ashtottari["applicability"]["applicable"] else "Conditional/Reference"
-        lines.append(f"  Ashtottari ({ash_app}): {self.running_ashtottari['mahadasa']} / {self.running_ashtottari['antardasa']} (Balance at birth: {self.ashtottari['birth_balance_lord']} {self.ashtottari['birth_balance_years']:.2f}y)")
+        lines.append("--- DASA SUMMARY ---")
+        lines.append(f"  Vimshottari : {self.interpretations['dasa_reading']}")
+        ash_app = "Applicable" if self.ashtottari["applicability"]["applicable"] else "Conditional"
+        lines.append(f"  Ashtottari  : ({ash_app}) {self.running_ashtottari['mahadasa']} / {self.running_ashtottari['antardasa']}")
+        lines.append(f"  Narayana    : Seed {self.narayana_dasa['seed']} ({self.narayana_dasa['progression']}, {self.narayana_dasa['direction']})")
+        lines.append(f"  Kalachakra  : {self.kalachakra_dasa['group']} | Deha={self.kalachakra_dasa['deha']} | Jeeva={self.kalachakra_dasa['jeeva']} (Paramayush {self.kalachakra_dasa['paramayush']}y)")
+        lines.append(f"  Karakamsa   : {self.karakamsa['karakamsa_sign']} (AK={self.karakamsa['atmakaraka']}) | Ishta Devata: {self.karakamsa['ishta_devata']['deity']}")
         lines.append("")
 
-        # Longevity & Ascendant summary
         tp = self.longevity["three_pairs"]
-        lines.append("--- LONGEVITY & GENERAL INTERPRETATION ---")
-        lines.append(f"  Three Pairs Indication: {tp['compartment']} ({tp['range']}) | Marakas: {', '.join(self.longevity['marakas']['all_marakas'])}")
-        lines.append(f"  {self.interpretations['ascendant_profile']}")
-        lines.append("")
-        lines.append("--- 12-HOUSE JUDGMENT ---")
+        lines.append("--- LONGEVITY & 12-HOUSE JUDGMENT ---")
+        lines.append(f"  Three Pairs: {tp['compartment']} ({tp['range']}) | Pindayu: {self.longevity['pindayurdaya_estimate']['total_years']}y | Amsayu: {self.longevity['amsayurdaya_estimate']['total_years']}y | Naisargayu: {self.longevity['naisargayurdaya_estimate']['total_years']}y")
         for hj in self.interpretations["house_judgments"]:
             lines.append(f"  House {hj['house']:>2} ({hj['bhava_name']}): {hj['summary']}")
         lines.append("=" * 78)

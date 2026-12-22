@@ -359,19 +359,30 @@ def find_city(query: str):
 
 
 def search_cities(query: str = "", limit: int = 25) -> list:
-    """Search WORLD_CITIES preserving default order ([0]=Morbi, [1]=Ahmedabad)."""
+    """
+    Tokenized search across WORLD_CITIES names & aliases while preserving default order
+    ([0]=Morbi, [1]=Ahmedabad). Handles queries like 'morbi india', 'morbi, india', 'bombay'.
+    """
+    import re
     if not query or not query.strip():
         return WORLD_CITIES[:limit]
-    q = query.strip().lower()
+    q_clean = query.strip().lower()
+    tokens = [t for t in re.split(r"[\s,]+", q_clean) if t]
+    if not tokens:
+        return WORLD_CITIES[:limit]
+
     starts = []
     contains = []
     for city in WORLD_CITIES:
         name_l = city["name"].lower()
         aliases_l = [a.lower() for a in city.get("aliases", [])]
-        if name_l.startswith(q) or any(a.startswith(q) for a in aliases_l):
-            starts.append(city)
-        elif q in name_l or any(q in a for a in aliases_l):
-            contains.append(city)
+        hay = name_l + " " + " ".join(aliases_l)
+        if all(t in hay for t in tokens):
+            first_tok = tokens[0]
+            if name_l.startswith(first_tok) or any(a.startswith(first_tok) for a in aliases_l):
+                starts.append(city)
+            else:
+                contains.append(city)
     return (starts + contains)[:limit]
 
 

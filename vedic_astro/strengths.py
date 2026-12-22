@@ -13,7 +13,7 @@ from .constants import (
     PLANET_OWN_SIGNS, NATURAL_FRIENDS, NATURAL_ENEMIES,
     COMBUSTION_ORBS, NAISARGIKA_BALA, DIGBALA_HOUSES, WEEKDAY_LORDS,
 )
-from .ephemeris import norm360, norm180, mean_obliquity
+from .ephemeris import norm360, norm180, mean_obliquity, planet_mean_sidereal_longitude
 
 
 def temporary_relationship(p1_sign: int, p2_sign: int) -> str:
@@ -267,6 +267,8 @@ def compute_shadbala(
     vedic_sunset_dt: datetime.datetime = None,
     next_sunrise_dt: datetime.datetime = None,
     jd_ut: float = None,
+    ayanamsa_mode: str = "lahiri",
+    drig_school: str = "bphs",
 ) -> dict:
     """
     Compute full 6-component Shadbala (in Virupas and Rupas) for the 7 physical planets
@@ -293,10 +295,17 @@ def compute_shadbala(
     merc_is_benefic = not (merc_companions and all(q in nat_mal_set for q in merc_companions))
     benefics = {"Jupiter", "Venus"} | ({"Moon"} if moon_is_benefic else set()) | ({"Mercury"} if merc_is_benefic else set())
 
-    # Continuous Nata (0..30 ghatis from local solar noon; 0 at noon, 30 at midnight)
-    if birth_dt is not None:
+    # Continuous Nata (0..30 ghatis from true local apparent solar noon; 0 at solar noon, 30 at solar midnight)
+    if birth_dt is not None and vedic_sunrise_dt is not None and vedic_sunset_dt is not None:
+        solar_noon = vedic_sunrise_dt + (vedic_sunset_dt - vedic_sunrise_dt) / 2.0
+        diff_hrs = abs((birth_dt - solar_noon).total_seconds()) / 3600.0
+        diff_hrs = diff_hrs % 24.0
+        if diff_hrs > 12.0:
+            diff_hrs = 24.0 - diff_hrs
+        nata_ghatis = diff_hrs * 2.5  # 0..30 ghatis
+    elif birth_dt is not None:
         hr_dec = birth_dt.hour + birth_dt.minute / 60.0 + birth_dt.second / 3600.0
-        nata_ghatis = abs(hr_dec - 12.0) * 2.5  # 0 at 12:00 noon, 30 at 00:00/24:00 midnight
+        nata_ghatis = abs(hr_dec - 12.0) * 2.5
     else:
         nata_ghatis = 7.5 if is_day else 22.5
 
@@ -427,19 +436,28 @@ def compute_shadbala(
 
         kala_bala = nath_bala + paksha_bala + tribhaga_bala + vmvh_bala + ayana_bala
 
-        # --- 4. CHESTA BALA (BPHS Ch. 27 v.18: Sun=single Ayana, Moon=Paksha, others=motional) ---
+        # --- 4. CHESTA BALA (Exact BPHS Ch. 27 v.18-24 Chesta Kendra) ---
         if p == "Sun":
             chesta_bala = ayana_base
         elif p == "Moon":
             chesta_bala = paksha_deg / 3.0
+        elif jd_ut is not None:
+            mean_sun = planet_mean_sidereal_longitude("Sun", jd_ut, ayanamsa_mode)
+            mean_p = planet_mean_sidereal_longitude(p, jd_ut, ayanamsa_mode)
+            if p in ("Mercury", "Venus"):
+                mid_p = norm360(mean_sun + norm180(lon - mean_sun) / 2.0)
+                ck_deg = abs(norm180(mean_p - mid_p))
+            else:
+                mid_p = norm360(mean_p + norm180(lon - mean_p) / 2.0)
+                ck_deg = abs(norm180(mean_sun - mid_p))
+            chesta_bala = max(0.0, min(60.0, ck_deg / 3.0))
         else:
             if planets[p]["retrograde"]:
                 chesta_bala = 60.0
             else:
                 spd = abs(planets[p]["speed"])
                 avg_spd = {"Mars": 0.52, "Mercury": 1.38, "Jupiter": 0.083, "Venus": 1.2, "Saturn": 0.033}[p]
-                ratio = spd / avg_spd
-                chesta_bala = max(10.0, min(55.0, 45.0 - 15.0 * ratio))
+                chesta_bala = max(10.0, min(55.0, 45.0 - 15.0 * (spd / avg_spd)))
 
         # --- 5. NAISARGIKA BALA ---
         naisargika_bala = NAISARGIKA_BALA[p]
@@ -451,9 +469,9 @@ def compute_shadbala(
                 continue
             angle = norm360(lon - planets[other]["longitude"])
             asp_val = _parasari_drishti_virupas(other, angle)
+            use_std = (drig_school or "bphs").strip().lower() in ("standard", "astrosage", "raman")
             if other in benefics:
-                # BPHS Ch. 27 v.19: +1/4 benefic aspect (+ extra 1/4 for Jupiter & benefic Mercury)
-                weight = 0.50 if other in ("Jupiter", "Mercury") else 0.25
+                weight = 0.25 if use_std else (0.50 if other in ("Jupiter", "Mercury") else 0.25)
                 drig_bala += weight * asp_val
             else:
                 drig_bala -= 0.25 * asp_val
@@ -464,6 +482,7 @@ def compute_shadbala(
 
         results[p] = {
             "sthana_bala": round(sthana_bala, 2),
+            "uchcha_bala": round(uchcha_bala, 2),
             "dig_bala": round(dig_bala, 2),
             "kala_bala": round(kala_bala, 2),
             "kala_breakdown": {
@@ -594,4 +613,92 @@ def compute_avasthas(planets: dict) -> dict:
             "combust": comb,
             "conjoined_malefic": with_malefic,
         }
+    return out
+
+
+def compute_ishta_kashta(shadbala: dict) -> dict:
+    """Ishta Phala & Kashta Phala (BPHS Vol. 1 Ch. 28)."""
+    out = {}
+    for p in PLANETS_7:
+        ub = max(0.0, min(60.0, shadbala[p].get("uchcha_bala", 30.0)))
+        cb = max(0.0, min(60.0, shadbala[p]["chesta_bala"]))
+        ishta = math.sqrt(ub * cb)
+        kashta = math.sqrt((60.0 - ub) * (60.0 - cb))
+        net = ishta - kashta
+        out[p] = {
+            "ishta": round(ishta, 2),
+            "kashta": round(kashta, 2),
+            "net": round(net, 2),
+            "tendency": "Favorable" if net >= 5.0 else ("Challenging" if net <= -5.0 else "Balanced"),
+        }
+    return out
+
+
+_SHADVARGA_TITLES = {2: "Kimsuka", 3: "Vyanjana", 4: "Chamara", 5: "Chatra", 6: "Kundala"}
+_SAPTAVARGA_TITLES = {**_SHADVARGA_TITLES, 7: "Mukuta"}
+_DASAVARGA_TITLES = {
+    2: "Parijata", 3: "Uttama", 4: "Gopura", 5: "Simhasana", 6: "Paravata",
+    7: "Devaloka", 8: "Brahmaloka", 9: "Sakravahana", 10: "Sridhama",
+}
+_SHODASA_TITLES = {
+    2: "Bhedaka", 3: "Kusuma", 4: "Nagapushpa", 5: "Kanduka", 6: "Kerala",
+    7: "Kalpavriksha", 8: "Chandana Vana", 9: "Purnachandra", 10: "Uchchaisrava",
+    11: "Dhanvantari", 12: "Suryakanta", 13: "Vidruma", 14: "Sakrasimhasana",
+    15: "Goloka", 16: "Sri Vallabha",
+}
+
+
+def compute_vaiseshikamsa(vargas: dict, planets: dict) -> dict:
+    """Varga Bheda / Vaiseshikamsa designations (BPHS Ch. 6 v.42-53 & Phaladeepika Ch. 3)."""
+    schemes = {
+        "shadvarga":    (["D-1", "D-2", "D-3", "D-9", "D-12", "D-30"], _SHADVARGA_TITLES),
+        "saptavarga":   (["D-1", "D-2", "D-3", "D-7", "D-9", "D-12", "D-30"], _SAPTAVARGA_TITLES),
+        "dasavarga":    (["D-1", "D-2", "D-3", "D-7", "D-9", "D-10", "D-12", "D-16", "D-30", "D-60"], _DASAVARGA_TITLES),
+        "shodasavarga": (["D-1", "D-2", "D-3", "D-4", "D-7", "D-9", "D-10", "D-12", "D-16", "D-20", "D-24", "D-27", "D-30", "D-40", "D-45", "D-60"], _SHODASA_TITLES),
+    }
+    out = {}
+    for p in PLANETS_9:
+        p_res = {}
+        for sname, (vkeys, titles) in schemes.items():
+            good = 0
+            for vk in vkeys:
+                vs = vargas[vk]["planets"][p]
+                lord = SIGN_LORDS[vs]
+                if vs in PLANET_OWN_SIGNS.get(p, []) or PLANET_EXALTATION.get(p, (-1, 0))[0] == vs:
+                    good += 1
+                elif lord in NATURAL_FRIENDS.get(p, set()):
+                    good += 1
+            p_res[sname] = {"count": good, "title": titles.get(good, "Ordinary")}
+        out[p] = p_res
+    return out
+
+
+def compute_lajjitadi_avasthas(asc_sign: int, planets: dict) -> dict:
+    """6 Lajjitadi relational Avasthas (BPHS Vol. 1 Ch. 45 v.11-18)."""
+    p_houses = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
+    nat_mals = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"}
+    nat_bens = {"Jupiter", "Venus", "Mercury"}
+    watery_signs = {3, 7, 11}
+    out = {}
+    for p in PLANETS_7:
+        s = planets[p]["sign_index"]
+        h = p_houses[p]
+        dig = planet_dignity(p, planets)
+        sign_lord = SIGN_LORDS[s]
+        companions = [q for q in PLANETS_9 if q != p and planets[q]["sign_index"] == s]
+        aspectors = [q for q in PLANETS_9 if q != p and h in graha_drishti_houses(q, p_houses[q])]
+        states = []
+        if h == 5 and any(q in nat_mals for q in companions):
+            states.append("Lajjita (Ashamed)")
+        if "Exalted" in dig or "Moolatrikona" in dig:
+            states.append("Garvita (Proud)")
+        if sign_lord in NATURAL_ENEMIES.get(p, set()) or any(q in NATURAL_ENEMIES.get(p, set()) for q in companions + aspectors) or ("Saturn" in companions):
+            states.append("Kshudhita (Hungry)")
+        if s in watery_signs and any(q in nat_mals for q in aspectors) and not any(q in nat_bens for q in aspectors):
+            states.append("Trishita (Thirsty)")
+        if sign_lord in NATURAL_FRIENDS.get(p, set()) or any(q in NATURAL_FRIENDS.get(p, set()) for q in companions + aspectors) or ("Jupiter" in companions + aspectors):
+            states.append("Mudita (Delighted)")
+        if p != "Sun" and ("Sun" in companions) and any(q in nat_mals or q in NATURAL_ENEMIES.get(p, set()) for q in companions + aspectors if q != "Sun"):
+            states.append("Kshobhita (Agitated)")
+        out[p] = states if states else ["Sama (Balanced)"]
     return out

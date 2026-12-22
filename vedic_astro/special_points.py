@@ -244,3 +244,133 @@ def compute_arudha_padas(asc_sign: int, planets: dict) -> dict:
             "house_from_lagna": ((arudha - asc_sign) % 12) + 1,
         }
     return padas
+
+
+def compute_all_kalavelas(
+    dt_local: datetime.datetime, sunrise_dt: datetime.datetime, sunset_dt: datetime.datetime,
+    lat_deg: float, lon_deg: float, tz_offset_hours: float, ayanamsa_mode: str = "lahiri",
+    vedic_sunrise_dt: datetime.datetime = None, vedic_sunset_dt: datetime.datetime = None,
+    next_sunrise_dt: datetime.datetime = None,
+) -> dict:
+    """
+    Compute all 5 BPHS Ch. 3 v.66-69 Kalavelas (Kala [Sun], Mrityu [Mars], Ardhaprahara [Mercury],
+    Yamaghantaka [Jupiter], Gulika/Mandi [Saturn]).
+    """
+    if vedic_sunrise_dt is not None and vedic_sunset_dt is not None:
+        v_sr, v_ss = vedic_sunrise_dt, vedic_sunset_dt
+        nxt_sr = next_sunrise_dt if next_sunrise_dt is not None else (v_sr + datetime.timedelta(days=1))
+    else:
+        if dt_local < sunrise_dt:
+            v_sr, v_ss, nxt_sr = sunrise_dt - datetime.timedelta(days=1), sunset_dt - datetime.timedelta(days=1), sunrise_dt
+        else:
+            v_sr, v_ss, nxt_sr = sunrise_dt, sunset_dt, sunrise_dt + datetime.timedelta(days=1)
+
+    is_day = v_sr <= dt_local < v_ss
+    sun_wd = (v_sr.date().weekday() + 1) % 7  # 0=Sun..6=Sat
+    # Starting weekday planet for 1st of 8 parts: Day = sun_wd, Night = (sun_wd + 4) % 7 (5th weekday lord)
+    start_pl = sun_wd if is_day else (sun_wd + 4) % 7
+    # Weekday sequence indices: Sun=0, Moon=1, Mars=2, Mercury=3, Jupiter=4, Venus=5, Saturn=6
+    kalavela_targets = [
+        ("Kala", 0), ("Mrityu", 2), ("Ardhaprahara", 3), ("Yamaghantaka", 4), ("Gulika", 6),
+    ]
+    start_base = v_sr if is_day else v_ss
+    span_sec = max(60.0, ((v_ss - v_sr) if is_day else (nxt_sr - v_ss)).total_seconds())
+    seg_sec = span_sec / 8.0
+
+    out = {}
+    for kname, target_idx in kalavela_targets:
+        portion = ((target_idx - start_pl) % 7) + 1  # 1..7
+        kdt = start_base + datetime.timedelta(seconds=(portion - 1) * seg_sec)
+        kasc = compute_ascendant_and_mc(datetime_to_jd(kdt, tz_offset_hours), lat_deg, lon_deg, ayanamsa_mode)
+        out[kname] = {"longitude": kasc["longitude"], "sign_index": kasc["sign_index"], "sign": SIGNS[kasc["sign_index"]], "time": kdt.strftime("%H:%M:%S")}
+        if kname == "Gulika":
+            mdt = start_base + datetime.timedelta(seconds=(portion - 0.5) * seg_sec)
+            masc = compute_ascendant_and_mc(datetime_to_jd(mdt, tz_offset_hours), lat_deg, lon_deg, ayanamsa_mode)
+            out["Mandi"] = {"longitude": masc["longitude"], "sign_index": masc["sign_index"], "sign": SIGNS[masc["sign_index"]], "time": mdt.strftime("%H:%M:%S")}
+    return out
+
+
+def compute_extended_special_lagnas(
+    dt_local: datetime.datetime, vedic_sunrise_dt: datetime.datetime,
+    asc_lon: float, sun_lon_sunrise: float, moon_lon: float, planets: dict,
+) -> dict:
+    """
+    Compute Bhava, Hora, Ghati, Sree, PLUS Pranapada (BPHS Ch. 3 v.71-74),
+    Indu Lagna (wealth — Uttara Kalamrita), and Varnada Lagna (BPHS Ch. 5).
+    """
+    base = compute_special_lagnas(dt_local, vedic_sunrise_dt, asc_lon, sun_lon_sunrise, moon_lon)
+
+    # 1. Pranapada Lagna (BPHS Ch. 3 v.71-74): vighatis / 15 signs added to Sun (movable: Sun, fixed: Sun+9th, dual: Sun+5th)
+    elapsed_min = (dt_local - vedic_sunrise_dt).total_seconds() / 60.0
+    if elapsed_min < 0:
+        elapsed_min += 1440.0
+    vighatis = elapsed_min * 2.5  # 1 min = 2.5 vighatis
+    sun_s = int(norm360(sun_lon_sunrise) // 30.0)
+    sun_mod = sun_s % 3
+    base_sun = sun_lon_sunrise if sun_mod == 0 else (norm360(sun_lon_sunrise + 240.0) if sun_mod == 1 else norm360(sun_lon_sunrise + 120.0))
+    pp_lon = norm360(base_sun + (vighatis / 15.0) * 30.0)
+    base["Pranapada"] = {"longitude": pp_lon, "sign_index": int(pp_lon // 30), "sign": SIGNS[int(pp_lon // 30)]}
+
+    # 2. Indu Lagna (Wealth): Kala values of 9th lords from Lagna & Moon summed mod 12 counted from Moon
+    kalas = {"Sun": 30, "Moon": 16, "Mars": 6, "Mercury": 8, "Jupiter": 10, "Venus": 12, "Saturn": 1}
+    asc_s = int(norm360(asc_lon) // 30.0)
+    moon_s = int(norm360(moon_lon) // 30.0)
+    k_sum = kalas[SIGN_LORDS[(asc_s + 8) % 12]] + kalas[SIGN_LORDS[(moon_s + 8) % 12]]
+    rem = k_sum % 12
+    if rem == 0:
+        rem = 12
+    indu_s = (moon_s + rem - 1) % 12
+    base["Indu Lagna"] = {"longitude": indu_s * 30.0 + 15.0, "sign_index": indu_s, "sign": SIGNS[indu_s]}
+
+    # 3. Varnada Lagna (BPHS Ch. 5 / PVR Ch. 5.5)
+    hl_s = base["Hora Lagna"]["sign_index"]
+    def _vcount(s_idx: int) -> int:
+        return (s_idx + 1) if (s_idx % 2 == 0) else (12 - s_idx)
+    c1, c2 = _vcount(asc_s), _vcount(hl_s)
+    same_parity = ((asc_s % 2) == (hl_s % 2))
+    v_val = (c1 + c2) if same_parity else abs(c1 - c2)
+    if v_val == 0:
+        v_val = 12
+    v_val = ((v_val - 1) % 12) + 1
+    vl_s = (v_val - 1) if (asc_s % 2 == 0) else (12 - v_val) % 12
+    base["Varnada Lagna"] = {"longitude": vl_s * 30.0 + 15.0, "sign_index": vl_s, "sign": SIGNS[vl_s]}
+    return base
+
+
+def compute_karakamsa_analysis(chara_karakas: list, vargas: dict, planets: dict) -> dict:
+    """
+    Compute Karakamsa (Navamsa sign of Atmakaraka, BPHS Vol. 1 Ch. 33) and Ishta Devata
+    (12th house from Karakamsa in D-9 — strongest occupant or 12th lord).
+    """
+    ak = chara_karakas[0]["planet"]
+    d9_planets = vargas["D-9"]["planets"]
+    kk_sign = d9_planets[ak]
+    h12_sign = (kk_sign + 11) % 12
+    occ_12 = [p for p in PLANETS_9 if d9_planets[p] == h12_sign]
+    ishta_planet = occ_12[0] if occ_12 else SIGN_LORDS[h12_sign]
+
+    deity_map = {
+        "Sun": "Lord Shiva / Lord Rama / Surya",
+        "Moon": "Goddess Parvati / Gauri / Krishna",
+        "Mars": "Lord Hanuman / Skanda (Kartikeya) / Narasimha",
+        "Mercury": "Lord Vishnu / Sri Krishna",
+        "Jupiter": "Lord Vishnu (Vamana / Trivikrama) / Sri Brihaspati",
+        "Venus": "Goddess Mahalakshmi / Devi Parvati",
+        "Saturn": "Lord Vishnu (Kurma) / Lord Shiva / Shani",
+        "Rahu": "Goddess Durga / Varaha",
+        "Ketu": "Lord Ganesha / Matsya",
+    }
+    occ_kk = [p for p in PLANETS_9 if d9_planets[p] == kk_sign]
+    return {
+        "atmakaraka": ak,
+        "karakamsa_sign_index": kk_sign,
+        "karakamsa_sign": SIGNS[kk_sign],
+        "planets_in_karakamsa_d9": occ_kk,
+        "twelfth_from_karakamsa": SIGNS[h12_sign],
+        "planets_in_12th_d9": occ_12,
+        "ishta_devata": {
+            "planet": ishta_planet,
+            "deity": deity_map.get(ishta_planet, "Lord Vishnu"),
+            "basis": f"Occupant of 12th from Karakamsa ({SIGNS[h12_sign]}) in D-9" if occ_12 else f"Lord of 12th from Karakamsa ({SIGNS[h12_sign]}) in D-9",
+        },
+    }

@@ -197,7 +197,7 @@ def compute_yogini_dasa(birth_dt: datetime.datetime, moon_lon: float, cycles: in
     }
 
 
-def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:
+def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425, mode: str = "parasara") -> dict:
     """
     Compute Parasari / Jaimini Chara Dasa (Rasi Dasa, BPHS Ch. 46 / PVR Narasimha Rao Ch. 17).
     Direction is based on 9th sign from Lagna:
@@ -222,14 +222,30 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
                 yrs = (l_sign - s) % 12
             else:
                 yrs = (s - l_sign) % 12
-        # Exaltation +1, Debilitation -1 (BPHS / K.N. Rao)
-        if PLANET_EXALTATION.get(lord, (-1, 0))[0] == l_sign:
-            yrs = min(12, yrs + 1)
-        elif PLANET_DEBILITATION.get(lord, (-1, 0))[0] == l_sign:
-            yrs = max(1, yrs - 1)
+        # Parasara (BPHS Ch. 46 v.165): Exaltation +1, Debilitation -1; K.N. Rao mode omits ±1
+        if (mode or "parasara").strip().lower() != "knrao":
+            if PLANET_EXALTATION.get(lord, (-1, 0))[0] == l_sign:
+                yrs = min(12, yrs + 1)
+            elif PLANET_DEBILITATION.get(lord, (-1, 0))[0] == l_sign:
+                yrs = max(1, yrs - 1)
 
         st = cursor
         en = _add_years(st, yrs, year_days)
+        # Chara Antardasas (12 equal sub-periods of `yrs` months each, BPHS Ch. 51)
+        ad_step = 1 if s in odd_footed else -1
+        ad_cursor = st
+        ad_months_days = (yrs / 12.0) * year_days
+        chara_ads = []
+        for k in range(1, 13):
+            ad_s = (s + k * ad_step) % 12
+            ad_en = ad_cursor + datetime.timedelta(days=ad_months_days)
+            chara_ads.append({
+                "sign": SIGNS[ad_s],
+                "start": ad_cursor.strftime("%Y-%m-%d"),
+                "end": ad_en.strftime("%Y-%m-%d"),
+            })
+            ad_cursor = ad_en
+
         periods.append({
             "sign": SIGNS[s],
             "sign_index": s,
@@ -238,6 +254,7 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
             "cycle": 1,
             "start": st.strftime("%Y-%m-%d"),
             "end": en.strftime("%Y-%m-%d"),
+            "antardasas": chara_ads,
         })
         cursor = en
 
@@ -266,7 +283,8 @@ def compute_chara_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict
         cursor = en
 
     return {
-        "system": "Chara Dasa (Jaimini / Parasari Rasi Dasa)",
+        "system": "Chara Dasa (K.N. Rao)" if (mode or "parasara").strip().lower() == "knrao" else "Chara Dasa (BPHS / Parasari)",
+        "mode": "knrao" if (mode or "parasara").strip().lower() == "knrao" else "parasara",
         "direction": "Direct" if step == 1 else "Reverse",
         "first_cycle_years": first_cycle_total,
         "periods": periods,
@@ -405,3 +423,81 @@ def compute_ashtottari_dasa(
         "applicability": applicability or {"applicable": True, "reasons": []},
         "mahadasas": mahadasas,
     }
+
+
+# ---------------------------------------------------------------------------
+# Conditional Nakshatra Dasas (BPHS Vol. 2 Ch. 46)
+# ---------------------------------------------------------------------------
+
+def _calc_nak_dasa_cycle(birth_dt: datetime.datetime, moon_lon: float, start_nak_0: int, order: list, year_days: float = 365.2425) -> dict:
+    nak_span = 360.0 / 27.0
+    lon = norm360(moon_lon)
+    nak_idx = min(26, max(0, int(lon // nak_span)))
+    traversed = max(0.0, min(1.0 - 1e-12, (lon - nak_idx * nak_span) / nak_span))
+    n = len(order)
+    pos = (nak_idx - start_nak_0) % n
+    first_lord, first_yrs = order[pos]
+    cursor = _add_years(birth_dt, -(first_yrs * traversed), year_days)
+    periods = []
+    for i in range(n):
+        lord, yrs = order[(pos + i) % n]
+        en = _add_years(cursor, yrs, year_days)
+        periods.append({"lord": lord, "years": yrs, "start": max(cursor, birth_dt).strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        cursor = en
+    return {"balance_lord": first_lord, "balance_years": round(first_yrs * (1.0 - traversed), 2), "periods": periods}
+
+
+def compute_conditional_nakshatra_dasas(
+    birth_dt: datetime.datetime, asc_sign: int, asc_lon: float,
+    planets: dict, panchanga: dict, vargas: dict, year_days: float = 365.2425,
+) -> list:
+    """Evaluate applicability & compute active BPHS Ch. 46 conditional Nakshatra Dasas."""
+    from .constants import SIGN_LORDS
+    moon_lon = planets["Moon"]["longitude"]
+    l1 = SIGN_LORDS[asc_sign]
+    l7 = SIGN_LORDS[(asc_sign + 6) % 12]
+    l10 = SIGN_LORDS[(asc_sign + 9) % 12]
+    h1_l = planets[l1]["house"]
+    h7_l = planets[l7]["house"]
+    h10_l = planets[l10]["house"]
+    is_day = panchanga["is_day_birth"]
+    paksha = panchanga["tithi"]["paksha"]
+    d2_asc = vargas["D-2"]["asc_sign"]  # 3=Cancer(Moon Hora), 4=Leo(Sun Hora)
+
+    specs = [
+        (
+            "Shodasottari Dasa (116y)",
+            ("Krishna" in paksha and d2_asc == 3) or ("Shukla" in paksha and d2_asc == 4),
+            "Krishna Paksha in Moon Hora OR Shukla Paksha in Sun Hora",
+            7, [("Sun",11),("Mars",12),("Jupiter",13),("Saturn",14),("Ketu",15),("Moon",16),("Mercury",17),("Venus",18)],
+        ),
+        (
+            "Dwisaptatisama Dasa (72y)",
+            (h1_l == 7) or (h7_l == 1),
+            "Lagna lord in 7th house OR 7th lord in Lagna",
+            18, [("Sun",9),("Moon",9),("Mars",9),("Mercury",9),("Jupiter",9),("Venus",9),("Saturn",9),("Rahu",9)],
+        ),
+        (
+            "Chaturashitisama Dasa (84y)",
+            (h10_l == 10),
+            "10th lord placed in the 10th house",
+            14, [("Sun",12),("Moon",12),("Mars",12),("Mercury",12),("Jupiter",12),("Venus",12),("Saturn",12)],
+        ),
+        (
+            "Shattrimshatsama Dasa (36y)",
+            (is_day and planets["Sun"]["sign_index"] == asc_sign) or ((not is_day) and planets["Moon"]["sign_index"] == asc_sign),
+            "Day birth with Sun in Lagna OR Night birth with Moon in Lagna",
+            21, [("Moon",1),("Sun",2),("Jupiter",3),("Mars",4),("Mercury",5),("Saturn",6),("Venus",7),("Rahu",8)],
+        ),
+        (
+            "Satabdika Dasa (100y)",
+            (vargas["D-1"]["asc_sign"] == vargas["D-9"]["asc_sign"]),
+            "Vargottama Lagna (same Lagna in D-1 and D-9)",
+            26, [("Sun",5),("Moon",5),("Venus",10),("Mercury",10),("Jupiter",20),("Mars",20),("Saturn",30)],
+        ),
+    ]
+    out = []
+    for name, applicable, cond, start_n, order in specs:
+        res = _calc_nak_dasa_cycle(birth_dt, moon_lon, start_n, order, year_days)
+        out.append({"name": name, "applicable": applicable, "condition": cond, **res})
+    return out

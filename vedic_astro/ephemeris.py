@@ -82,6 +82,34 @@ def julian_day(year: int, month: int, day: int, ut_hours: float = 0.0) -> float:
     return jd
 
 
+
+def parse_birth_datetime(date_str: str, time_str: str) -> datetime.datetime:
+    """
+    Parse YYYY-MM-DD and H:M / HH:MM / H:M:S / HH:MM:SS / HH:MM:SS.fff cleanly.
+    Raises ValueError with a clear message on invalid date or time.
+    """
+    d_raw = (date_str or "").strip()
+    t_raw = (time_str or "").strip()
+    if not d_raw:
+        raise ValueError("Birth date is required (YYYY-MM-DD).")
+    if not t_raw:
+        t_raw = "00:00:00"
+    # Strip fractional seconds if browser sends HH:MM:SS.fff
+    if "." in t_raw:
+        t_raw = t_raw.split(".", 1)[0]
+    parts = t_raw.split(":")
+    if len(parts) == 2:
+        h, m, s = int(parts[0]), int(parts[1]), 0
+    elif len(parts) == 3:
+        h, m, s = int(parts[0]), int(parts[1]), int(parts[2])
+    else:
+        raise ValueError(f"Invalid birth time '{time_str}'. Use HH:MM or HH:MM:SS (24-hour).")
+    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
+        raise ValueError(f"Birth time out of range: '{time_str}'.")
+    d_obj = datetime.datetime.strptime(d_raw, "%Y-%m-%d").date()
+    return datetime.datetime(d_obj.year, d_obj.month, d_obj.day, h, m, s)
+
+
 def datetime_to_jd(dt_local: datetime.datetime, tz_offset_hours: float) -> float:
     """Convert local datetime and UTC offset (hours, e.g. +5.5 for IST) to JD (UT)."""
     ut_dt = dt_local - datetime.timedelta(hours=tz_offset_hours)
@@ -366,61 +394,134 @@ def _solve_kepler(M_rad: float, e: float) -> float:
     return E
 
 
-def _heliocentric_xyz_j2000(planet: str, T: float):
-    """Compute heliocentric ecliptic rectangular coordinates (x, y, z) in AU (J2000 equinox)."""
-    a0, ad, e0, ed, I0, Id, L0, Ld, wb0, wbd, om0, omd = _PLANET_ELEMENTS[planet]
-    a = a0 + ad * T
-    e = e0 + ed * T
-    inc = (I0 + Id * T) * DEG2RAD
-    L = norm360(L0 + Ld * T)
-    wbar = norm360(wb0 + wbd * T)
-    omega = norm360(om0 + omd * T)
-    w = (wbar - omega) * DEG2RAD
-    M = norm180(L - wbar)
+def planet_mean_sidereal_longitude(planet: str, jd_ut: float, ayanamsa_mode: str = "lahiri") -> float:
+    """Compute mean heliocentric sidereal longitude (Madhya Graha) for BPHS Ch. 27 Chesta Kendra."""
+    year_dec = 2000.0 + (jd_ut - 2451545.0) / 365.25
+    jd_tt = jd_ut + delta_t_seconds(year_dec) / 86400.0
+    T = (jd_tt - 2451545.0) / 36525.0
+    ayan = ayanamsa(jd_tt, ayanamsa_mode)
+    if planet == "Sun":
+        L0 = norm360(280.46646 + 36000.76983 * T + 0.0003032 * T**2)
+        return norm360(L0 - ayan)
+    if planet in _PLANET_ELEMENTS:
+        _, _, _, _, _, _, L0, Ld, _, _, _, _ = _PLANET_ELEMENTS[planet]
+        prec = (5029.0966 * T + 1.11113 * T**2) / 3600.0
+        return norm360(L0 + Ld * T + prec - ayan)
+    return 0.0
 
-    # Great Inequality / Jupiter-Saturn mutual perturbations (Standish extra terms)
+
+def _heliocentric_xyz_date(planet: str, T: float, prec_deg: float):
+    """
+    Compute heliocentric ecliptic rectangular coordinates (x, y, z) in AU in the EQUINOX OF DATE.
+    Uses JPL Standish elements for Earth/Mercury/Venus/Mars (precessed from J2000 to date),
+    and Paul Schlyter / Meeus Ch. 31 elements + mutual Great Inequality perturbations
+    for Jupiter and Saturn (~1 arcminute accuracy across 1900-2100).
+    """
+    if planet not in ("Jupiter", "Saturn"):
+        a0, ad, e0, ed, I0, Id, L0, Ld, wb0, wbd, om0, omd = _PLANET_ELEMENTS[planet]
+        a = a0 + ad * T
+        e = e0 + ed * T
+        inc = (I0 + Id * T) * DEG2RAD
+        L = norm360(L0 + Ld * T)
+        wbar = norm360(wb0 + wbd * T)
+        omega = norm360(om0 + omd * T)
+        w = (wbar - omega) * DEG2RAD
+        M = norm180(L - wbar)
+
+        E = _solve_kepler(M * DEG2RAD, e)
+        xp = a * (math.cos(E) - e)
+        yp = a * math.sqrt(1.0 - e * e) * math.sin(E)
+
+        cw, sw = math.cos(w), math.sin(w)
+        co, so = math.cos(omega * DEG2RAD), math.sin(omega * DEG2RAD)
+        ci, si = math.cos(inc), math.sin(inc)
+
+        x = (cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp
+        y = (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp
+        z = (sw * si) * xp + (cw * si) * yp
+
+        pr = prec_deg * DEG2RAD
+        cp, sp = math.cos(pr), math.sin(pr)
+        return x * cp - y * sp, x * sp + y * cp, z
+
+    d = T * 36525.0 + 1.5  # days since 2000 Jan 0.0 (JD 2451543.5)
+    Mj = norm360(19.8950 + 0.0830853001 * d)
+    Ms = norm360(316.9670 + 0.0334442282 * d)
     if planet == "Jupiter":
-        M += -0.00012452 * T**2 + 0.06064060 * math.cos(38.35125000 * T * DEG2RAD) - 0.35635438 * math.sin(38.35125000 * T * DEG2RAD)
-    elif planet == "Saturn":
-        M += 0.00025899 * T**2 - 0.13434469 * math.cos(38.35125000 * T * DEG2RAD) + 0.87320147 * math.sin(38.35125000 * T * DEG2RAD)
+        N = norm360(100.4542 + 2.76854e-5 * d) * DEG2RAD
+        inc = (1.3030 - 1.557e-7 * d) * DEG2RAD
+        w = norm360(273.8777 + 1.64505e-5 * d) * DEG2RAD
+        a = 5.20256
+        e = 0.048498 + 4.469e-9 * d
+        M = Mj
+    else:
+        N = norm360(113.6634 + 2.38980e-5 * d) * DEG2RAD
+        inc = (2.4886 - 1.081e-7 * d) * DEG2RAD
+        w = norm360(339.3939 + 2.97661e-5 * d) * DEG2RAD
+        a = 9.55475
+        e = 0.055546 - 9.499e-9 * d
+        M = Ms
 
     E = _solve_kepler(M * DEG2RAD, e)
-    xp = a * (math.cos(E) - e)
-    yp = a * math.sqrt(1.0 - e * e) * math.sin(E)
+    xv = a * (math.cos(E) - e)
+    yv = a * math.sqrt(1.0 - e * e) * math.sin(E)
+    v = math.atan2(yv, xv)
+    r = math.sqrt(xv * xv + yv * yv)
+    xh = r * (math.cos(N) * math.cos(v + w) - math.sin(N) * math.sin(v + w) * math.cos(inc))
+    yh = r * (math.sin(N) * math.cos(v + w) + math.cos(N) * math.sin(v + w) * math.cos(inc))
+    zh = r * (math.sin(v + w) * math.sin(inc))
+    lon_h = math.atan2(yh, xh)
+    lat_h = math.atan2(zh, math.sqrt(xh * xh + yh * yh))
 
-    cw, sw = math.cos(w), math.sin(w)
-    co, so = math.cos(omega * DEG2RAD), math.sin(omega * DEG2RAD)
-    ci, si = math.cos(inc), math.sin(inc)
+    Mjr = Mj * DEG2RAD
+    Msr = Ms * DEG2RAD
+    if planet == "Jupiter":
+        lon_h += (
+            -0.332 * math.sin(2 * Mjr - 5 * Msr - 67.6 * DEG2RAD)
+            - 0.056 * math.sin(2 * Mjr - 2 * Msr + 21.0 * DEG2RAD)
+            + 0.042 * math.sin(3 * Mjr - 5 * Msr + 21.0 * DEG2RAD)
+            - 0.036 * math.sin(Mjr - 2 * Msr)
+            + 0.022 * math.cos(Mjr - Msr)
+            + 0.023 * math.sin(2 * Mjr - 3 * Msr + 52.0 * DEG2RAD)
+            - 0.016 * math.sin(Mjr - 5 * Msr - 69.0 * DEG2RAD)
+        ) * DEG2RAD
+    else:
+        lon_h += (
+            +0.812 * math.sin(2 * Mjr - 5 * Msr - 67.6 * DEG2RAD)
+            - 0.229 * math.cos(2 * Mjr - 4 * Msr - 2.0 * DEG2RAD)
+            + 0.119 * math.sin(Mjr - 2 * Msr - 3.0 * DEG2RAD)
+            + 0.046 * math.sin(2 * Mjr - 6 * Msr - 69.0 * DEG2RAD)
+            + 0.014 * math.sin(Mjr - 3 * Msr + 32.0 * DEG2RAD)
+        ) * DEG2RAD
+        lat_h += (
+            -0.020 * math.cos(2 * Mjr - 4 * Msr - 2.0 * DEG2RAD)
+            + 0.018 * math.sin(2 * Mjr - 6 * Msr - 49.0 * DEG2RAD)
+        ) * DEG2RAD
 
-    x = (cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp
-    y = (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp
-    z = (sw * si) * xp + (cw * si) * yp
-    return x, y, z
+    return (
+        r * math.cos(lat_h) * math.cos(lon_h),
+        r * math.cos(lat_h) * math.sin(lon_h),
+        r * math.sin(lat_h),
+    )
 
 
 def planet_tropical_longitude(planet: str, T: float) -> float:
-    """
-    Compute apparent geocentric tropical longitude of Mercury, Venus, Mars, Jupiter, or Saturn
-    in degrees (equinox of date, including light-time & precession from J2000).
-    """
-    xe, ye, ze = _heliocentric_xyz_j2000("Earth", T)
-    xp, yp, zp = _heliocentric_xyz_j2000(planet, T)
+    """Compute apparent geocentric tropical longitude of Mercury..Saturn in equinox of date."""
+    prec = (5029.0966 * T + 1.11113 * T**2) / 3600.0
+    xe, ye, ze = _heliocentric_xyz_date("Earth", T, prec)
+    xp, yp, zp = _heliocentric_xyz_date(planet, T, prec)
     dx, dy, dz = xp - xe, yp - ye, zp - ze
     dist = math.sqrt(dx * dx + dy * dy + dz * dz)
 
-    # Light-time correction (tau in Julian centuries)
     tau_days = 0.0057755183 * dist
     T_light = T - tau_days / 36525.0
-    xp, yp, zp = _heliocentric_xyz_j2000(planet, T_light)
+    prec_l = (5029.0966 * T_light + 1.11113 * T_light**2) / 3600.0
+    xp, yp, zp = _heliocentric_xyz_date(planet, T_light, prec_l)
     dx, dy, dz = xp - xe, yp - ye, zp - ze
 
-    # Geocentric ecliptic longitude in J2000 frame
-    lon_j2000 = norm360(math.atan2(dy, dx) * RAD2DEG)
-
-    # Precess from J2000.0 to equinox of date + nutation
-    precession = (5029.0966 * T + 1.11113 * T**2) / 3600.0
+    lon_date = norm360(math.atan2(dy, dx) * RAD2DEG)
     dpsi, _ = nutation_lon_obl(T)
-    return norm360(lon_j2000 + precession + dpsi)
+    return norm360(lon_date + dpsi)
 
 
 def compute_all_planets(jd_ut: float, ayanamsa_mode: str = "lahiri", true_node: bool = False):

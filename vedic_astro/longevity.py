@@ -6,7 +6,7 @@ P.V.R. Narasimha Rao Ch. 14.4 (Method of Three Pairs), and B.V. Raman Vols. 1 & 
 
 from .constants import (
     SIGNS, SIGN_LORDS, SIGN_MODALITIES, PLANETS_7,
-    PLANET_EXALTATION, NATURAL_ENEMIES,
+    PLANET_EXALTATION, PLANET_OWN_SIGNS, NATURAL_ENEMIES,
 )
 from .ephemeris import norm360, norm180
 from .strengths import check_combustion
@@ -132,6 +132,35 @@ def compute_longevity_and_marakas(
         krurodaya_red = gross_total * frac
         gross_total -= krurodaya_red
 
+    # 6. Amsayurdaya (BPHS Ch. 43: Navamsas traversed from 0° Aries mod 12, +3x/2x/1x dignity multipliers)
+    amsa_by_planet = {}
+    amsa_total = 0.0
+    for p in PLANETS_7:
+        nav_tot = norm360(planets[p]["longitude"]) / (30.0 / 9.0)  # 0..108
+        raw_y = nav_tot % 12.0
+        # Chakrapatha reduction applies identically
+        h_num = ((planets[p]["sign_index"] - asc_sign) % 12) + 1
+        if h_num in chakra_mal:
+            loss = chakra_ben[h_num] if p in nat_benefics else chakra_mal[h_num]
+            raw_y *= (1.0 - loss)
+        # BPHS Ch. 43 Bharanas (multipliers): Exalted/Retrograde x3, Own/Vargottama x2 (use highest single multiplier)
+        if PLANET_EXALTATION[p][0] == planets[p]["sign_index"] or planets[p]["retrograde"]:
+            raw_y *= 3.0
+        elif planets[p]["sign_index"] in PLANET_OWN_SIGNS.get(p, []):
+            raw_y *= 2.0
+        amsa_by_planet[p] = round(raw_y, 2)
+        amsa_total += raw_y
+    amsa_lagna = (eff_asc_lon / (30.0 / 9.0)) % 12.0
+    amsa_total += amsa_lagna
+
+    # 7. Naisargayurdaya (BPHS Ch. 43: fixed natural maximum years scaled by distance from exaltation)
+    naisarga_max = {"Sun": 20.0, "Moon": 1.0, "Mars": 2.0, "Mercury": 9.0, "Jupiter": 18.0, "Venus": 20.0, "Saturn": 50.0}
+    naisarga_total = 0.0
+    for p in PLANETS_7:
+        ex_s, ex_d = PLANET_EXALTATION[p]
+        dist_ex = abs(norm180(planets[p]["longitude"] - (ex_s * 30.0 + ex_d)))
+        naisarga_total += naisarga_max[p] * (1.0 - dist_ex / 360.0)
+
     return {
         "three_pairs": {
             "pair_1_lagna_8th_lords": {"planets": [l1, l8], "indication": m_p1},
@@ -155,4 +184,6 @@ def compute_longevity_and_marakas(
             "by_planet": pinda_breakdown,
             "haranas_applied": haranas_applied,
         },
+        "amsayurdaya_estimate": {"total_years": round(amsa_total, 2), "lagna_years": round(amsa_lagna, 2), "by_planet": amsa_by_planet},
+        "naisargayurdaya_estimate": {"total_years": round(naisarga_total, 2)},
     }

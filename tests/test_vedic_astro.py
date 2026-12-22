@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "1.5.0")
+        self.assertEqual(__version__, "1.7.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -607,6 +607,252 @@ class TestVedicAstroApp(unittest.TestCase):
                 body_m = resp.read().decode("utf-8")
                 self.assertIn('data-theme="midnight"', body_m)
                 self.assertIn("#0f172a", body_m)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+    # --- v1.6.0 Port-8080 Conflict Replacement, Floating Tooltips & All-Bug Regression Tests ---
+
+    def test_v160_health_shutdown_and_auto_replace_server(self):
+        import web_app
+        # Start an instance on an ephemeral port and verify /api/health, X-Vedic-App-Version, and clean POST /api/shutdown
+        server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "1.7.0")
+                health = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(health["app"], "vedic_astro")
+                self.assertEqual(health["version"], "1.7.0")
+                self.assertEqual(health["default_theme"], "celestial")
+                self.assertTrue(health["supports_shutdown"])
+
+            # Verify _stop_old_vedic_server cleanly shuts it down via /api/shutdown
+            freed = web_app._stop_old_vedic_server("127.0.0.1", port)
+            self.assertTrue(freed)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_v160_parse_birth_datetime_and_param_validation(self):
+        from vedic_astro.ephemeris import parse_birth_datetime
+        # Single-digit H:M:S and fractional seconds must parse cleanly
+        self.assertEqual(parse_birth_datetime("1999-12-18", "9:5:00"), datetime.datetime(1999, 12, 18, 9, 5, 0))
+        self.assertEqual(parse_birth_datetime("1999-12-18", "12:45:00.500"), datetime.datetime(1999, 12, 18, 12, 45, 0))
+        self.assertEqual(parse_birth_datetime("1999-12-18", "7:30"), datetime.datetime(1999, 12, 18, 7, 30, 0))
+        with self.assertRaises(ValueError):
+            parse_birth_datetime("1999-02-30", "12:00:00")
+        with self.assertRaises(ValueError):
+            parse_birth_datetime("1999-12-18", "25:00:00")
+
+        # Invalid style / ayanamsa / gender must normalize safely to valid defaults
+        c, st = _build_chart_from_params({
+            "style": ["bogus"],
+            "ayanamsa": ["bogus"],
+            "gender": ["XYZ"],
+            "time": ["12:45:00.5"],
+        })
+        self.assertEqual(st, "north")
+        self.assertEqual(c.ayanamsa_mode, "lahiri")
+        self.assertEqual(c.gender, "M")
+
+    def test_v160_tokenized_search_cities_and_no_trailing_slash_on_dasa(self):
+        from vedic_astro import search_cities
+        m1 = search_cities("morbi india")
+        m2 = search_cities("morbi, india")
+        self.assertGreaterEqual(len(m1), 1)
+        self.assertEqual(m1[0]["name"], "Morbi, Gujarat, India")
+        self.assertEqual(m2[0]["name"], "Morbi, Gujarat, India")
+
+        # Out-of-range 1850 chart must NOT show dangling "Outside 120y range / "
+        c1850 = VedicHoroscope(datetime.datetime(1850, 5, 10, 8, 15), tz_offset=5.5, latitude=28.6, longitude=77.2)
+        h1850 = render_html_report(c1850, embed_form=True)
+        self.assertNotIn("Outside 120y range /", h1850)
+        self.assertIn('id="floatingTip"', h1850)
+        self.assertIn('id="coordSummary"', h1850)
+        self.assertIn('jyotish_active_tab', h1850)
+
+    def test_v160_true_local_solar_noon_nathonnatha_bala(self):
+        # Dishant born 12:45 IST in Morbi (where local solar noon is ~12:43 IST!)
+        # True solar noon distance is ~2 min (~0.08 ghatis) -> Sun Nathonnatha must be nearly full 60 (>58.5)!
+        sun_nath = self.chart_dishant.shadbala["Sun"]["kala_breakdown"]["nathonnatha"]
+        self.assertGreater(sun_nath, 58.5)
+
+
+
+    # --- v1.7.0 Comprehensive Book-Module & 160/160 AstroSage Parity Tests ---
+
+    def test_v170_astrosage_160_of_160_shodashvarga_parity(self):
+        # Dishant at AstroSage exact coords (22°49'N, 70°49'E) must match ALL 160/160 Shodashvarga cells!
+        c_as = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 18, 12, 45, 0),
+            tz_offset=5.5, latitude=22 + 49/60.0, longitude=70 + 49/60.0,
+            name="Dishant", place="Morbi", ayanamsa="lahiri",
+        )
+        as_vargas = {
+            "D-1":  [12, 9, 1, 10, 8, 1, 7, 1, 4, 10],
+            "D-2":  [4, 5, 5, 5, 5, 5, 4, 4, 4, 4],
+            "D-3":  [12, 9, 1, 6, 12, 1, 3, 5, 8, 2],
+            "D-4":  [12, 9, 1, 7, 2, 1, 1, 7, 7, 1],
+            "D-7":  [6, 9, 1, 9, 5, 1, 11, 4, 12, 6],
+            "D-9":  [4, 1, 1, 4, 8, 1, 1, 6, 7, 1],
+            "D-10": [8, 9, 1, 1, 9, 1, 1, 6, 3, 9],
+            "D-12": [12, 9, 1, 7, 2, 1, 3, 7, 8, 2],
+            "D-16": [9, 10, 1, 1, 1, 1, 12, 10, 7, 7],
+            "D-20": [5, 6, 1, 4, 7, 1, 2, 12, 8, 8],
+            "D-24": [4, 6, 5, 10, 5, 5, 9, 6, 1, 1],
+            "D-27": [10, 2, 1, 12, 12, 2, 1, 4, 8, 2],
+            "D-30": [2, 1, 1, 10, 12, 1, 3, 9, 6, 6],
+            "D-40": [8, 3, 1, 1, 4, 2, 4, 11, 10, 10],
+            "D-45": [10, 12, 1, 11, 5, 2, 8, 2, 6, 6],
+            "D-60": [1, 1, 2, 8, 4, 3, 12, 10, 3, 9],
+        }
+        from vedic_astro import PLANETS_9
+        matches = 0
+        for vk, expected in as_vargas.items():
+            vc = c_as.vargas[vk]
+            got = [vc["asc_sign"] + 1] + [vc["planets"][p] + 1 for p in PLANETS_9]
+            self.assertEqual(got, expected, f"Mismatch in {vk}: got={got} vs expected={expected}")
+            matches += len(got)
+        self.assertEqual(matches, 160)
+
+    def test_v170_chesta_kendra_and_school_toggles(self):
+        # Continuous Chesta Kendra for Dishant's retrograde Jupiter (~42V) & Saturn (~46V), NOT flat 60.0!
+        j_cb = self.chart_dishant.shadbala["Jupiter"]["chesta_bala"]
+        s_cb = self.chart_dishant.shadbala["Saturn"]["chesta_bala"]
+        self.assertTrue(35.0 <= j_cb <= 50.0, f"Unexpected Jupiter Chesta Bala: {j_cb}")
+        self.assertTrue(40.0 <= s_cb <= 55.0, f"Unexpected Saturn Chesta Bala: {s_cb}")
+
+        # School toggles: Phaladeepika/AstroSage SAV & K.N. Rao Chara Dasa exact parity with AstroSage PDF!
+        c_as_mode = VedicHoroscope.from_default(
+            ashtakavarga_school="phaladeepika", chara_mode="knrao", drig_school="standard"
+        )
+        self.assertEqual(c_as_mode.ashtakavarga["sav_by_sign"], [24, 21, 28, 27, 33, 32, 27, 27, 23, 33, 35, 27])
+        self.assertEqual(c_as_mode.ashtakavarga["sav_total"], 337)
+        kn_yrs = [p["years"] for p in c_as_mode.chara_dasa["periods"]]
+        self.assertEqual(kn_yrs, [11, 9, 5, 5, 3, 8, 10, 12, 2, 4, 9, 10])
+        # Standard Drig mode matches AstroSage Sun Drig (~14.3 vs BPHS ~25.8)
+        self.assertLess(c_as_mode.shadbala["Sun"]["drig_bala"], 18.0)
+
+    def test_v170_bhava_chalit_bhava_bala_ishta_kashta_and_varga_bheda(self):
+        bc = self.chart_dishant.bhava_chalit
+        self.assertEqual(len(bc["cusps"]), 12)
+        # Saturn at 16°58' Aries with H3 sandhi ~16°40' Aries shifts from H2 -> H3 in Sripati Chalit (matching AstroSage!)
+        self.assertEqual(bc["planet_houses"]["Saturn"]["rasi_house"], 2)
+        self.assertEqual(len(self.chart_dishant.bhava_bala), 12)
+        ranks = sorted(b["rank"] for b in self.chart_dishant.bhava_bala)
+        self.assertEqual(ranks, list(range(1, 13)))
+        # Ishta + Kashta present for all 7 planets
+        for p in PLANETS_7:
+            self.assertIn(p, self.chart_dishant.ishta_kashta)
+            self.assertIn(p, self.chart_dishant.lajjitadi_avasthas)
+        self.assertIn("shodasavarga", self.chart_dishant.vaiseshikamsa["Jupiter"])
+
+    def test_v170_transits_sade_sati_and_varshaphal(self):
+        # Transits on 2026-12-09 (AstroSage PDF date) -> all 9 signs & Sade Sati Rising (Saturn in Pisces)
+        tr = self.chart_dishant.get_transits(datetime.datetime(2026, 12, 9, 0, 30, 0))
+        self.assertIn("Rising", tr["sade_sati_status"])
+        self.assertEqual(len(tr["planets"]), 9)
+        self.assertEqual(len(tr["latta"]), 8)
+        tr_signs = {r["planet"]: r["sign"] for r in tr["planets"]}
+        self.assertEqual(tr_signs["Saturn"], "Pisces")
+        self.assertEqual(tr_signs["Jupiter"], "Leo")
+
+        ss = self.chart_dishant.get_sade_sati_timeline(50)
+        self.assertGreaterEqual(len(ss), 5)
+        # Must include the 2025..2027 Pisces Rising phase!
+        self.assertTrue(any(s["saturn_sign"] == "Pisces" and s["start"].startswith("2025-03") for s in ss))
+
+        # Tajaka Varshaphal 2026 (AstroSage p.16: 2026-12-18 10:52 IST, Varsha Lagna Capricorn, Muntha H6)
+        vp = self.chart_dishant.get_varshaphal(2026)
+        self.assertEqual(vp["target_year"], 2026)
+        self.assertTrue(vp["solar_return_datetime"].startswith("2026-12-18 10:5"))
+        self.assertEqual(vp["varsha_lagna"]["sign"], "Capricorn")
+        self.assertEqual(vp["muntha"]["house"], 6)
+        self.assertEqual(len(vp["sahams"]), 10)
+        self.assertEqual(len(vp["mudda_dasa"]), 9)
+        self.assertEqual(len(vp["patyayini_dasa"]), 8)
+
+    def test_v170_advanced_dasas_sudarshana_and_extended_special_points(self):
+        c = self.chart_dishant
+        self.assertEqual(len(c.narayana_dasa["periods"]), 12)
+        self.assertIn(c.kalachakra_dasa["paramayush"], (83, 85, 86, 100))
+        self.assertEqual(len(c.sudasa["periods"]), 12)
+        self.assertEqual(len(c.drigdasa["periods"]), 12)
+        self.assertEqual(len(c.shoola_dasa["periods"]), 12)
+        self.assertEqual(len(c.conditional_dasas), 5)
+        # Pratyantar Dashas populated inside Vimshottari Antardasas & Chara Antardasas populated
+        self.assertIn("pratyantardasas", c.vimshottari["mahadasas"][0]["antardasas"][0])
+        self.assertEqual(len(c.chara_dasa["periods"][0]["antardasas"]), 12)
+        # Sudarshana SVG
+        self.assertIn("<svg", c.get_sudarshana_svg())
+        # Extended special lagnas, 5 Kalavelas, Karakamsa & Ishta Devata
+        for k in ("Pranapada", "Indu Lagna", "Varnada Lagna"):
+            self.assertIn(k, c.special_lagnas)
+        for k in ("Kala", "Mrityu", "Ardhaprahara", "Yamaghantaka", "Gulika", "Mandi"):
+            self.assertIn(k, c.kalavelas)
+        self.assertEqual(c.karakamsa["atmakaraka"], "Mars")
+        self.assertEqual(c.karakamsa["karakamsa_sign"], "Cancer")
+        # Amsayurdaya & Naisargayurdaya
+        self.assertGreater(c.longevity["amsayurdaya_estimate"]["total_years"], 0)
+        self.assertGreater(c.longevity["naisargayurdaya_estimate"]["total_years"], 0)
+
+    def test_v170_compatibility_remedies_muhurta_rectification_and_apis(self):
+        # Avakhada matches AstroSage & Astro Guide exactly (Ashwini P1 -> Horse/Deva/Adi/Kshatriya/Chu)
+        avk = self.chart_dishant.avakhada
+        self.assertEqual(avk["yoni"], "Horse")
+        self.assertEqual(avk["gana"], "Deva")
+        self.assertEqual(avk["nadi"], "Adi")
+        self.assertEqual(avk["varna"], "Kshatriya")
+        self.assertEqual(avk["name_syllable"], "Chu")
+
+        # 36-point Ashtakoota matching
+        partner = VedicHoroscope(
+            birth_dt=datetime.datetime(2001, 5, 15, 10, 30, 0),
+            tz_offset=5.5, latitude=22.81731, longitude=70.8377, name="Partner",
+        )
+        m = self.chart_dishant.match_with(partner)
+        self.assertEqual(m["max_score"], 36)
+        self.assertEqual(len(m["kootas"]), 8)
+        self.assertTrue(0.0 <= m["total_score"] <= 36.0)
+
+        # Remedies, 144 Bhava-Lord effects, Muhurta, Birth-time sensitivity
+        self.assertEqual(len(self.chart_dishant.bhava_lord_effects), 12)
+        self.assertGreaterEqual(len(self.chart_dishant.remedies["trikona_gemstones"]), 1)
+        muh = self.chart_dishant.get_muhurta(datetime.date(2026, 12, 22))
+        self.assertEqual(len(muh["choghadiya"]), 8)
+        sens = self.chart_dishant.get_birthtime_sensitivity()
+        self.assertEqual(len(sens), 7)
+
+        # Live HTTP checks for new v1.7.0 routes (/api/transits, /api/varshaphal, /api/match, full UI)
+        import web_app
+        server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/transits?trDate=2026-12-09") as r:
+                d_tr = json.loads(r.read().decode("utf-8"))
+                self.assertIn("Rising", d_tr["transits"]["sade_sati_status"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/varshaphal?vpYear=2026") as r:
+                d_vp = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(d_vp["varsha_lagna"]["sign"], "Capricorn")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/match?pName=Test&pDate=2001-05-15&pTime=10:30:00&pLat=22.8173&pLon=70.8377&pTz=5.5") as r:
+                d_m = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(d_m["max_score"], 36)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/?avSchool=phaladeepika&charaMode=knrao&vpYear=2026") as r:
+                body = r.read().decode("utf-8")
+                self.assertIn("Transits &amp; Sade Sati", body)
+                self.assertIn("Varshaphal (Annual)", body)
+                self.assertIn("Remedies &amp; Muhurta", body)
+                self.assertIn("Sudarshana", body)
+                self.assertIn("v1.7.0", body)
         finally:
             server.shutdown()
             server.server_close()

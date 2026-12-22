@@ -322,6 +322,77 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
             add("Papakartari Yoga (on Lagna)", "Surrounding Yoga", in_2 + in_12,
                 "Lagna hemmed between natural malefics in 2nd and 12th. Requires perseverance against early pressures.", nature="Challenging")
 
+
+    # 17. KALSARPA YOGA CHECK (All 7 physical planets hemmed strictly on one side of Rahu-Ketu axis)
+    ra_lon = planets["Rahu"]["longitude"]
+    ke_lon = planets["Ketu"]["longitude"]
+    def _between_arc(start_l, end_l, pt_l):
+        return ((pt_l - start_l) % 360.0) < ((end_l - start_l) % 360.0)
+    all_ra_to_ke = all(_between_arc(ra_lon, ke_lon, planets[p]["longitude"]) for p in PLANETS_7)
+    all_ke_to_ra = all(_between_arc(ke_lon, ra_lon, planets[p]["longitude"]) for p in PLANETS_7)
+    if all_ra_to_ke or all_ke_to_ra:
+        ks_names = {1:"Ananta",2:"Kulika",3:"Vasuki",4:"Shankhapala",5:"Padma",6:"Mahapadma",7:"Takshaka",8:"Karkotaka",9:"Shankhachuda",10:"Ghataka",11:"Vishadhara",12:"Sheshanaga"}
+        add(f"{ks_names.get(h['Rahu'], '')} Kalsarpa Yoga".strip(), "Nodal Yoga", ["Rahu", "Ketu"],
+            f"All 7 planets lie between Rahu (H{h['Rahu']}) and Ketu (H{h['Ketu']}). Intense karmic drive and dramatic life turns.", nature="Challenging")
+
+    # 18. ADDITIONAL NABHASA YOGAS (BPHS Ch. 35 — Asraya, Dala & Key Akriti Yogas)
+    mods_7 = {s[p] % 3 for p in PLANETS_7}
+    if mods_7 == {0}:
+        add("Rajju Yoga", "Nabhasa (Asraya) Yoga", list(PLANETS_7), "All 7 planets in Movable signs (BPHS Ch. 35). Fond of travel, enterprising, ambitious.")
+    elif mods_7 == {1}:
+        add("Musala Yoga", "Nabhasa (Asraya) Yoga", list(PLANETS_7), "All 7 planets in Fixed signs (BPHS Ch. 35). Resolute, proud, wealthy, and steady.")
+    elif mods_7 == {2}:
+        add("Nala Yoga", "Nabhasa (Asraya) Yoga", list(PLANETS_7), "All 7 planets in Dual signs (BPHS Ch. 35). Resourceful, clever, adaptable.")
+
+    # Dala Yogas: Mala (all 3 benefics in Kendras, no malefics in Kendras) / Sarpa (malefics in 3 Kendras)
+    ben_k = [p for p in nat_bens if h[p] in (1, 4, 7, 10)]
+    mal_k = [p for p in ("Sun", "Mars", "Saturn") if h[p] in (1, 4, 7, 10)]
+    if len(ben_k) == 3 and not mal_k:
+        add("Mala Yoga", "Nabhasa (Dala) Yoga", ben_k, "Benefics exclusively occupy Kendras (BPHS Ch. 35). Comforts, vehicles, and pleasant life.")
+    elif len(mal_k) == 3 and not ben_k:
+        add("Sarpa Yoga", "Nabhasa (Dala) Yoga", mal_k, "Malefics exclusively occupy Kendras (BPHS Ch. 35). Life of persistence through tough tests.", nature="Challenging")
+
+    # Akriti Yogas (Gada, Kamal, Vapi, Yupa/Sara/Shakti/Danda, Chakra/Samudra)
+    hset_7 = {h[p] for p in PLANETS_7}
+    if hset_7.issubset({1, 4, 7, 10}) and len(hset_7) == 4:
+        add("Kamala Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy the 4 Kendras (BPHS Ch. 35). Renowned, virtuous, long-lived leader.")
+    elif hset_7.issubset({2, 5, 8, 11}) or hset_7.issubset({3, 6, 9, 12}):
+        add("Vapi Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy Panapara or Apoklima houses (BPHS Ch. 35). Steady wealth accumulation.")
+    elif hset_7.issubset({1, 4}) or hset_7.issubset({4, 7}) or hset_7.issubset({7, 10}) or hset_7.issubset({10, 1}):
+        add("Gada Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets in two adjacent Kendras (BPHS Ch. 35). Wealthy, learned in arts & scriptures.")
+    elif hset_7.issubset({1, 2, 3, 4}):
+        add("Yupa Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy Houses 1–4 (BPHS Ch. 35). Spiritual, charitable, self-controlled.")
+    elif hset_7.issubset({4, 5, 6, 7}):
+        add("Sara Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy Houses 4–7 (BPHS Ch. 35). Skilful, bold, enterprising.")
+    elif hset_7.issubset({7, 8, 9, 10}):
+        add("Shakti Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy Houses 7–10 (BPHS Ch. 35). Resilient, determined, independent.")
+    elif hset_7.issubset({10, 11, 12, 1}):
+        add("Danda Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets occupy Houses 10–1 (BPHS Ch. 35). Independent path requiring perseverance.")
+    elif hset_7 == {1, 3, 5, 7, 9, 11}:
+        add("Chakra Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets in the 6 odd houses (BPHS Ch. 35). Sovereign leadership and authority.")
+    elif hset_7 == {2, 4, 6, 8, 10, 12}:
+        add("Samudra Yoga", "Nabhasa (Akriti) Yoga", list(PLANETS_7), "All 7 planets in the 6 even houses (BPHS Ch. 35). Abundant prosperity and graciousness.")
+
+    # 19. CLASSICAL BPHS CH. 36 & PHALADEEPIKA CH. 6 YOGAS (Chamara, Sankha, Kahala, Pravrajya, Daridra)
+    l1_p = house_lords[1]
+    l4_p, l5_p, l6_p, l9_p, l11_p = house_lords[4], house_lords[5], house_lords[6], house_lords[9], house_lords[11]
+    if h[l1_p] in (1, 4, 7, 10) and PLANET_EXALTATION[l1_p][0] == s[l1_p] and h[l1_p] in graha_drishti_houses("Jupiter", h["Jupiter"]):
+        add("Chamara Yoga", "Raja Yoga", [l1_p, "Jupiter"], "Exalted Lagna lord in Kendra aspected by Jupiter (BPHS Ch. 36). Eloquence, wisdom, and royal honor.")
+    if (((h[l6_p] - h[l5_p]) % 12) + 1) in (1, 4, 7, 10) and (s[l1_p] in PLANET_OWN_SIGNS[l1_p] or PLANET_EXALTATION[l1_p][0] == s[l1_p]):
+        add("Sankha Yoga", "Raja Yoga", sorted(set([l1_p, l5_p, l6_p])), "5th and 6th lords in mutual Kendras with strong Lagna lord (BPHS Ch. 36). Humanitarian, learned, prosperous.")
+    if (((h[l9_p] - h[l4_p]) % 12) + 1) in (1, 4, 7, 10) and (s[l1_p] in PLANET_OWN_SIGNS[l1_p] or PLANET_EXALTATION[l1_p][0] == s[l1_p]):
+        add("Kahala Yoga", "Raja Yoga", sorted(set([l1_p, l4_p, l9_p])), "4th and 9th lords in mutual Kendras with strong Lagna lord (BPHS Ch. 36). Bold, energetic commander.")
+    # Pravrajya (Renunciation / Sannyasa) Yoga: 4+ planets (from Sun..Saturn) in one sign with at least one strong
+    for sign_i in range(12):
+        cluster = [p for p in PLANETS_7 if s[p] == sign_i]
+        if len(cluster) >= 4:
+            add("Pravrajya (Sannyasa) Yoga", "Spiritual Yoga", cluster,
+                f"{len(cluster)} planets ({', '.join(cluster)}) conjoined in {SIGNS[sign_i]} (Phaladeepika Ch. 27 / Brihat Jataka Ch. 15). Strong philosophical, ascetic, or deeply focused drive.")
+            break
+    if h[l11_p] in (6, 8, 12) and h[l1_p] in (6, 8, 12) and l11_p != l1_p:
+        add("Daridra Yoga", "Challenging Yoga", [l1_p, l11_p],
+            "11th lord and Lagna lord both in Dusthana houses (BPHS Ch. 42). Financial discipline and careful planning are vital.", nature="Challenging")
+
     return yogas
 
 
