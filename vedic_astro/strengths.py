@@ -196,64 +196,57 @@ def _shadbala_min_required() -> dict:
 
 def _parasari_drishti_virupas(aspector: str, angle: float) -> float:
     """
-    Exact BPHS Vol. 1 Ch. 26 v.6-10 piecewise planetary aspect strength (0..60 Virupas)
-    from `aspector` onto a target at `angle = norm360(target_lon - aspector_lon)`.
+    Exact classical Parasari / B.V. Raman piecewise planetary aspect strength (0..60 Virupas)
+    per BPHS Vol. 1 Ch. 26 v.6-12 & Graha and Bhava Balas:
+      - Base curve (all planets): 0..30=0, 30..60=d/2, 60..90=d+15, 90..120=45-d/2,
+        120..150=30-d, 150..180=2*d, 180..300=(300-a)/2, 300..360=0.
+      - Special aspect additions (capped at 60V):
+          * Mars:    +15V in 4th (90..120 deg) and 8th (210..240 deg)
+          * Jupiter: +30V in 5th (120..150 deg) and 9th (240..270 deg)
+          * Saturn:  +45V in 3rd (60..90 deg) and 10th (270..300 deg)
     """
-    # Base Drishti curve (all planets)
-    if angle < 30.0 or angle >= 300.0:
+    a = norm360(angle)
+    r = int(a // 30.0)
+    deg = a % 30.0
+    if r == 0 or r >= 10:
         base = 0.0
-    elif angle < 60.0:
-        base = (angle - 30.0) / 2.0
-    elif angle < 90.0:
-        base = (angle - 60.0) + 15.0
-    elif angle < 120.0:
-        base = 45.0 - (angle - 90.0) / 2.0
-    elif angle < 150.0:
-        base = 30.0 - (angle - 120.0)
-    elif angle < 180.0:
-        base = (angle - 150.0) * 2.0
-    else:  # 180..300
-        base = (300.0 - angle) / 2.0
+    elif r == 1:
+        base = deg / 2.0
+    elif r == 2:
+        base = deg + 15.0
+    elif r == 3:
+        base = 45.0 - deg / 2.0
+    elif r == 4:
+        base = 30.0 - deg
+    elif r == 5:
+        base = 2.0 * deg
+    else:
+        base = (300.0 - a) / 2.0
 
-    # Special aspect additions (BPHS Ch. 26 v.9-11)
-    extra = 0.0
-    if aspector == "Saturn":
-        # 3rd house (60..90) and 10th house (270..300) boosted to full 60 Virupas
-        if 60.0 <= angle < 90.0:
-            extra = 45.0 - (angle - 60.0) * 0.5  # ensures peak 60 in 60..90
-            return min(60.0, max(base, 60.0 - abs(angle - 75.0) * 0.5))
-        elif 270.0 <= angle < 300.0:
-            return min(60.0, max(base, 60.0 - abs(angle - 285.0) * 0.5))
-    elif aspector == "Mars":
-        # 4th house (90..120) and 8th house (210..240)
-        if 90.0 <= angle < 120.0:
-            return min(60.0, max(base, 60.0 - abs(angle - 105.0) * 0.5))
-        elif 210.0 <= angle < 240.0:
-            return min(60.0, max(base, 60.0 - abs(angle - 225.0) * 0.5))
-    elif aspector == "Jupiter":
-        # 5th house (120..150) and 9th house (240..270)
-        if 120.0 <= angle < 150.0:
-            return min(60.0, max(base, 60.0 - abs(angle - 135.0) * 0.5))
-        elif 240.0 <= angle < 270.0:
-            return min(60.0, max(base, 60.0 - abs(angle - 255.0) * 0.5))
-    return max(0.0, min(60.0, base + extra))
+    if aspector == "Mars" and (90.0 <= a < 120.0 or 210.0 <= a < 240.0):
+        return min(60.0, base + 15.0)
+    if aspector == "Jupiter" and (120.0 <= a < 150.0 or 240.0 <= a < 270.0):
+        return min(60.0, base + 30.0)
+    if aspector == "Saturn" and (60.0 <= a < 90.0 or 270.0 <= a < 300.0):
+        return min(60.0, base + 45.0)
+    return base
 
 
-def _abda_masa_lords(jd_ut: float) -> tuple:
+def _abda_masa_lords(jd_ut: float, vedic_date: datetime.date = None) -> tuple:
     """
-    Compute Varsha (Abda) Lord (15 Virupas) and Masa Lord (30 Virupas) per BPHS Ch. 27 v.13
-    using Ahargana (days elapsed since Kaliyuga epoch JD 588465.5, 360-day year / 30-day month).
+    Compute Abda (Varsha, 15V) and Masa (30V) lords verbatim per BPHS Vol. 1 Ch. 27 (p. 271)
+    Surya Siddhanta Creation Ahargana (Speculum anchor: 1984-06-01 = 65295, Friday):
+      - Abda Lord = weekday(((ah // 360) * 3 + 1) % 7)  [1=Sun, 2=Mon, 3=Tue, 4=Wed, 5=Thu, 6=Fri, 0=Sat]
+      - Masa Lord = weekday(((ah // 30) * 2 + 1) % 7)
     """
-    # Standard weekday index mapping from Kaliyuga Friday (weekday 4 in Mon=0..Sun=6):
-    # Ahargana 0 = Friday (Venus). Python WEEKDAY_LORDS: 0=Moon..4=Venus..6=Sun.
-    ahargana = int(math.floor(jd_ut - 588465.5))
-    if ahargana < 0:
-        ahargana = 0
-    years_elapsed = ahargana // 360
-    months_elapsed = ahargana // 30
-    abda_wd = (4 + years_elapsed * 360) % 7
-    masa_wd = (4 + months_elapsed * 30) % 7
-    return WEEKDAY_LORDS[abda_wd], WEEKDAY_LORDS[masa_wd]
+    if vedic_date is not None:
+        ahargana = 65295 + (vedic_date - datetime.date(1984, 6, 1)).days
+    else:
+        ahargana = 65295 + int(math.floor(jd_ut - 2445852.5))
+    bphs_wd_map = {1: "Sun", 2: "Moon", 3: "Mars", 4: "Mercury", 5: "Jupiter", 6: "Venus", 0: "Saturn"}
+    abda_lord = bphs_wd_map[((ahargana // 360) * 3 + 1) % 7]
+    masa_lord = bphs_wd_map[((ahargana // 30) * 2 + 1) % 7]
+    return abda_lord, masa_lord
 
 
 def compute_shadbala(
@@ -325,9 +318,10 @@ def compute_shadbala(
     else:
         tribhaga_lord = "Sun" if is_day else "Venus"
 
-    # Abda (15) & Masa (30) lords
-    if jd_ut is not None:
-        abda_lord, masa_lord = _abda_masa_lords(jd_ut)
+    # Abda (15) & Masa (30) lords (BPHS Ch. 27 p. 271 Creation Ahargana)
+    v_date = vedic_sunrise_dt.date() if vedic_sunrise_dt is not None else (birth_dt.date() if birth_dt is not None else None)
+    if v_date is not None or jd_ut is not None:
+        abda_lord, masa_lord = _abda_masa_lords(jd_ut or 0.0, vedic_date=v_date)
     else:
         abda_lord, masa_lord = None, None
 
@@ -590,25 +584,31 @@ def compute_avasthas(planets: dict) -> dict:
         else:
             jagradadi = "Sushupti (Asleep - Minimal Results)"
 
-        # Exact 9 Deeptadi Avasthas (BPHS Ch. 45 v.7-10)
+        # Exact 9 Deeptadi Avasthas (BPHS Ch. 45 v.7-10) with transparent dual-state when conjoined with a malefic
         if comb:
             deeptadi = "Kopa (Combust / Eclipsed)"
-        elif "Exalted" in dig:
-            deeptadi = "Deepta (Radiant)"
-        elif "Own" in dig or "Moolatrikona" in dig:
-            deeptadi = "Swastha (Content)"
-        elif "Debilitated" in dig or "Great Enemy" in dig:
-            deeptadi = "Khala (Afflicted)"
-        elif with_malefic and p not in ("Rahu", "Ketu"):
-            deeptadi = "Vikala (With Malefic)"
-        elif "Great Friend" in dig:
-            deeptadi = "Pramudita (Delighted)"
-        elif "Friend" in dig:
-            deeptadi = "Shanta (Peaceful)"
-        elif "Neutral" in dig:
-            deeptadi = "Deena (Sad/Average)"
         else:
-            deeptadi = "Duhkhita (Troubled)"
+            if "Exalted" in dig:
+                base_d = "Deepta (Radiant)"
+            elif "Own" in dig or "Moolatrikona" in dig:
+                base_d = "Swastha (Content)"
+            elif "Debilitated" in dig or "Great Enemy" in dig:
+                base_d = "Khala (Afflicted)"
+            elif "Great Friend" in dig:
+                base_d = "Pramudita (Delighted)"
+            elif "Friend" in dig:
+                base_d = "Shanta (Peaceful)"
+            elif "Neutral" in dig:
+                base_d = "Deena (Sad/Average)"
+            else:
+                base_d = "Dukhita (Enemy Sign)"
+
+            # Show Vikala alongside underlying dignity so neither strength nor malefic conjunction is hidden
+            if with_malefic and p not in ("Rahu", "Ketu"):
+                short_base = base_d.split(" (")[0]
+                deeptadi = f"{short_base} + Vikala (With Malefic)"
+            else:
+                deeptadi = base_d
 
         out[p] = {
             "dignity": dig,

@@ -382,7 +382,7 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
     h2_sav, h11_sav, h12_sav = av["sav_by_house"][2], av["sav_by_house"][11], av["sav_by_house"][12]
     wealth_pros = [
         f"2nd lord {l2} in H{planets[l2]['house']} ({planets[l2]['dignity']}) & 11th lord {l11} in H{planets[l11]['house']} ({planets[l11]['dignity']}).",
-        f"Ashtakavarga wealth houses: H2={h2_sav}, H11={h11_sav} Bindus" + (f"; Dhana/Parivartana Yogas active ({', '.join([y['name'] for y in yogas if 'Dhana' in y['name'] or 'Parivartana' in y['name'] or 'Lakshmi' in y['name']][:3])})." if any('Dhana' in y['name'] or 'Parivartana' in y['name'] or 'Lakshmi' in y['name'] for y in yogas) else "."),
+        f"Ashtakavarga wealth houses: H2={h2_sav}, H11={h11_sav} Bindus" + (f"; Dhana/Parivartana Yogas active ({', '.join(list(dict.fromkeys(y['name'] for y in yogas if 'Dhana' in y['name'] or 'Parivartana' in y['name'] or 'Lakshmi' in y['name']))[:4])})." if any('Dhana' in y['name'] or 'Parivartana' in y['name'] or 'Lakshmi' in y['name'] for y in yogas) else "."),
     ]
     wealth_cons = []
     if h12_sav >= h2_sav and h12_sav >= 30:

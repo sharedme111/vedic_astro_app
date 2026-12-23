@@ -187,15 +187,13 @@ def compute_ashtakoota_match(chart_a, chart_b) -> dict:
     else:
         maitri_pts = 0.0
 
-    # 6. Gana (max 6)
-    if ga == gb:
-        gana_pts = 6.0
-    elif {ga, gb} == {"Deva", "Manushya"}:
-        gana_pts = 5.0
-    elif {ga, gb} == {"Deva", "Rakshasa"}:
-        gana_pts = 1.0
-    else:
-        gana_pts = 0.0
+    # 6. Gana (max 6 — exact classical directional table: Groom=A, Bride=B)
+    _GANA_MATRIX = {
+        ("Deva", "Deva"): 6.0,     ("Deva", "Manushya"): 6.0,     ("Deva", "Rakshasa"): 0.0,
+        ("Manushya", "Deva"): 5.0, ("Manushya", "Manushya"): 6.0, ("Manushya", "Rakshasa"): 0.0,
+        ("Rakshasa", "Deva"): 1.0, ("Rakshasa", "Manushya"): 0.0, ("Rakshasa", "Rakshasa"): 6.0,
+    }
+    gana_pts = _GANA_MATRIX.get((ga, gb), 0.0)
 
     # 7. Bhakoot (max 7) — 2/12, 5/9, 6/8 score 0 unless cancelled
     dist_ab = ((sb - sa) % 12) + 1

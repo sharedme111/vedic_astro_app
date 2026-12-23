@@ -305,9 +305,11 @@ def compute_extended_special_lagnas(
     if elapsed_min < 0:
         elapsed_min += 1440.0
     vighatis = elapsed_min * 2.5  # 1 min = 2.5 vighatis
-    sun_s = int(norm360(sun_lon_sunrise) // 30.0)
+    # BPHS Vol. 1 Ch. 3 v.71-74 (p. 47): Pranapada adds (vighatis / 15) signs to NATAL Sun longitude
+    natal_sun_lon = planets["Sun"]["longitude"]
+    sun_s = int(norm360(natal_sun_lon) // 30.0)
     sun_mod = sun_s % 3
-    base_sun = sun_lon_sunrise if sun_mod == 0 else (norm360(sun_lon_sunrise + 240.0) if sun_mod == 1 else norm360(sun_lon_sunrise + 120.0))
+    base_sun = natal_sun_lon if sun_mod == 0 else (norm360(natal_sun_lon + 240.0) if sun_mod == 1 else norm360(natal_sun_lon + 120.0))
     pp_lon = norm360(base_sun + (vighatis / 15.0) * 30.0)
     pp_s = int(pp_lon // 30)
     pp_h = ((pp_s - int(norm360(asc_lon) // 30)) % 12) + 1

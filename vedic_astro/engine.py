@@ -49,7 +49,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.0.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.1.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(

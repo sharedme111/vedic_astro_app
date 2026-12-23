@@ -72,8 +72,8 @@ def build_strengths_extras_html(d: dict, tip_fn) -> str:
     return (
         '<div class="two-col">'
         f'<div class="card"><h3>{tip_fn("Ishta & Kashta Phala (BPHS Ch. 28)", "ishta_kashta")}</h3>'
-        '<table><thead><tr><th>Planet</th><th>Ishta (V)</th><th>Kashta (V)</th><th>Net</th><th>Tendency</th></tr></thead>'
-        f'<tbody>{"".join(ik_rows)}</tbody></table></div>'
+        '<div class="tbl-wrap"><table><thead><tr><th>Planet</th><th>Ishta (V)</th><th>Kashta (V)</th><th>Net</th><th>Tendency</th></tr></thead>'
+        f'<tbody>{"".join(ik_rows)}</tbody></table></div></div>'
         f'<div class="card"><h3>{tip_fn("Bhava Chalit", "bhava_chalit")} ({_esc(bc["system"])})</h3>'
         f'<div style="margin-bottom:8px"><b style="font-size:12px">Shifted Planets:</b> {shifted_html}</div>'
         '<div style="max-height:290px;overflow-y:auto"><table><thead><tr><th>House</th><th>Bhava Sandhi (Start)</th><th>Bhava Madhya (Midpoint)</th></tr></thead>'
@@ -123,7 +123,7 @@ def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
         cond_cards.append(
             f'<details{" open" if cd["applicable"] else ""}><summary><b>{_esc(cd["name"])}</b> {badge} '
             f'<span class="muted" style="font-size:12px">&mdash; {_esc(cd["condition"])}</span></summary>'
-            f'<table><thead><tr><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{c_rows}</tbody></table></details>'
+            f'<div class="tbl-wrap"><table><thead><tr><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{c_rows}</tbody></table></div></details>'
         )
 
     sud_svg = chart.get_sudarshana_svg(size=350, theme=theme)
@@ -133,10 +133,10 @@ def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
         '<div class="two-col">'
         f'<div class="card"><h3>Narayana Dasa ({_esc(nd["progression"])}, {_esc(nd["direction"])})</h3>'
         f'<p class="muted" style="margin-top:0;font-size:12.5px">Seed Sign: <b>{_esc(nd["seed"])}</b> (PVR Ch. 18)</p>'
-        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{nd_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{nd_rows}</tbody></table></div></div>'
         f'<div class="card"><h3>Kalachakra Dasa ({_esc(kcd["group"])})</h3>'
         f'<p class="muted" style="margin-top:0;font-size:12.5px">Paramayush: <b>{kcd["paramayush"]}y</b> &bull; Deha: <b>{_esc(kcd["deha"])}</b> &bull; Jeeva: <b>{_esc(kcd["jeeva"])}</b></p>'
-        f'<table><thead><tr><th>Sign</th><th>Yrs</th><th>Gati</th><th>Start</th><th>End</th></tr></thead><tbody>{kcd_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign</th><th>Yrs</th><th>Gati</th><th>Start</th><th>End</th></tr></thead><tbody>{kcd_rows}</tbody></table></div></div>'
         '</div>'
         '<div class="two-col">'
         f'<div class="card"><h3>Sudarshana Chakra (3-Ring: Lagna / Moon / Sun)</h3>{sud_svg}'
@@ -147,13 +147,13 @@ def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
         f'Sun Ring: <b>{_esc(sc["from_sun"]["year_sign"])}</b> / {_esc(sc["from_sun"]["month_sign"])} / {_esc(sc["from_sun"]["day_sign"])}'
         '</div></div>'
         f'<div class="card"><h3>Shoola Dasa (108y Ayur Dasa &bull; Seed: {_esc(d["shoola_dasa"]["seed"])})</h3>'
-        f'<table><thead><tr><th>Sign</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{shoola_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{shoola_rows}</tbody></table></div></div>'
         '</div>'
         '<div class="two-col">'
         f'<div class="card"><h3>Sudasa (Wealth from Sree Lagna: {_esc(d["sudasa"]["sree_lagna"])})</h3>'
-        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{sud_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{sud_rows}</tbody></table></div></div>'
         f'<div class="card"><h3>Drigdasa (Spirituality from 9th: {_esc(d["drigdasa"]["seed"])})</h3>'
-        f'<table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{drig_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{drig_rows}</tbody></table></div></div>'
         '</div>'
         f'<div class="card"><h3>Conditional Nakshatra Dasas (BPHS Vol. 2 Ch. 46)</h3>{"".join(cond_cards)}</div>'
     )
@@ -280,15 +280,15 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
         '</div>'
         '<div class="two-col">'
         f'<div class="chart-box">{vp_svg}</div>'
-        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>PVB</th><th>Harsha</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div>'
+        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><div class="tbl-wrap"><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>PVB</th><th>Harsha</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div></div>'
         '</div></div>'
         '<div class="two-col">'
-        f'<div class="card"><h3>10 Key Tajaka Sahams</h3><table><thead><tr><th>Saham</th><th>Position</th><th>House</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div>'
+        f'<div class="card"><h3>10 Key Tajaka Sahams</h3><div class="tbl-wrap"><table><thead><tr><th>Saham</th><th>Position</th><th>House</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div></div>'
         f'<div class="card"><h3>Tajaka Yogas (Ithasala / Eesarpha)</h3>{ty_cards}</div>'
         '</div>'
         '<div class="two-col">'
-        f'<div class="card"><h3>Mudda Dasa (Compressed 1-Yr Vimshottari)</h3><table><thead><tr><th>Lord</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{mudda_rows}</tbody></table></div>'
-        f'<div class="card"><h3>Patyayini Dasa (Advancement Order)</h3><table><thead><tr><th>Body</th><th>Deg</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{pat_rows}</tbody></table></div>'
+        f'<div class="card"><h3>Mudda Dasa (Compressed 1-Yr Vimshottari)</h3><div class="tbl-wrap"><table><thead><tr><th>Lord</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{mudda_rows}</tbody></table></div></div>'
+        f'<div class="card"><h3>Patyayini Dasa (Advancement Order)</h3><div class="tbl-wrap"><table><thead><tr><th>Body</th><th>Deg</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{pat_rows}</tbody></table></div></div>'
         '</div>'
     )
 
@@ -346,8 +346,8 @@ def build_compatibility_tab_html(d: dict, match_res: dict, partner_defaults: dic
             f'</div>'
             f'<div style="font-size:12.5px;margin-top:6px"><b>Kuja Dosha Balance:</b> {_esc(match_res["kuja_dosha_match"])}<br><b>D-9 Synastry:</b> {_esc(match_res["navamsa_synastry"])}</div>'
             '</div>'
-            f'<table><thead><tr><th>Koota</th><th>{_esc(match_res["partner_a"]["name"])}</th><th>{_esc(match_res["partner_b"]["name"])}</th><th>Points</th></tr></thead>'
-            f'<tbody>{"".join(k_rows)}</tbody></table>'
+            f'<div class="tbl-wrap"><table><thead><tr><th>Koota</th><th>{_esc(match_res["partner_a"]["name"])}</th><th>{_esc(match_res["partner_b"]["name"])}</th><th>Points</th></tr></thead>'
+            f'<tbody>{"".join(k_rows)}</tbody></table></div>'
         )
     else:
         match_html = '<p class="muted" style="margin:6px 0 0">Enter a partner\'s birth details above and click <b>Match Horoscopes</b> to compute the 36-point Ashtakoota score.</p>'
@@ -421,7 +421,7 @@ def build_remedies_tab_html(d: dict, muhurta: dict, sensitivity: list, guide_htm
         f'<b>Rahu Kalam (Avoid):</b> <span class="badge danger">{_esc(muhurta["rahu_kalam"])}</span> &bull; '
         f'<b>Yamagandam:</b> <span class="badge warn">{_esc(muhurta["yamagandam"])}</span> &bull; '
         f'<b>Gulika:</b> <span class="badge neutral">{_esc(muhurta["gulika_kalam"])}</span></p>'
-        f'<table><thead><tr><th>Choghadiya</th><th>Window</th><th>Quality</th></tr></thead><tbody>{chogh_rows}</tbody></table></div>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Choghadiya</th><th>Window</th><th>Quality</th></tr></thead><tbody>{chogh_rows}</tbody></table></div></div>'
         '<div class="card"><h3>Birth-Time Rectification Sensitivity (PVR Ch. 32)</h3>'
         '<p class="muted" style="margin-top:0;font-size:12.5px">Shows how small clock errors (&plusmn;2 to &plusmn;10 min) shift D-9, D-10, D-24, and D-60 Lagnas.</p>'
         f'<div style="overflow-x:auto"><table><thead><tr><th>Shift</th><th>Time</th><th>Lagna</th><th>D-9</th><th>D-10</th><th>D-24</th><th>D-60</th><th>Changed</th></tr></thead><tbody>{sens_rows}</tbody></table></div></div>'
@@ -462,9 +462,9 @@ def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
             f"<div class='item-head'><b style='font-size:14.5px;color:var(--heading)'>{_esc(p['pillar'])}</b></div>"
             "<div class='two-col' style='margin-top:8px;gap:10px'>"
             f"<div style='background:rgba(22,163,74,0.08);border:1px solid rgba(22,163,74,0.28);border-radius:8px;padding:9px 11px'>"
-            f"<b style='font-size:12px;color:#15803d'>&#10003; Real Strengths</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{pros_li}</ul></div>"
+            f"<b style='font-size:12px;color:var(--ok-ink)'>&#10003; Real Strengths</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{pros_li}</ul></div>"
             f"<div style='background:rgba(220,38,38,0.07);border:1px solid rgba(220,38,38,0.28);border-radius:8px;padding:9px 11px'>"
-            f"<b style='font-size:12px;color:#b91c1c'>&#9888; Hard Truths &amp; Vulnerabilities</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{cons_li}</ul></div>"
+            f"<b style='font-size:12px;color:var(--danger-ink)'>&#9888; Hard Truths &amp; Vulnerabilities</b><ul style='margin:5px 0 0 18px;padding:0;font-size:12.5px'>{cons_li}</ul></div>"
             "</div>"
             f"<div style='margin-top:8px;font-size:12.5px'><b>Direct Guidance:</b> {_esc(p['advice'])}</div>"
             "</div>"
@@ -539,8 +539,8 @@ def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
         f'<div class="card"><h3>Planetary Conjunctions (Phaladeepika Ch. 18)</h3>{conj_html}</div>'
         f'<div class="card"><h3>Balarishta &amp; Arishta Bhanga (BPHS Ch. 9–10 / Phaladeepika Ch. 13)</h3>'
         f'<p style="margin-top:0"><span class="badge info">{_esc(bal["verdict"])}</span></p>'
-        f'<b style="font-size:12px;color:#b91c1c">Classical Risk Factors:</b><ul style="margin:4px 0 10px 18px;font-size:12.5px">{bal_risks}</ul>'
-        f'<b style="font-size:12px;color:#15803d">Protective Antidotes (Arishta Bhanga):</b><ul style="margin:4px 0 0 18px;font-size:12.5px">{bal_ants}</ul></div>'
+        f'<b style="font-size:12px;color:var(--danger-ink)">Classical Risk Factors:</b><ul style="margin:4px 0 10px 18px;font-size:12.5px">{bal_risks}</ul>'
+        f'<b style="font-size:12px;color:var(--ok-ink)">Protective Antidotes (Arishta Bhanga):</b><ul style="margin:4px 0 0 18px;font-size:12.5px">{bal_ants}</ul></div>'
         '</div>'
         '<details class="card"><summary><b>Complete Classical Book Reference Tables (BPHS Ch. 3–4 &amp; Phaladeepika Ch. 1–2, 14)</b></summary>'
         '<h3 style="margin-top:12px">9 Grahas — Classical Attributes &amp; Disease Governance</h3>'

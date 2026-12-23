@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__version__, "2.1.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.0.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.1.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.0.0")
+                self.assertEqual(health["version"], "2.1.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.0.0", body)
+                self.assertIn("v2.1.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.0.0", body)
+                self.assertIn("v2.1.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.0.0", body)
+                self.assertIn("v2.1.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1249,11 +1249,104 @@ class TestVedicAstroApp(unittest.TestCase):
 
         pl_h = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
         pl_h["Sun"]["longitude"] = 162.0; pl_h["Sun"]["sign_index"] = 5; pl_h["Sun"]["degree_in_sign"] = 12.0
-        pl_h["Jupiter"]["longitude"] = 160.0; pl_h["Jupiter"]["sign_index"] = 5; pl_h["Jupiter"]["degree_in_sign"] = 10.0
+        pl_h["Jupiter"]["longitude"] = 160.0; pl_h["Jupiter"]["sign_index"] = 5; pl_h["Jupiter"]["degree_in_sign"] = 10.0; pl_h["Jupiter"]["retrograde"] = False
         lon_res = compute_longevity_and_marakas(0, pl_h, self.chart_dishant.special_lagnas, asc_lon=15.0)
         pe = lon_res["pindayurdaya_estimate"]
         self.assertAlmostEqual(pe["by_planet"]["Jupiter"], 6.15, delta=0.05)
         self.assertTrue(any("max single Harana" in n for n in pe["haranas_applied"]["Jupiter"]))
+
+
+
+    # --- v2.1.0 Book Cross-Verification & UI Bug-Fix Regression Tests ---
+
+    def test_v210_bphs27_abda_masa_creation_ahargana(self):
+        from vedic_astro.strengths import _abda_masa_lords
+        # BPHS Vol. 1 Ch. 27 (p. 271) worked example: 1984-06-01 -> Abda=Jupiter, Masa=Venus
+        self.assertEqual(_abda_masa_lords(0.0, datetime.date(1984, 6, 1)), ("Jupiter", "Venus"))
+        # Dishant 1999-12-18 (AstroSage p. 50): Abda=Mercury (15V), Masa=Venus (30V)
+        self.assertEqual(_abda_masa_lords(0.0, datetime.date(1999, 12, 18)), ("Mercury", "Venus"))
+        sb = self.chart_dishant.shadbala
+        self.assertEqual(sb["Mercury"]["kala_breakdown"]["abda_masa_vara_hora"], 75.0)
+        self.assertEqual(sb["Venus"]["kala_breakdown"]["abda_masa_vara_hora"], 30.0)
+        self.assertEqual(sb["Saturn"]["kala_breakdown"]["abda_masa_vara_hora"], 45.0)
+
+    def test_v210_exact_piecewise_drig_bala_matches_astrosage_0_01_virupa(self):
+        c_as = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 18, 12, 45, 0),
+            tz_offset=5.5, latitude=22 + 49/60.0, longitude=70 + 49/60.0,
+            name="Dishant", place="Morbi", ayanamsa="lahiri",
+            drig_school="standard",
+        )
+        as_drig = {"Sun": 14.25, "Moon": -4.39, "Mars": 1.42, "Mercury": 6.45, "Jupiter": -4.31, "Venus": 6.45, "Saturn": -0.08}
+        for pl, expected in as_drig.items():
+            self.assertAlmostEqual(c_as.shadbala[pl]["drig_bala"], expected, delta=0.05, msg=f"Drig drift on {pl}")
+
+    def test_v210_bphs43_retrograde_satrukshetra_exemption_and_amsayu_naisargayu(self):
+        # Dishant's Saturn is RETROGRADE in Aries: BPHS Ch. 43 v.9 exempts retrograde from Satrukshetra Harana
+        har = self.chart_dishant.longevity["pindayurdaya_estimate"]["haranas_applied"]
+        self.assertNotIn("Saturn", har)
+        self.assertIn("saura_years", self.chart_dishant.longevity["amsayurdaya_estimate"])
+        self.assertIn("saura_years", self.chart_dishant.longevity["naisargayurdaya_estimate"])
+        # Debilitated Saturn is halved in Amsayu (not trebled for retrograde!)
+        amsa_bp = self.chart_dishant.longevity["amsayurdaya_estimate"]["by_planet"]
+        self.assertLess(amsa_bp["Saturn"], 5.0)
+
+    def test_v210_dual_state_deeptadi_distinct_dhana_labels_pranapada_and_gana(self):
+        # Dual-state Deeptadi preserves both dignity AND Vikala (malefic conjunction)
+        self.assertEqual(self.chart_dishant.avasthas["Mars"]["deeptadi"], "Deepta + Vikala (With Malefic)")
+        self.assertEqual(self.chart_dishant.avasthas["Jupiter"]["deeptadi"], "Pramudita + Vikala (With Malefic)")
+        self.assertEqual(self.chart_dishant.avasthas["Moon"]["deeptadi"], "Shanta + Vikala (With Malefic)")
+
+        # Distinct Dhana Yoga labels (no duplicate 'Dhana Yoga' strings!)
+        dh_names = [y["name"] for y in self.chart_dishant.yogas if y["name"].startswith("Dhana Yoga")]
+        self.assertEqual(len(dh_names), 3)
+        self.assertEqual(len(dh_names), len(set(dh_names)))
+        self.assertIn("Dhana Yoga (H1-H11)", dh_names)
+
+        # Pranapada uses natal Sun (2°03' Sg -> ~182.64° Li)
+        pp_lon = self.chart_dishant.special_lagnas["Pranapada"]["longitude"]
+        self.assertTrue(182.55 <= pp_lon <= 182.85, f"Unexpected Pranapada lon: {pp_lon}")
+
+        # Directional Gana Koota: Deva(A) + Manushya(B) = 6.0; Manushya(A) + Deva(B) = 5.0
+        # Dishant Moon is Ashwini (Deva). Create partner in Bharani (Manushya, ~20 deg Aries).
+        p_man = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 19, 20, 0, 0),
+            tz_offset=5.5, latitude=22.81731, longitude=70.8377, name="BharaniPartner",
+        )
+        m_dm = self.chart_dishant.match_with(p_man)
+        m_md = p_man.match_with(self.chart_dishant)
+        g_dm = next(k["score"] for k in m_dm["kootas"] if k["name"] == "Gana")
+        g_md = next(k["score"] for k in m_md["kootas"] if k["name"] == "Gana")
+        self.assertEqual(g_dm, 6.0)
+        self.assertEqual(g_md, 5.0)
+
+    def test_v210_ui_transparency_badges_contrast_and_param_preservation(self):
+        # Verify screenshot transparency upgrades & UI bug fixes across themes
+        page_mid = render_html_report(
+            self.chart_dishant, chart_style="north", embed_form=True, theme="midnight",
+            transit_dt=datetime.datetime(2026, 12, 9, 12, 0), vp_year=2026,
+        )
+        # 1. D-60 Benefic/Malefic badges + Gandanta + Mrityu Bhaga + Chalit shift badges in Planetary Positions
+        self.assertIn(">Gandanta</span>", page_mid)
+        self.assertIn(">Mrityu Bhaga</span>", page_mid)
+        self.assertIn("Ch&rarr;H12</span>", page_mid)
+        self.assertIn("Ch&rarr;H3</span>", page_mid)
+        self.assertIn("Vamsakshaya (Malefic Shashtiamsa", page_mid)
+        # 2. Key Challenges & Cautions strip + distinct Dhana Yoga pills
+        self.assertIn("Key Challenges &amp; Cautions:", page_mid)
+        self.assertIn("Dhana Yoga (H1-H11)", page_mid)
+        self.assertIn("Open Full Unfiltered Audit", page_mid)
+        # 3. Midnight theme contrast vars (no dark hardcoded #15803d / #b91c1c in HTML body!)
+        body_part = page_mid.split("</style>", 1)[1]
+        self.assertNotIn("#15803d", body_part)
+        self.assertNotIn("#b91c1c", body_part)
+        # 4. State preservation of trDate & vpYear in theme switch links & hidden inputs
+        self.assertIn("trDate=2026-12-09", page_mid)
+        self.assertIn("vpYear=2026", page_mid)
+        # 5. Responsive .tbl-wrap & header engine pill & full 184-city browse-all
+        self.assertIn("tbl-wrap", page_mid)
+        self.assertIn("eng-pill", page_mid)
+        self.assertIn("curList=showAll?WORLD_CITIES:matchCities(q);", page_mid)
 
 
 if __name__ == "__main__":

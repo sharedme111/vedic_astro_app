@@ -170,7 +170,7 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
                 if assoc:
                     seen_dy.add((p1, p2))
                     seen_dy.add((p2, p1))
-                    add("Dhana Yoga", "Wealth Yoga", [p1, p2],
+                    add(f"Dhana Yoga (H{h1_n}-H{h2_n})", "Wealth Yoga", [p1, p2],
                         f"House {h1_n} lord ({p1}) and House {h2_n} lord ({p2}) linked by {assoc}. Strong financial accumulation potential.")
 
     # 9. VIPAREETA RAJA YOGAS (Harsha, Sarala, Vimala - Phaladeepika Ch. 6)
@@ -225,8 +225,18 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
                     ptype, pnat = "Kahala Parivartana Yoga", "Benefic"
                 else:
                     ptype, pnat = "Maha Parivartana Yoga", "Benefic"
+                dusth_note = ""
+                if ptype == "Maha Parivartana Yoga":
+                    co_dusth = [
+                        f"{pl} also rules H{dh}"
+                        for pl in (p1, p2)
+                        for dh in (6, 8, 12)
+                        if house_lords[dh] == pl and dh not in (h1, h2)
+                    ]
+                    if co_dusth:
+                        dusth_note = f" (Caveat: {'; '.join(co_dusth)}, mixing expenditure/effort into the exchange.)"
                 add(ptype, "Parivartana Yoga", [p1, p2],
-                    f"{p1} (House {h1}) and {p2} (House {h2}) exchange signs. Deeply links and strengthens both houses.", nature=pnat)
+                    f"{p1} (House {h1}) and {p2} (House {h2}) exchange signs. Deeply links and strengthens both houses.{dusth_note}", nature=pnat)
 
     # 12. AMALA YOGA (Natural benefic exclusively in 10th from Lagna OR Moon - Phaladeepika Ch. 6 v.12 & 19)
     in_10_lag = [p for p in PLANETS_9 if h[p] == 10]

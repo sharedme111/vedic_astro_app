@@ -271,7 +271,7 @@ def _theme_css_vars(theme: str) -> str:
             "--stat-bg:linear-gradient(180deg,#131d36,#0f172a);--stat-border:#2d3b5e;--stat-k:#fbbf24;"
             "--guide-bg:linear-gradient(135deg,#17203a,#1e1b4b);--guide-border:#4338ca;--guide-ink:#e0e7ff;"
             "--input-bg:#0b1224;--input-border:#334155;--pill-bg:#1e293b;--pill-ink:#fde68a;"
-            "--highlight:#422006;--shadow:0 4px 18px rgba(0,0,0,0.38);"
+            "--highlight:#422006;--shadow:0 4px 18px rgba(0,0,0,0.38);--ok-ink:#4ade80;--danger-ink:#f87171;--bav-hi-ink:#4ade80;"
             "}"
         )
     if t == "classic":
@@ -286,7 +286,7 @@ def _theme_css_vars(theme: str) -> str:
             "--stat-bg:linear-gradient(180deg,#fffdf7,#fff7e6);--stat-border:#f3d9a4;--stat-k:#92400e;"
             "--guide-bg:linear-gradient(135deg,#fffbeb,#fef3c7);--guide-border:#f59e0b;--guide-ink:#78350f;"
             "--input-bg:#ffffff;--input-border:#cbd5e1;--pill-bg:#faf5ec;--pill-ink:#78350f;"
-            "--highlight:#fef3c7;--shadow:0 2px 10px rgba(15,23,42,0.05);"
+            "--highlight:#fef3c7;--shadow:0 2px 10px rgba(15,23,42,0.05);--ok-ink:#15803d;--danger-ink:#b91c1c;--bav-hi-ink:#15803d;"
             "}"
         )
     # Default: Celestial Indigo & Burnished Gold (new v1.5.0 theme!)
@@ -301,7 +301,7 @@ def _theme_css_vars(theme: str) -> str:
         "--stat-bg:linear-gradient(180deg,#ffffff,#f5f7ff);--stat-border:#c7d2fe;--stat-k:#4338ca;"
         "--guide-bg:linear-gradient(135deg,#eef2ff,#fffbeb);--guide-border:#818cf8;--guide-ink:#1e1b4b;"
         "--input-bg:#ffffff;--input-border:#cbd5e1;--pill-bg:#eef2ff;--pill-ink:#312e81;"
-        "--highlight:#fef3c7;--shadow:0 3px 14px rgba(30,27,75,0.06);"
+        "--highlight:#fef3c7;--shadow:0 3px 14px rgba(30,27,75,0.06);--ok-ink:#15803d;--danger-ink:#b91c1c;--bav-hi-ink:#15803d;"
         "}"
     )
 
@@ -347,12 +347,35 @@ def render_html_report(
         '</details>'
     )
 
-    # Planetary rows
+    # Precompute Gandanta & Mrityu Bhaga flags so Planetary Positions table surfaces every critical indicator
+    from vedic_astro.candid_analysis import compute_mrityu_bhaga_and_gandanta, build_candid_astrologer_report
+    mb_gand_map = compute_mrityu_bhaga_and_gandanta(asc, d["planets"])
+    gand_by_body = {g["body"]: g for g in mb_gand_map["gandanta"]}
+    mb_by_body = {m["body"]: m for m in mb_gand_map["mrityu_bhaga"]}
+    chalit_map = d["bhava_chalit"]["planet_houses"]
+
     planet_rows = []
     for pl in PLANETS_9:
         pd = d["planets"][pl]
         av = d["avasthas"][pl]
         vim = d["vimsopaka"][pl]
+        d60_i = pd["shashtiamsa"]
+        d60_cls = "ok" if d60_i["nature"] == "Benefic" else "danger"
+        d60_tag = "B" if d60_i["nature"] == "Benefic" else "M"
+        d60_cell = (
+            f'{_esc(d60_i["deity"])} '
+            f'<span class="badge {d60_cls} tip-wrap" data-tip="D-60 #{d60_i["part"]}: {_esc(d60_i["deity"])} ({_esc(d60_i["nature"])} Shashtiamsa — BPHS Ch. 6)">{d60_tag}</span>'
+        )
+
+        # Dignity badge with node-friendship nuance tooltip for Rahu/Ketu
+        dig_html = _dignity_badge(pd["dignity"])
+        if pl in ("Rahu", "Ketu"):
+            node_tip = (
+                "Compound (Panchadha) dignity. Note: BPHS Ch. 3 v.55 defines natural friendships strictly for Sun-Saturn; "
+                "node friendships vary by school (e.g. Kujavat Ketu treats Saturn as enemy -> Neutral in Capricorn)."
+            )
+            dig_html = f'<span class="tip-wrap" tabindex="0" data-tip="{_esc(node_tip)}">{dig_html}</span>'
+
         flags = []
         if pd["retrograde"] and pl not in ("Rahu", "Ketu"):
             flags.append(f'<span class="badge warn tip-wrap" data-tip="{_esc(TOOLTIPS["retrograde"])}">Retro</span>')
@@ -360,6 +383,17 @@ def render_html_report(
             flags.append(f'<span class="badge danger tip-wrap" data-tip="{_esc(TOOLTIPS["combust"])}">Combust</span>')
         if vim["vargottama"]:
             flags.append(f'<span class="badge indigo tip-wrap" data-tip="{_esc(TOOLTIPS["vargottama"])}">Vargottama</span>')
+        if pl in gand_by_body:
+            g_info = gand_by_body[pl]
+            flags.append(f'<span class="badge danger tip-wrap" data-tip="{_esc(g_info["note"])}">Gandanta</span>')
+        if pl in mb_by_body:
+            m_info = mb_by_body[pl]
+            flags.append(f'<span class="badge danger tip-wrap" data-tip="{_esc(m_info["note"])}">Mrityu Bhaga</span>')
+        ch_inf = chalit_map.get(pl, {})
+        if ch_inf.get("shifted"):
+            ch_tip = f"In Bhava Chalit ({d['bhava_chalit']['system']}), {pl} shifts from House {ch_inf['rasi_house']} to House {ch_inf['chalit_house']}."
+            flags.append(f'<span class="badge info tip-wrap" data-tip="{_esc(ch_tip)}">Ch&rarr;H{ch_inf["chalit_house"]}</span>')
+
         flags_html = " ".join(flags) if flags else '<span class="muted">—</span>'
         planet_rows.append(
             f"<tr>"
@@ -367,10 +401,10 @@ def render_html_report(
             f"<td class='mono'>{_esc(pd['formatted'])}</td>"
             f"<td><span class='house-pill'>H{pd['house']}</span></td>"
             f"<td>{_esc(pd['nakshatra'])} <span class='muted'>P{pd['pada']}</span></td>"
-            f"<td>{_dignity_badge(pd['dignity'])}</td>"
+            f"<td>{dig_html}</td>"
             f"<td>{_esc(av['baladi'])}</td>"
             f"<td>{_esc(av['deeptadi'])}</td>"
-            f"<td>{_esc(pd['shashtiamsa']['deity'])}</td>"
+            f"<td>{d60_cell}</td>"
             f"<td>{flags_html}</td>"
             f"</tr>"
         )
@@ -483,7 +517,7 @@ def render_html_report(
             pad_html = ""
             if pads:
                 pad_items = " &bull; ".join(f"<b>{p['lord']}</b> ({p['start']}..{p['end']})" for p in pads)
-                pad_html = f'<details style="margin:4px 0 0;padding:4px 8px;font-size:11.5px"><summary class="muted">Pratyantar Dashas ({len(pads)})</summary><div style="margin-top:4px;line-height:1.55">{pad_items}</div></details>'
+                pad_html = f'<details class="sub-details"><summary class="muted">Pratyantar Dashas ({len(pads)})</summary><div style="margin-top:4px;line-height:1.55">{pad_items}</div></details>'
             ad_rows.append(
                 f"<tr{ad_cls}><td>{md['lord']} &rarr; <b>{ad['lord']}</b>{pad_html}</td><td class='mono'>{ad['start']}</td>"
                 f"<td class='mono'>{ad['end']}</td><td class='mono'>{ad['years']:.2f} yrs</td></tr>"
@@ -508,7 +542,7 @@ def render_html_report(
         ad_html = ""
         if c_ads:
             ad_items = " &bull; ".join(f"<b>{a['sign'][:3]}</b> ({a['start']}..{a['end']})" for a in c_ads)
-            ad_html = f'<details style="margin:3px 0 0;padding:3px 7px;font-size:11px"><summary class="muted">Antardasas (12)</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
+            ad_html = f'<details class="sub-details"><summary class="muted">Antardasas (12)</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
         chara_row_list.append(
             f"<tr><td><b>{p['sign']}</b>{c2_tag}{ad_html}</td><td>{p['lord']}</td><td class='mono'>{p['years']}y</td>"
             f"<td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
@@ -603,6 +637,16 @@ def render_html_report(
             "style": chart_style,
             "theme": active_theme,
         }
+        if transit_dt is not None:
+            base_params["trDate"] = transit_dt.strftime("%Y-%m-%d")
+        if vp_year is not None:
+            base_params["vpYear"] = str(vp_year)
+        if partner_defaults and match_res is not None:
+            base_params.update({
+                "pName": partner_defaults["name"], "pDate": partner_defaults["date"],
+                "pTime": partner_defaults["time"], "pLat": str(partner_defaults["lat"]),
+                "pLon": str(partner_defaults["lon"]), "pTz": str(partner_defaults["tz"]),
+            })
         qs = urllib.parse.urlencode(base_params)
         alt_style = "south" if chart_style == "north" else "north"
         alt_qs = urllib.parse.urlencode({**base_params, "style": alt_style})
@@ -749,6 +793,12 @@ def render_html_report(
         ".hdr-inner{max-width:1280px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;}"
         "header h1{margin:0;font-size:20px;letter-spacing:0.2px;display:flex;align-items:center;gap:8px;}"
         ".ver-tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.22);color:#fde68a;border:1px solid rgba(245,158,11,0.45);}"
+        ".eng-pill{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.14);color:#e2e8f0;border:1px solid rgba(255,255,255,0.26);}"
+        ".eng-pill.sw{background:rgba(16,185,129,0.22);color:#a7f3d0;border-color:rgba(52,211,153,0.45);}"
+        ".tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}"
+        ".sub-details{margin:4px 0 0;padding:4px 8px;font-size:11.5px;background:var(--card);border:1px solid var(--border);border-radius:6px;}"
+        ".sub-details summary{font-size:11.5px;}"
+        ".cautions-strip{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);}"
         "header p{margin:3px 0 0;opacity:0.9;font-size:12.5px;}"
         ".hdr-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;}"
         ".hdr-btn{background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;transition:all 0.15s;}"
@@ -820,11 +870,11 @@ def render_html_report(
         ".tab-btn{background:transparent;border:1px solid transparent;border-radius:7px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:all 0.12s;}"
         ".tab-btn:hover{background:var(--table-hdr);color:var(--heading);}"
         ".tab-btn.active{background:var(--accent);color:var(--accent-ink);}"
-        ".tab-btn.guide-tab{margin-left:auto;border:1px dashed var(--accent);color:var(--heading);}"
+        ".tab-btn.guide-tab{border:1px dashed var(--accent);color:var(--heading);}"
         ".tab-btn.guide-tab.active{border-style:solid;background:var(--accent);color:var(--accent-ink);}"
         ".tab-pane{display:none;} .tab-pane.active{display:block;}"
         ".charts-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px;}"
-        "@media(max-width:900px){.charts-grid{grid-template-columns:1fr;}}"
+        "@media(max-width:980px){.charts-grid{grid-template-columns:repeat(2,minmax(0,1fr));}} @media(max-width:640px){.charts-grid{grid-template-columns:1fr;}}"
         ".chart-box{background:var(--card-alt);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;}"
         ".varga-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px;}"
         ".varga-card{background:var(--card-alt);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;}"
@@ -848,7 +898,7 @@ def render_html_report(
         ".bar-wrap{width:110px;height:7px;background:#cbd5e1;border-radius:999px;overflow:hidden;}"
         ".bar-fill{height:100%;border-radius:999px;}"
         ".bar-ok{background:#16a34a;} .bar-warn{background:#d97706;}"
-        ".bav-hi{background:rgba(22,163,74,0.14);font-weight:700;color:#15803d;} .bav-lo{color:var(--muted);}"
+        ".bav-hi{background:rgba(22,163,74,0.14);font-weight:700;color:var(--bav-hi-ink);} .bav-lo{color:var(--muted);}"
         ".sav-row td{border-top:2px solid var(--accent);background:var(--card-alt);}"
         ".sav-high{background:#dcfce7 !important;color:#166534 !important;}"
         ".sav-mid{background:#fef9c3 !important;color:#854d0e !important;}"
@@ -906,14 +956,17 @@ def render_html_report(
         "if(top<8)top=r.bottom+8;"
         "tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';}"
         "function hideTip(){tip.style.display='none';}"
+        "var tipOwner=null;"
         "document.querySelectorAll('[data-tip]').forEach(function(el){"
-        "el.addEventListener('mouseenter',function(){showTip(el);});"
-        "el.addEventListener('focus',function(){showTip(el);});"
-        "el.addEventListener('mouseleave',hideTip);"
-        "el.addEventListener('blur',hideTip);"
-        "el.addEventListener('click',function(e){if(tip.style.display==='block'&&tip.textContent===el.getAttribute('data-tip')){hideTip();}else{showTip(el);}});"
+        "el.addEventListener('mouseenter',function(){tipOwner=el;showTip(el);});"
+        "el.addEventListener('focus',function(){tipOwner=el;showTip(el);});"
+        "el.addEventListener('mouseleave',function(){if(tipOwner===el){tipOwner=null;hideTip();}});"
+        "el.addEventListener('blur',function(){if(tipOwner===el){tipOwner=null;hideTip();}});"
+        "el.addEventListener('click',function(e){e.stopPropagation();if(tip.style.display==='block'&&tipOwner===el){tipOwner=null;hideTip();}else{tipOwner=el;showTip(el);}});"
         "});"
-        "window.addEventListener('scroll',hideTip,{passive:true});"
+        "document.addEventListener('click',function(){tipOwner=null;hideTip();});"
+        "document.addEventListener('keydown',function(e){if(e.key==='Escape'){tipOwner=null;hideTip();}});"
+        "window.addEventListener('scroll',function(){tipOwner=null;hideTip();},{passive:true});"
         "})();"
         "function filterVargas(q){"
         "var s=(q||'').trim().toLowerCase();"
@@ -955,8 +1008,9 @@ def render_html_report(
         "return WORLD_CITIES.filter(function(c){"
         "var hay=(c.name+' '+(c.aliases?c.aliases.join(' '):'')).toLowerCase();"
         "return tokens.every(function(t){return hay.indexOf(t)!==-1;});}).slice(0,40);}"
-        "var cs=document.getElementById('coordSummary');"
-        "function syncCoordSum(){if(cs){cs.textContent='('+latIn.value+', '+lonIn.value+' \u2022 '+(tzNameIn.value||'Custom')+')';}}"
+        "var cs=document.getElementById('coordSummary'),aySel=form?form.querySelector('select[name=\"ayanamsa\"]'):null;"
+        "function syncCoordSum(){if(cs){var ay=aySel?aySel.options[aySel.selectedIndex].text.split(' ')[0]:'Lahiri';cs.textContent='('+latIn.value+', '+lonIn.value+' \u2022 '+(tzNameIn.value||'Custom')+' \u2022 '+ay+')';}}"
+        "if(aySel){aySel.addEventListener('change',syncCoordSum);}"
         "function pickCity(c,idx){"
         "inp.value=c.name;latIn.value=c.lat;lonIn.value=c.lon;tzNameIn.value=c.tzName;tzOvIn.value='';"
         "if(qSel&&typeof idx==='number')qSel.value=String(idx);"
@@ -964,7 +1018,7 @@ def render_html_report(
         "selectCityByIdx=function(idx){var c=WORLD_CITIES[idx];if(c)pickCity(c,idx);};"
         "function closeDD(){dd.style.display='none';ddOpen=false;activeIdx=-1;}"
         "function renderDD(q,showAll){"
-        "curList=showAll?WORLD_CITIES.slice(0,60):matchCities(q);"
+        "curList=showAll?WORLD_CITIES:matchCities(q);"
         "if(!curList.length){dd.innerHTML='<div class=\"city-item muted\">No matching city — enter custom Lat/Lon below.</div>';dd.style.display='block';ddOpen=true;return;}"
         "dd.innerHTML=curList.map(function(c,pos){"
         "var wi=WORLD_CITIES.indexOf(c);"
@@ -1014,11 +1068,28 @@ def render_html_report(
             "drigSchool": chart.drig_school, "bhavaSys": chart.bhava_system,
             "ephemeris": chart.ephemeris_backend, "style": chart_style, "theme": active_theme,
         }
-        base_hidden_inputs = "".join(
-            f'<input type="hidden" name="{_esc(k)}" value="{_esc(v)}">' for k, v in base_hidden_map.items()
-        )
+        if transit_dt is not None:
+            base_hidden_map["trDate"] = transit_dt.strftime("%Y-%m-%d")
+        if vp_year is not None:
+            base_hidden_map["vpYear"] = str(vp_year)
+        if partner_defaults and match_res is not None:
+            base_hidden_map.update({
+                "pName": partner_defaults["name"], "pDate": partner_defaults["date"],
+                "pTime": partner_defaults["time"], "pLat": str(partner_defaults["lat"]),
+                "pLon": str(partner_defaults["lon"]), "pTz": str(partner_defaults["tz"]),
+            })
+
+        def _hidden_excluding(exclude_keys):
+            return "".join(
+                f'<input type="hidden" name="{_esc(k)}" value="{_esc(v)}">'
+                for k, v in base_hidden_map.items() if k not in exclude_keys
+            )
+
+        hidden_for_tr = _hidden_excluding({"trDate"})
+        hidden_for_vp = _hidden_excluding({"vpYear"})
+        hidden_for_match = _hidden_excluding({"pName", "pDate", "pTime", "pLat", "pLon", "pTz"})
     else:
-        base_hidden_inputs = None
+        hidden_for_tr = hidden_for_vp = hidden_for_match = None
 
     p_def = partner_defaults or {
         "name": "Partner", "date": "2001-05-15", "time": "10:30:00",
@@ -1028,20 +1099,49 @@ def render_html_report(
     strengths_extras_html = build_strengths_extras_html(d, _tip)
     adv_dasas_html = build_advanced_dasas_html(chart, d, theme=active_theme)
     transits_tab_html = build_transits_tab_html(
-        chart, tr_data, ss_timeline, base_hidden_inputs, _guide_banner("transits"), _tip, eff_tr_dt.strftime("%Y-%m-%d")
+        chart, tr_data, ss_timeline, hidden_for_tr, _guide_banner("transits"), _tip, eff_tr_dt.strftime("%Y-%m-%d")
     )
     varshaphal_tab_html = build_varshaphal_tab_html(
-        vp_data, chart_style, active_theme, base_hidden_inputs, _guide_banner("varshaphal"), _tip
+        vp_data, chart_style, active_theme, hidden_for_vp, _guide_banner("varshaphal"), _tip
     )
     compat_tab_html = build_compatibility_tab_html(
-        d, match_res, p_def, base_hidden_inputs, _guide_banner("compatibility"), _tip
+        d, match_res, p_def, hidden_for_match, _guide_banner("compatibility"), _tip
     )
     remedies_tab_html = build_remedies_tab_html(
         d, muh_data, sens_data, _guide_banner("remedies"), _tip
     )
-    from vedic_astro.candid_analysis import build_candid_astrologer_report
     candid_data = build_candid_astrologer_report(d, transit_dict=tr_data)
     candid_tab_html = build_candid_tab_html(candid_data, _guide_banner("candid"), _tip)
+
+    # Companion Key Challenges & Cautions strip for Overview (zero sugarcoating!)
+    caution_pills_list = []
+    for y in d["yogas"]:
+        if y["nature"] == "Challenging":
+            caution_pills_list.append(f'<span class="badge danger">{_esc(y["name"])}</span>')
+    for grp in candid_data["conjunctions"]:
+        for pr in grp["pairs"]:
+            if any(k in pr["title"] for k in ("Punarphoo", "Vish", "Grahan", "Angarak", "Chandal", "Shrapit", "Kujavat", "Shani-Mangal", "Surya-Shani")):
+                caution_pills_list.append(f'<span class="badge danger tip-wrap" data-tip="{_esc(pr["reading"])}">{_esc(pr["title"])}</span>')
+    if candid_data["gandanta"]:
+        gb_txt = ", ".join(f"{g['body']} ({g['degree']}° {g['sign'][:3]})" for g in candid_data["gandanta"])
+        caution_pills_list.append(f'<span class="badge warn tip-wrap" data-tip="Gandanta planets: {_esc(gb_txt)}">Gandanta ({len(candid_data["gandanta"])})</span>')
+    if candid_data["mrityu_bhaga"]:
+        mb_txt = ", ".join(f"{m['body']} ({m['degree']}° {m['sign'][:3]})" for m in candid_data["mrityu_bhaga"])
+        caution_pills_list.append(f'<span class="badge warn tip-wrap" data-tip="Mrityu Bhaga hits: {_esc(mb_txt)}">Mrityu Bhaga ({len(candid_data["mrityu_bhaga"])})</span>')
+    badh = candid_data["badhaka"]
+    caution_pills_list.append(
+        f'<span class="badge warn tip-wrap" data-tip="{_esc(badh["summary"])}">Badhaka H{badh["badhaka_house"]} ({_esc(badh["badhakesh"])})</span>'
+    )
+    rf_wk = candid_data["quick_risk_flags"]["weak_shadbala"]
+    if rf_wk:
+        caution_pills_list.append(f'<span class="badge danger">Weak Shadbala: {_esc(", ".join(rf_wk))}</span>')
+    cautions_strip_html = (
+        '<div class="cautions-strip">'
+        '<b style="font-size:12px;color:var(--danger-ink);margin-right:4px">Key Challenges &amp; Cautions:</b> '
+        + " ".join(caution_pills_list)
+        + ' <button type="button" class="city-pill" onclick="activateTab(\'t-candid\')" style="margin-left:auto">Open Full Unfiltered Audit &rarr;</button>'
+        '</div>'
+    )
 
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>'
@@ -1049,8 +1149,8 @@ def render_html_report(
         f'<title>Vedic Astrology (Jyotish) — {_esc(chart.name)}</title>'
         f'<style>{css}</style></head><body data-theme="{_esc(active_theme)}">'
         '<header><div class="hdr-inner">'
-        f'<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span></h1>'
-        f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)} &bull; Engine: <b>{_esc(ephem_badge_label)}</b></p></div>'
+        f'<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span> <span class="eng-pill{" sw" if ep_used == "swisseph_wasm" else ""}">{_esc(ephem_badge_label)}</span></h1>'
+        f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)}</p></div>'
         f'{header_actions}'
         '</div></header>'
         f'<div class="container">{form_html}'
@@ -1079,11 +1179,11 @@ def render_html_report(
         '<button type="button" class="tab-btn guide-tab" data-tab="t-guide" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
         '</div>'
         f'<div id="t-overview" class="tab-pane active"><div class="card">{_guide_banner("overview")}'
-        f'<div class="charts-grid"><div class="chart-box">{svg_d1}</div><div class="chart-box">{svg_d9}</div><div class="chart-box">{svg_d10}</div></div>'
+        f'<div class="charts-grid"><div class="chart-box">{svg_d1}<div class="muted" style="font-size:11.5px;margin-top:4px">D-1 Rasi &bull; Overall Life &amp; Body</div></div><div class="chart-box">{svg_d9}<div class="muted" style="font-size:11.5px;margin-top:4px">D-9 Navamsa &bull; Marriage, Dharma &amp; Inner Strength</div></div><div class="chart-box">{svg_d10}<div class="muted" style="font-size:11.5px;margin-top:4px">D-10 Dasamsa &bull; Career, Authority &amp; Status</div></div></div>'
         '<h3>Planetary Positions (Sidereal / Nirayana)</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>Longitude</th><th>House</th><th>{_tip("Nakshatra", "nakshatra")}</th><th>{_tip("Dignity", "dignity")}</th><th>{_tip("Baladi", "baladi")}</th><th>{_tip("Deeptadi", "deeptadi")}</th><th>{_tip("D-60 Deity", "d60")}</th><th>Flags</th></tr></thead>'
         f'<tbody>{"".join(planet_rows)}</tbody></table></div>'
-        f'<div class="yogas-strip"><b style="font-size:12px;color:var(--heading);margin-right:6px">Key Yogas:</b> {top_yogas_pills}</div>'
+        f'<div class="yogas-strip"><b style="font-size:12px;color:var(--ok-ink);margin-right:6px">Key Benefic Yogas:</b> {top_yogas_pills}</div>{cautions_strip_html}'
         '</div></div>'
         f'<div id="t-vargas" class="tab-pane"><div class="card">{_guide_banner("vargas")}'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">'
