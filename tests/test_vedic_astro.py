@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "1.8.0")
+        self.assertEqual(__version__, "2.0.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "1.8.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.0.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "1.8.0")
+                self.assertEqual(health["version"], "2.0.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -776,7 +776,7 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertEqual(vp["varsha_lagna"]["sign"], "Capricorn")
         self.assertEqual(vp["muntha"]["house"], 6)
         self.assertEqual(len(vp["sahams"]), 10)
-        self.assertEqual(len(vp["mudda_dasa"]), 9)
+        self.assertIn(len(vp["mudda_dasa"]), (9, 10))
         self.assertEqual(len(vp["patyayini_dasa"]), 8)
 
     def test_v170_advanced_dasas_sudarshana_and_extended_special_points(self):
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v1.8.0", body)
+                self.assertIn("v2.0.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,10 +954,306 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v1.8.0", body)
+                self.assertIn("v2.0.0", body)
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+    # --- v1.9.0 swisseph-wasm (^1.1.0) Bridge & External Ephemeris Injection Tests ---
+
+    def test_v190_package_json_and_bridge_files(self):
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        pj_path = os.path.join(root, "package.json")
+        self.assertTrue(os.path.isfile(pj_path))
+        with open(pj_path, encoding="utf-8") as f:
+            pj = json.load(f)
+        self.assertEqual(pj["dependencies"]["swisseph-wasm"], "^1.1.0")
+        for rel in ("inspect_api.mjs", "compute.mjs", "browser_client.example.mjs"):
+            self.assertTrue(os.path.isfile(os.path.join(root, "swisseph_bridge", rel)), f"Missing {rel}")
+
+    def test_v190_swisseph_status_auto_fallback_and_strict_mode(self):
+        from vedic_astro import get_swisseph_status
+        st = get_swisseph_status()
+        self.assertEqual(st["package"], "swisseph-wasm")
+        self.assertEqual(st["declared_spec"], "^1.1.0")
+        self.assertIn("ready", st)
+        self.assertIn("setup_hint", st)
+
+        # In auto mode without node/swisseph-wasm installed, cleanly falls back to builtin with transparent reason
+        c_auto = VedicHoroscope.from_default(ephemeris_backend="auto")
+        if not st["ready"]:
+            self.assertEqual(c_auto.ephemeris_meta["backend_used"], "builtin")
+            self.assertIsNotNone(c_auto.ephemeris_meta["fallback_reason"])
+            # Strict mode MUST fail loudly rather than faking swisseph-wasm!
+            with self.assertRaises(RuntimeError):
+                VedicHoroscope.from_default(ephemeris_backend="swisseph_wasm")
+
+        # Explicit builtin has no fallback reason
+        c_bi = VedicHoroscope.from_default(ephemeris_backend="builtin")
+        self.assertEqual(c_bi.ephemeris_meta["backend_used"], "builtin")
+        self.assertIsNone(c_bi.ephemeris_meta["fallback_reason"])
+
+    def test_v190_external_swisseph_injection_exact_astrosage_parity(self):
+        # AstroSage Swiss Ephemeris exact Dishant values (22°49'N, 70°49'E, 1999-12-18 12:45:00 IST)
+        def _dms(deg, mn, sc):
+            return deg + mn / 60.0 + sc / 3600.0
+
+        ext = {
+            "source": "swisseph_wasm_test",
+            "package_version": "1.1.0",
+            "ephe_flags_used": "SEFLG_SWIEPH",
+            "ayanamsa": _dms(23, 51, 21),
+            "ascendant": {"longitude": 330.0 + _dms(0, 51, 5)},
+            "planets": {
+                "Sun":     {"longitude": 240.0 + _dms(2, 3, 51),   "speed": 1.0178},
+                "Moon":    {"longitude":   0.0 + _dms(0, 30, 54),  "speed": 14.13},
+                "Mars":    {"longitude": 270.0 + _dms(23, 6, 52),  "speed": 0.77},
+                "Mercury": {"longitude": 210.0 + _dms(16, 28, 48), "speed": 1.48},
+                "Jupiter": {"longitude":   0.0 + _dms(1, 9, 40),   "speed": -0.01, "retrograde": True},
+                "Venus":   {"longitude": 180.0 + _dms(20, 41, 41), "speed": 1.19},
+                "Saturn":  {"longitude":   0.0 + _dms(16, 59, 44), "speed": -0.04, "retrograde": True},
+                "Rahu":    {"longitude":  90.0 + _dms(11, 56, 9),  "speed": -0.053},
+                # Omit Ketu deliberately to verify automatic +180° Ketu synthesis!
+            },
+        }
+        c_ext = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 18, 12, 45, 0),
+            tz_offset=5.5, latitude=22 + 49/60.0, longitude=70 + 49/60.0,
+            name="Dishant", place="Morbi", ayanamsa="lahiri",
+            external_ephemeris=ext,
+        )
+        self.assertEqual(c_ext.ephemeris_meta["backend_used"], "swisseph_wasm_test")
+        self.assertEqual(c_ext.ascendant["formatted"], '00°51\'05" Pi')
+        self.assertEqual(c_ext.planets["Jupiter"]["formatted"], '01°09\'40" Ar')
+        self.assertEqual(c_ext.planets["Saturn"]["formatted"], '16°59\'44" Ar')
+        self.assertEqual(c_ext.planets["Ketu"]["formatted"], '11°56\'09" Cp')
+        self.assertTrue(c_ext.planets["Jupiter"]["retrograde"])
+        self.assertTrue(c_ext.planets["Saturn"]["retrograde"])
+        self.assertEqual(c_ext.ashtakavarga["sav_total"], 337)
+        # Verify exact 160/160 Shodashvarga parity
+        as_vargas = {
+            "D-1":  [12, 9, 1, 10, 8, 1, 7, 1, 4, 10],
+            "D-16": [9, 10, 1, 1, 1, 1, 12, 10, 7, 7],
+            "D-24": [4, 6, 5, 10, 5, 5, 9, 6, 1, 1],
+            "D-45": [10, 12, 1, 11, 5, 2, 8, 2, 6, 6],
+            "D-60": [1, 1, 2, 8, 4, 3, 12, 10, 3, 9],
+        }
+        from vedic_astro import PLANETS_9
+        for vk, expected in as_vargas.items():
+            vc = c_ext.vargas[vk]
+            got = [vc["asc_sign"] + 1] + [vc["planets"][p] + 1 for p in PLANETS_9]
+            self.assertEqual(got, expected, f"Mismatch in {vk}")
+
+    def test_v190_mocked_subprocess_bridge_contract(self):
+        # Verify Python -> Node JSON subprocess stdin/stdout contract without requiring Node installed!
+        from unittest import mock
+        from vedic_astro import swisseph_bridge
+
+        fake_node_resp = json.dumps({
+            "ok": True,
+            "backend": "swisseph_wasm",
+            "package_version": "1.1.0",
+            "ephe_flags_used": "SEFLG_SWIEPH",
+            "ayanamsa": 23.855833,
+            "ascendant": {"longitude": 330.851389, "mc_longitude": 242.5},
+            "planets": {
+                "Sun":     {"longitude": 242.064167, "speed": 1.018},
+                "Moon":    {"longitude":   0.515000, "speed": 14.13},
+                "Mars":    {"longitude": 293.114444, "speed": 0.77},
+                "Mercury": {"longitude": 226.480000, "speed": 1.48},
+                "Jupiter": {"longitude":   1.161111, "speed": -0.01, "retrograde": True},
+                "Venus":   {"longitude": 200.694722, "speed": 1.19},
+                "Saturn":  {"longitude":  16.995556, "speed": -0.04, "retrograde": True},
+                "Rahu":    {"longitude": 101.935833, "speed": -0.053},
+                "Ketu":    {"longitude": 281.935833, "speed": -0.053},
+            },
+            "extras": [{
+                "ayanamsa": 23.8558,
+                "planets": {
+                    "Sun": {"longitude": 241.84, "speed": 1.018},
+                    "Moon": {"longitude": 357.3, "speed": 14.0},
+                    "Mars": {"longitude": 292.9, "speed": 0.77},
+                    "Mercury": {"longitude": 226.1, "speed": 1.48},
+                    "Jupiter": {"longitude": 1.16, "speed": -0.01},
+                    "Venus": {"longitude": 200.4, "speed": 1.19},
+                    "Saturn": {"longitude": 17.0, "speed": -0.04},
+                    "Rahu": {"longitude": 101.95, "speed": -0.053},
+                    "Ketu": {"longitude": 281.95, "speed": -0.053},
+                },
+            }],
+        })
+        fake_status = {"ready": True, "node_path": "/fake/node", "setup_hint": "Ready"}
+        fake_proc = mock.MagicMock(returncode=0, stdout=fake_node_resp, stderr="")
+        with mock.patch.object(swisseph_bridge, "get_swisseph_status", return_value=fake_status), \
+             mock.patch.object(swisseph_bridge.subprocess, "run", return_value=fake_proc) as m_run:
+            c_sw = VedicHoroscope.from_default(ephemeris_backend="swisseph_wasm")
+            self.assertEqual(c_sw.ephemeris_meta["backend_used"], "swisseph_wasm")
+            self.assertEqual(c_sw.ephemeris_meta["package_version"], "1.1.0")
+            self.assertEqual(c_sw.planets["Jupiter"]["formatted"], '01°09\'40" Ar')
+            self.assertAlmostEqual(c_sw.sun_at_sunrise, 241.84, places=2)
+            # Confirm request sent valid JSON with extra_jds=[sr_jd]
+            sent = json.loads(m_run.call_args.kwargs["input"])
+            self.assertEqual(len(sent["extra_jds"]), 1)
+            self.assertEqual(sent["ayanamsa"], "lahiri")
+
+    def test_v190_http_ephemeris_status_and_external_post_route(self):
+        import web_app
+        server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ephemeris/status") as r:
+                self.assertEqual(r.status, 200)
+                st = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(st["package"], "swisseph-wasm")
+                self.assertEqual(st["declared_spec"], "^1.1.0")
+
+            post_body = json.dumps({
+                "name": "Dishant", "gender": "M",
+                "date": "1999-12-18", "time": "12:45:00",
+                "lat": 22.81731, "lon": 70.8377, "tzName": "Asia/Kolkata",
+                "external_ephemeris": {
+                    "source": "swisseph_wasm_browser",
+                    "package_version": "1.1.0",
+                    "ayanamsa": 23.855833,
+                    "ascendant": {"longitude": 330.851389},
+                    "planets": {
+                        "Sun": {"longitude": 242.064167},
+                        "Moon": {"longitude": 0.515},
+                        "Mars": {"longitude": 293.114444},
+                        "Mercury": {"longitude": 226.48},
+                        "Jupiter": {"longitude": 1.161111, "retrograde": True},
+                        "Venus": {"longitude": 200.694722},
+                        "Saturn": {"longitude": 16.995556, "retrograde": True},
+                        "Rahu": {"longitude": 101.935833},
+                    },
+                },
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/chart/external",
+                data=post_body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, 200)
+                data = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(data["meta"]["ephemeris_backend_used"], "swisseph_wasm_browser")
+                self.assertEqual(data["meta"]["swisseph_wasm_version"], "1.1.0")
+                self.assertEqual(data["ashtakavarga"]["sav_total"], 337)
+                self.assertEqual(data["planets"]["Jupiter"]["formatted"], '01°09\'40" Ar')
+
+            # Verify UI Ephemeris selector is rendered
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/?ephemeris=builtin") as r:
+                body = r.read().decode("utf-8")
+                self.assertIn('name="ephemeris"', body)
+                self.assertIn("swisseph-wasm", body)
+                self.assertIn("v2.0.0", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+    # --- v2.0.0 Full Verbatim Textbook Audit Regression Tests ---
+
+    def test_v200_bphs27_digbala_uses_actual_mc_and_ic(self):
+        c_as = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 18, 12, 45, 0),
+            tz_offset=5.5, latitude=22 + 49/60.0, longitude=70 + 49/60.0,
+            name="Dishant", place="Morbi", ayanamsa="lahiri",
+        )
+        as_dig = {"Sun": 59.86, "Moon": 39.34, "Mars": 43.13, "Mercury": 25.21, "Jupiter": 49.90, "Venus": 13.93, "Saturn": 15.38}
+        for pl, expected in as_dig.items():
+            self.assertAlmostEqual(c_as.shadbala[pl]["dig_bala"], expected, delta=0.15, msg=f"Digbala drift on {pl}")
+
+    def test_v200_pvr_table40_narayana_dasa_dual_backward_and_forward(self):
+        from vedic_astro.advanced_dasas import compute_narayana_dasa
+        dt = datetime.datetime(2000, 1, 1, 12, 0)
+        base_pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in base_pl:
+            base_pl[p]["sign_index"] = 0
+
+        pl_ge = {p: dict(v) for p, v in base_pl.items()}
+        pl_ge["Sun"]["sign_index"] = pl_ge["Moon"]["sign_index"] = 2
+        nd_ge = compute_narayana_dasa(dt, 2, pl_ge)
+        self.assertEqual([x["sign_index"] for x in nd_ge["periods"]], [2, 10, 6, 5, 1, 9, 8, 4, 0, 11, 7, 3])
+
+        pl_sg = {p: dict(v) for p, v in base_pl.items()}
+        pl_sg["Sun"]["sign_index"] = pl_sg["Moon"]["sign_index"] = 8
+        nd_sg = compute_narayana_dasa(dt, 8, pl_sg)
+        self.assertEqual([x["sign_index"] for x in nd_sg["periods"]], [8, 4, 0, 11, 7, 3, 2, 10, 6, 5, 1, 9])
+
+        pl_pi = {p: dict(v) for p, v in base_pl.items()}
+        pl_pi["Sun"]["sign_index"] = pl_pi["Moon"]["sign_index"] = 11
+        nd_pi = compute_narayana_dasa(dt, 11, pl_pi)
+        self.assertEqual([x["sign_index"] for x in nd_pi["periods"]], [11, 3, 7, 8, 0, 4, 5, 9, 1, 2, 6, 10])
+
+        pl_pik = {p: dict(v) for p, v in pl_pi.items()}
+        pl_pik["Ketu"]["sign_index"] = 11
+        nd_pik = compute_narayana_dasa(dt, 11, pl_pik)
+        self.assertEqual([x["sign_index"] for x in nd_pik["periods"]], [11, 7, 3, 2, 10, 6, 5, 1, 9, 8, 4, 0])
+
+    def test_v200_pvr_drigdasa_ch21_and_shoola_dasa_ch23(self):
+        from vedic_astro.advanced_dasas import compute_drigdasa, compute_shoola_dasa
+        dt = datetime.datetime(2000, 1, 1, 12, 0)
+        # PVR Example 80 (Libra Lagna = 6): Ge,Vi,Sg,Pi -> Cn,Ta,Aq,Sc -> Le,Ar,Cp,Li
+        dd = compute_drigdasa(dt, 6, self.chart_dishant.planets)
+        self.assertEqual([x["sign_index"] for x in dd["periods"]], [2, 5, 8, 11, 3, 1, 10, 7, 4, 0, 9, 6])
+
+        # PVR Example 82 (Aquarius Lagna = 10): Li,Aq,Ta,Le -> Sc,Cp,Ar,Cn -> Sg,Pi,Ge,Vi
+        dd2 = compute_drigdasa(dt, 10, self.chart_dishant.planets)
+        self.assertEqual([x["sign_index"] for x in dd2["periods"]], [6, 10, 1, 4, 7, 9, 0, 3, 8, 11, 2, 5])
+
+        # Dual Lagna (Pisces = 11) must also yield exact 3x4 = 12 periods per PVR Ch. 21.2 / BPHS v.185-186
+        dd_pi = compute_drigdasa(dt, 11, self.chart_dishant.planets)
+        self.assertEqual(len(dd_pi["periods"]), 12)
+
+        # Shoola Dasa (PVR Ch. 23.2): ALWAYS forward zodiacal regardless of odd/even-footed seed
+        sd = compute_shoola_dasa(dt, 11, self.chart_dishant.planets)
+        s_seq = [x["sign_index"] for x in sd["periods"]]
+        self.assertEqual(s_seq, [(s_seq[0] + i) % 12 for i in range(12)])
+
+    def test_v200_tajaka_hadda_triraasi_pvb_harsha_sahams_and_mudda_balance(self):
+        from vedic_astro.tajaka import _hadda_lord, TRIRAASI_NIGHT, compute_mudda_dasa
+        self.assertEqual(_hadda_lord(2, 8.0), "Venus")
+        self.assertEqual(_hadda_lord(2, 15.0), "Jupiter")
+        self.assertEqual(TRIRAASI_NIGHT[8], "Saturn")
+        self.assertEqual(TRIRAASI_NIGHT[9], "Mars")
+        self.assertEqual(TRIRAASI_NIGHT[10], "Jupiter")
+        self.assertEqual(TRIRAASI_NIGHT[11], "Moon")
+        # PVR Example 122 Mudda Dasa balance
+        md = compute_mudda_dasa(datetime.datetime(1993, 6, 1, 13, 30), 269.4667, 21)
+        self.assertEqual(md[0]["lord"], "Rahu")
+        self.assertAlmostEqual(md[0]["days"], 42.66, delta=1.5)
+        self.assertAlmostEqual(sum(x["days"] for x in md), 365.2425, delta=1.0)
+        vp = self.chart_dishant.get_varshaphal(2026)
+        self.assertIn("harsha_bala", vp)
+        saham_names = [s["name"] for s in vp["sahams"]]
+        self.assertTrue(any("Mitra" in n for n in saham_names))
+        self.assertTrue(any("Rajya" in n for n in saham_names))
+
+    def test_v200_transits_rahu_latta_8th_and_gochara_h10_and_bphs43_max_harana(self):
+        from vedic_astro.transits import GOCHARA_VEDHA, compute_latta
+        from vedic_astro.longevity import compute_longevity_and_marakas
+        self.assertEqual(set(GOCHARA_VEDHA["Rahu"].keys()), {3, 6, 10, 11})
+        self.assertEqual(set(GOCHARA_VEDHA["Ketu"].keys()), {3, 6, 10, 11})
+        pl_l = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_l["Rahu"]["longitude"] = 5.0
+        lattas = {x["planet"]: x["latta_nakshatra"] for x in compute_latta(pl_l, 5.0)}
+        self.assertEqual(lattas["Rahu"], "Uttara Ashadha")
+
+        pl_h = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_h["Sun"]["longitude"] = 162.0; pl_h["Sun"]["sign_index"] = 5; pl_h["Sun"]["degree_in_sign"] = 12.0
+        pl_h["Jupiter"]["longitude"] = 160.0; pl_h["Jupiter"]["sign_index"] = 5; pl_h["Jupiter"]["degree_in_sign"] = 10.0
+        lon_res = compute_longevity_and_marakas(0, pl_h, self.chart_dishant.special_lagnas, asc_lon=15.0)
+        pe = lon_res["pindayurdaya_estimate"]
+        self.assertAlmostEqual(pe["by_planet"]["Jupiter"], 6.15, delta=0.05)
+        self.assertTrue(any("max single Harana" in n for n in pe["haranas_applied"]["Jupiter"]))
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from vedic_astro import (
     VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, __version__,
     find_city, search_cities, SIGNS, PLANETS_9, PLANETS_7,
+    get_swisseph_status, SWISSEPH_WASM_SPEC,
     GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, build_personalized_walkthrough,
 )
 from vedic_astro.ephemeris import parse_birth_datetime
@@ -598,6 +599,7 @@ def render_html_report(
             "charaMode": chart.chara_mode,
             "drigSchool": chart.drig_school,
             "bhavaSys": chart.bhava_system,
+            "ephemeris": chart.ephemeris_backend,
             "style": chart_style,
             "theme": active_theme,
         }
@@ -713,6 +715,10 @@ def render_html_report(
             f'<div><label>Bhava Chalit System</label><select name="bhavaSys">'
             f'<option value="sripati"{" selected" if chart.bhava_system!="equal" else ""}>Sripati (Porphyry)</option>'
             f'<option value="equal"{" selected" if chart.bhava_system=="equal" else ""}>Equal Mid-Cusp</option></select></div>'
+            f'<div><label>Ephemeris Engine</label><select name="ephemeris">'
+            f'<option value="auto"{" selected" if chart.ephemeris_backend=="auto" else ""}>Auto (swisseph-wasm &rarr; Built-in)</option>'
+            f'<option value="swisseph_wasm"{" selected" if chart.ephemeris_backend=="swisseph_wasm" else ""}>swisseph-wasm (Strict)</option>'
+            f'<option value="builtin"{" selected" if chart.ephemeris_backend=="builtin" else ""}>Built-in Pure Python</option></select></div>'
             '</div></details>'
             '</form>'
         )
@@ -720,6 +726,12 @@ def render_html_report(
     lon_tp = d["longevity"]["three_pairs"]
     func = d["interpretations"]["functional_nature"]
     tz_disp = f"{meta['tz_name']} (UTC{meta['tz_offset']:+.2f})" if meta.get("tz_name") else f"UTC{meta['tz_offset']:+.2f}"
+    ep_used = meta.get("ephemeris_backend_used", "builtin")
+    ephem_badge_label = (
+        f"swisseph-wasm {meta.get('swisseph_wasm_version') or ''}".strip() if ep_used == "swisseph_wasm"
+        else ("External SwissEphem" if ep_used != "builtin"
+              else ("Built-in (swisseph-wasm not installed)" if meta.get("ephemeris_fallback_reason") else "Built-in Pure Python"))
+    )
     run_vim_label = (
         f"{d['running_dasa']['mahadasa']} / {d['running_dasa']['antardasa']}"
         if d["running_dasa"].get("antardasa") else d["running_dasa"]["mahadasa"]
@@ -1000,7 +1012,7 @@ def render_html_report(
             "ayanamsa": chart.ayanamsa_mode, "trueNode": "1" if chart.true_node else "0",
             "avSchool": chart.ashtakavarga_school, "charaMode": chart.chara_mode,
             "drigSchool": chart.drig_school, "bhavaSys": chart.bhava_system,
-            "style": chart_style, "theme": active_theme,
+            "ephemeris": chart.ephemeris_backend, "style": chart_style, "theme": active_theme,
         }
         base_hidden_inputs = "".join(
             f'<input type="hidden" name="{_esc(k)}" value="{_esc(v)}">' for k, v in base_hidden_map.items()
@@ -1038,7 +1050,7 @@ def render_html_report(
         f'<style>{css}</style></head><body data-theme="{_esc(active_theme)}">'
         '<header><div class="hdr-inner">'
         f'<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span></h1>'
-        f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)}</p></div>'
+        f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)} &bull; Engine: <b>{_esc(ephem_badge_label)}</b></p></div>'
         f'{header_actions}'
         '</div></header>'
         f'<div class="container">{form_html}'
@@ -1172,6 +1184,9 @@ def _build_chart_from_params(params: dict):
     raw_bs = (params.get("bhavaSys", ["sripati"])[0] or "sripati").strip().lower()
     bhava_sys = "equal" if raw_bs == "equal" else "sripati"
 
+    raw_ep = (params.get("ephemeris", ["auto"])[0] or "auto").strip().lower()
+    ephem_backend = raw_ep if raw_ep in ("auto", "swisseph_wasm", "builtin") else "auto"
+
     chart = VedicHoroscope(
         birth_dt=bdt,
         tz_offset=None,
@@ -1188,6 +1203,7 @@ def _build_chart_from_params(params: dict):
         chara_mode=chara_mode,
         drig_school=drig_school,
         bhava_system=bhava_sys,
+        ephemeris_backend=ephem_backend,
     )
     return chart, style
 
@@ -1210,6 +1226,49 @@ class VedicHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
+        if parsed.path == "/api/chart/external":
+            try:
+                content_len = int(self.headers.get("Content-Length", "0"))
+                if content_len <= 0 or content_len > 2_000_000:
+                    raise ValueError("Invalid Content-Length for JSON payload.")
+                body = json.loads(self.rfile.read(content_len).decode("utf-8"))
+                dc = DEFAULT_CHART
+                bdt = parse_birth_datetime(str(body.get("date", dc["dob"])), str(body.get("time", dc["tob"])))
+                ext_eph = body.get("external_ephemeris")
+                if not isinstance(ext_eph, dict):
+                    raise ValueError("Request JSON must contain an 'external_ephemeris' object.")
+                chart = VedicHoroscope(
+                    birth_dt=bdt,
+                    tz_offset=float(body["tz"]) if "tz" in body and body["tz"] not in ("", None) else None,
+                    latitude=float(body.get("lat", dc["lat"])),
+                    longitude=float(body.get("lon", dc["lon"])),
+                    name=str(body.get("name", dc["name"])).strip() or dc["name"],
+                    gender=str(body.get("gender", dc["gender"])).strip().upper(),
+                    place=str(body.get("place", dc["place"])).strip() or dc["place"],
+                    tz_name=str(body.get("tzName", dc["tzName"])).strip(),
+                    tz_override=str(body.get("tzOverride", "")).strip(),
+                    ayanamsa=str(body.get("ayanamsa", "lahiri")).strip().lower(),
+                    true_node=bool(body.get("trueNode", False)),
+                    ashtakavarga_school=str(body.get("avSchool", "parasara")).strip().lower(),
+                    chara_mode=str(body.get("charaMode", "parasara")).strip().lower(),
+                    drig_school=str(body.get("drigSchool", "bphs")).strip().lower(),
+                    bhava_system=str(body.get("bhavaSys", "sripati")).strip().lower(),
+                    external_ephemeris=ext_eph,
+                )
+                payload = chart.to_json().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
+            except Exception as exc:
+                err = json.dumps({"ok": False, "error": str(exc)}).encode("utf-8")
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(err)
+            return
         self.send_response(404)
         self.end_headers()
 
@@ -1226,6 +1285,7 @@ class VedicHandler(BaseHTTPRequestHandler):
                 "default_theme": DEFAULT_THEME,
                 "pid": os.getpid(),
                 "supports_shutdown": True,
+                "swisseph_wasm": get_swisseph_status(),
             }).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1236,6 +1296,14 @@ class VedicHandler(BaseHTTPRequestHandler):
         params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         params = {k: v for k, v in params.items() if k == "tzOverride" or (v and v[0].strip() != "")}
         try:
+            if parsed.path == "/api/ephemeris/status":
+                payload = json.dumps(get_swisseph_status(), indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             if parsed.path == "/api/cities":
                 q = params.get("q", [""])[0]
                 payload = json.dumps(search_cities(q, limit=len(WORLD_CITIES)), ensure_ascii=False).encode("utf-8")
@@ -1378,6 +1446,8 @@ def run_server(
     open_url = f"{url}/?v={__version__}"
     print(f"Vedic Astrology (Jyotish) Workstation v{__version__} running at {url} (PID {os.getpid()})")
     print(f"Theme: Celestial Indigo & Gold (switchable to Midnight / Classic in header)")
+    sw_st = get_swisseph_status()
+    print(f"Ephemeris: swisseph-wasm {sw_st['declared_spec']} ready={sw_st['ready']} ({sw_st['setup_hint']})")
     print(f"Default Chart: {DEFAULT_CHART['name']} ({DEFAULT_CHART['gender']}, {DEFAULT_CHART['dob']} {DEFAULT_CHART['tob']}, {DEFAULT_CHART['place']})")
     print(f"Loaded {len(WORLD_CITIES)} world cities ([0]={WORLD_CITIES[0]['name']}, [1]={WORLD_CITIES[1]['name']}).")
     print("Press Ctrl+C to stop.")

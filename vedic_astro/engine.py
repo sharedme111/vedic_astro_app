@@ -10,6 +10,7 @@ from .ephemeris import (
     datetime_to_jd, compute_all_planets, compute_ascendant_and_mc,
     compute_sunrise_sunset, validate_coordinates, sign_dms_str, dms_str, norm360,
 )
+from .swisseph_bridge import resolve_ephemeris, SWISSEPH_WASM_SPEC
 from .panchanga import compute_panchanga
 from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info
 from .special_points import (
@@ -48,7 +49,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Pure-Python Vedic Astrology (Jyotish) Engine (v1.8.0).
+    Complete Vedic Astrology (Jyotish) Engine (v2.0.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -71,6 +72,8 @@ class VedicHoroscope:
         drig_school: str = "bphs",
         bhava_system: str = "sripati",
         include_pratyantardasa: bool = True,
+        ephemeris_backend: str = "auto",
+        external_ephemeris: dict = None,
     ):
         from .cities import resolve_tz_offset
         self.name = name
@@ -97,6 +100,8 @@ class VedicHoroscope:
         self.drig_school = (drig_school or "bphs").strip().lower()
         self.bhava_system = (bhava_system or "sripati").strip().lower()
         self.include_pratyantardasa = bool(include_pratyantardasa)
+        self.ephemeris_backend = (ephemeris_backend or 'auto').strip().lower()
+        self.external_ephemeris = external_ephemeris
 
         self._calculate()
 
@@ -122,15 +127,8 @@ class VedicHoroscope:
         return cls(**kwargs)
 
     def _calculate(self):
-        # 1. Astronomical Ephemeris
+        # 1. Astronomical Ephemeris (swisseph-wasm bridge -> external payload -> built-in fallback)
         self.jd_ut = datetime_to_jd(self.birth_dt, self.tz_offset)
-        self.planets, self.ayanamsa_value = compute_all_planets(
-            self.jd_ut, self.ayanamsa_mode, true_node=self.true_node
-        )
-        self.ascendant = compute_ascendant_and_mc(
-            self.jd_ut, self.latitude, self.longitude, self.ayanamsa_mode
-        )
-        self.asc_sign = self.ascendant["sign_index"]
         self.sunrise_dt, self.sunset_dt = compute_sunrise_sunset(
             self.birth_dt.year, self.birth_dt.month, self.birth_dt.day,
             self.latitude, self.longitude, self.tz_offset,
@@ -154,8 +152,36 @@ class VedicHoroscope:
             )
 
         sr_jd = datetime_to_jd(self.vedic_sunrise_dt, self.tz_offset)
-        sr_planets, _ = compute_all_planets(sr_jd, self.ayanamsa_mode, true_node=self.true_node)
-        self.sun_at_sunrise = sr_planets["Sun"]["longitude"]
+        ephem_res = resolve_ephemeris(
+            jd_ut=self.jd_ut,
+            lat_deg=self.latitude,
+            lon_deg=self.longitude,
+            ayanamsa_mode=self.ayanamsa_mode,
+            true_node=self.true_node,
+            include_asc=True,
+            extra_jds=[sr_jd],
+            backend=self.ephemeris_backend,
+            external_ephemeris=self.external_ephemeris,
+        )
+        self.planets = ephem_res["planets"]
+        self.ayanamsa_value = ephem_res["ayanamsa"]
+        self.ascendant = ephem_res["ascendant"]
+        self.asc_sign = self.ascendant["sign_index"]
+        self.ephemeris_meta = {
+            "backend_requested": ephem_res["backend_requested"],
+            "backend_used": ephem_res["backend_used"],
+            "fallback_reason": ephem_res["fallback_reason"],
+            "package_version": ephem_res["package_version"],
+            "ephe_flags_used": ephem_res["ephe_flags_used"],
+            "swisseph_wasm_spec": SWISSEPH_WASM_SPEC,
+        }
+        if ephem_res.get("sun_at_sunrise") is not None:
+            self.sun_at_sunrise = ephem_res["sun_at_sunrise"]
+        elif ephem_res.get("extras"):
+            self.sun_at_sunrise = ephem_res["extras"][0]["planets"]["Sun"]["longitude"]
+        else:
+            sr_planets, _ = compute_all_planets(sr_jd, self.ayanamsa_mode, true_node=self.true_node)
+            self.sun_at_sunrise = sr_planets["Sun"]["longitude"]
 
         nak_span = 360.0 / 27.0
         for p in PLANETS_9:
@@ -332,6 +358,7 @@ class VedicHoroscope:
             self.asc_sign, self.planets, self.ashtakavarga,
             transit_dt=transit_dt, tz_offset=self.tz_offset,
             ayanamsa_mode=self.ayanamsa_mode, true_node=self.true_node,
+            ephemeris_backend=self.ephemeris_backend,
         )
 
     def get_sade_sati_timeline(self, years_span: int = 100) -> list:
@@ -346,6 +373,7 @@ class VedicHoroscope:
             self.planets["Sun"]["longitude"], self.planets["Moon"]["longitude"],
             self.latitude, self.longitude, self.tz_offset,
             target_year=target_year, ayanamsa_mode=self.ayanamsa_mode, true_node=self.true_node,
+            ephemeris_backend=self.ephemeris_backend,
         )
 
     def get_muhurta(self, target_date: datetime.date = None) -> dict:
@@ -400,6 +428,12 @@ class VedicHoroscope:
                 "chara_mode": self.chara_mode,
                 "drig_school": self.drig_school,
                 "bhava_system": self.bhava_system,
+                "ephemeris_backend_requested": self.ephemeris_meta["backend_requested"],
+                "ephemeris_backend_used": self.ephemeris_meta["backend_used"],
+                "ephemeris_fallback_reason": self.ephemeris_meta["fallback_reason"],
+                "ephemeris_flags_used": self.ephemeris_meta["ephe_flags_used"],
+                "swisseph_wasm_spec": self.ephemeris_meta["swisseph_wasm_spec"],
+                "swisseph_wasm_version": self.ephemeris_meta["package_version"],
             },
             "ascendant": self.ascendant,
             "panchanga": self.panchanga,
@@ -458,6 +492,8 @@ class VedicHoroscope:
         lines.append(f"  Birth Date/Time : {self.birth_dt.strftime('%Y-%m-%d %H:%M:%S')} ({tz_label})")
         lines.append(f"  Birth Place     : {self.place} (Lat {self.latitude:.4f}, Lon {self.longitude:.4f})")
         lines.append(f"  Ayanamsa        : {self.ayanamsa_mode.title()} ({dms_str(self.ayanamsa_value)})")
+        ep_note = f" ({self.ephemeris_meta['fallback_reason'][:80]}...)" if self.ephemeris_meta.get("fallback_reason") else ""
+        lines.append(f"  Ephemeris       : {self.ephemeris_meta['backend_used']} [requested={self.ephemeris_meta['backend_requested']}]{ep_note}")
         lines.append(f"  Lagna (Asc)     : {self.ascendant['formatted']} | {self.ascendant['nakshatra']} Pada {self.ascendant['pada']}")
         lines.append(f"  Sunrise / Sunset: {self.panchanga['sunrise']} / {self.panchanga['sunset']} ({'Day' if self.panchanga['is_day_birth'] else 'Night'} Birth)")
         lines.append(f"  Avakhada        : Gana={self.avakhada['gana']}, Yoni={self.avakhada['yoni']}, Nadi={self.avakhada['nadi']}, Varna={self.avakhada['varna']}, Vashya={self.avakhada['vashya']}, Syllable={self.avakhada['name_syllable']}")

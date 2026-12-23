@@ -386,10 +386,15 @@ def compute_shadbala(
 
         sthana_bala = uchcha_bala + sapta_bala + ojha_bala + kendradi_bala + drek_bala
 
-        # --- 2. DIG BALA (Directional Strength, 0..60) ---
-        peak_h = DIGBALA_HOUSES[p]
-        zero_h = ((peak_h + 5) % 12) + 1
-        zero_cusp = norm360(asc_lon + (zero_h - 1) * 30.0)
+        # --- 2. DIG BALA (Exact BPHS Ch. 27 v.7 using actual Asc/IC/Dsc/MC cusps) ---
+        if p in ("Sun", "Mars"):
+            zero_cusp = norm360(mc_lon + 180.0)
+        elif p in ("Jupiter", "Mercury"):
+            zero_cusp = norm360(asc_lon + 180.0)
+        elif p in ("Moon", "Venus"):
+            zero_cusp = norm360(mc_lon)
+        else:  # Saturn
+            zero_cusp = norm360(asc_lon)
         dig_bala = abs(norm180(lon - zero_cusp)) / 3.0
 
         # --- 3. KALA BALA (Full BPHS Ch. 27 components) ---

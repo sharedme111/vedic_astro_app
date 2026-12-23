@@ -7,6 +7,7 @@ Based on PVR Part 3 (Ch. 25-26), Phaladeepika Ch. 23 & 26, and BPHS Vol. 2 Ch. 7
 import datetime
 from .constants import SIGNS, NAKSHATRAS, PLANETS_7, PLANETS_9
 from .ephemeris import datetime_to_jd, compute_all_planets, norm360, sign_dms_str
+from .swisseph_bridge import resolve_ephemeris
 from .ashtakavarga import kaksha_lord_for_degree
 
 GOCHARA_VEDHA = {
@@ -17,8 +18,8 @@ GOCHARA_VEDHA = {
     "Jupiter": {2: 12, 5: 4, 7: 3, 9: 10, 11: 8},
     "Venus":   {1: 8, 2: 7, 3: 1, 4: 10, 5: 9, 8: 5, 9: 11, 11: 6, 12: 3},
     "Saturn":  {3: 12, 6: 9, 11: 5},
-    "Rahu":    {3: 12, 6: 9, 11: 5},
-    "Ketu":    {3: 12, 6: 9, 11: 5},
+    "Rahu":    {3: 12, 6: 9, 10: 4, 11: 5},
+    "Ketu":    {3: 12, 6: 9, 10: 4, 11: 5},
 }
 VEDHA_EXEMPT_PAIRS = {("Sun", "Saturn"), ("Saturn", "Sun"), ("Moon", "Mercury"), ("Mercury", "Moon")}
 TARA_NAMES = [
@@ -53,7 +54,7 @@ def compute_latta(transit_planets: dict, natal_moon_lon: float) -> list:
     nak_span = 360.0 / 27.0
     janma_nak = min(26, max(0, int(norm360(natal_moon_lon) // nak_span)))
     rules = [("Sun", 12, 1), ("Mars", 3, 1), ("Jupiter", 6, 1), ("Saturn", 8, 1),
-             ("Mercury", 7, -1), ("Venus", 5, -1), ("Moon", 22, -1), ("Rahu", 9, -1)]
+             ("Mercury", 7, -1), ("Venus", 5, -1), ("Moon", 22, -1), ("Rahu", 8, -1)]
     out = []
     for p, offset, direction in rules:
         p_nak = min(26, max(0, int(norm360(transit_planets[p]["longitude"]) // nak_span)))
@@ -66,11 +67,13 @@ def compute_transits(
     natal_asc_sign: int, natal_planets: dict, ashtakavarga: dict,
     transit_dt: datetime.datetime = None, tz_offset: float = 5.5,
     ayanamsa_mode: str = "lahiri", true_node: bool = False,
+    ephemeris_backend: str = "builtin",
 ) -> dict:
     if transit_dt is None:
         transit_dt = datetime.datetime.now()
     jd = datetime_to_jd(transit_dt, tz_offset)
-    tr_planets, _ = compute_all_planets(jd, ayanamsa_mode, true_node=true_node)
+    ep_tr = resolve_ephemeris(jd, 0.0, 0.0, ayanamsa_mode=ayanamsa_mode, true_node=true_node, include_asc=False, backend=ephemeris_backend)
+    tr_planets = ep_tr["planets"]
     natal_moon_sign = natal_planets["Moon"]["sign_index"]
     natal_moon_lon = natal_planets["Moon"]["longitude"]
     nak_span = 360.0 / 27.0
@@ -123,6 +126,7 @@ def compute_transits(
     return {
         "date": transit_dt.strftime("%Y-%m-%d %H:%M"),
         "tz_offset": tz_offset,
+        "ephemeris_backend_used": ep_tr["backend_used"],
         "tara_bala": compute_tara_bala(natal_moon_lon, tr_planets["Moon"]["longitude"]),
         "sade_sati_status": ss_map.get(sat_hm, f"Not in Sade Sati or Dhaiya (Saturn in H{sat_hm} from Moon)"),
         "saturn_house_from_moon": sat_hm,

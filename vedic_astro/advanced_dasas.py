@@ -95,9 +95,14 @@ def compute_narayana_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: d
         elif mod == 1:
             prog_type, seq = "Shiva (Every 6th)", [(seed + i * 5 * step_dir) % 12 for i in range(12)]
         else:
+            # PVR Table 40 (pp. 234-235): all 36 progressions verified
             prog_type = "Vishnu (Trinal)"
-            starts = [0, 9, 6, 3] if step_dir == 1 else [0, 3, 6, 9]
-            seq = [(seed + step_dir * (st_off + t_off)) % 12 for st_off in starts for t_off in (0, 4, 8)]
+            anchor_step = -3 if step_dir == 1 else 3
+            trine_step = 4 if step_dir == 1 else -4
+            seq = [
+                (seed + q * anchor_step + t * trine_step) % 12
+                for q in range(4) for t in range(3)
+            ]
 
     cursor, periods = birth_dt, []
     for s in seq:
@@ -138,7 +143,7 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
             elif is_savya and ((s - prev_s) % 12) == 11:
                 gati = "Markati (Monkey)"
         if en > birth_dt:
-            periods.append({"sign": SIGNS[s], "years": yrs, "gati": gati, "start": max(cursor, birth_dt).strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+            periods.append({"sign": SIGNS[s], "sign_index": s, "years": yrs, "gati": gati, "start": max(cursor, birth_dt).strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
         cursor, prev_s = en, s
     return {
         "system": "Kalachakra Dasa",
@@ -160,40 +165,44 @@ def compute_sudasa(birth_dt: datetime.datetime, sree_lagna_lon: float, planets: 
         lord, fy = _rasi_dasa_years(s, planets)
         yrs = round(fy * rem, 2) if i == 0 else fy
         en = _add_years(cursor, yrs, year_days)
-        periods.append({"sign": SIGNS[s], "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        periods.append({"sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
         cursor = en
     return {"system": "Sudasa (Sree Lagna Wealth Dasa)", "sree_lagna": SIGNS[sl_sign], "periods": periods}
 
 
 def compute_drigdasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:
+    """
+    Compute Drigdasa verbatim per PVR Ch. 21.2 (pp. 267-270) & BPHS Vol. 2 Ch. 46 v.185-186:
+      - Anchors ALWAYS advance zodiacally: 9th house, 10th house, 11th house (3 groups x 4 = 12 periods).
+      - Each group starts with its anchor followed by the 3 signs receiving its Rasi Drishti,
+        ordered forward if THAT anchor is odd-footed or backward if THAT anchor is even-footed.
+    """
     seed = (asc_sign + 8) % 12
-    step = 1 if seed in ODD_FOOTED else -1
     seq = []
-    for off in (0, 1, 2, 3):
-        anc = (seed + step * off) % 12
-        if anc not in seq:
-            seq.append(anc)
-        asps = sorted(rasi_drishti_signs(anc), key=lambda x: ((x - anc) % 12) if step == 1 else ((anc - x) % 12))
-        for a in asps:
-            if a not in seq:
-                seq.append(a)
+    for off in (0, 1, 2):  # 9th, 10th, 11th houses
+        anc = (seed + off) % 12
+        anc_step = 1 if anc in ODD_FOOTED else -1
+        asps = sorted(rasi_drishti_signs(anc), key=lambda x: ((x - anc) % 12) if anc_step == 1 else ((anc - x) % 12))
+        seq.append(anc)
+        seq.extend(asps)
+
     cursor, periods = birth_dt, []
-    for s in seq[:12]:
+    for s in seq:
         lord, yrs = _rasi_dasa_years(s, planets)
         en = _add_years(cursor, yrs, year_days)
-        periods.append({"sign": SIGNS[s], "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        periods.append({"sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
         cursor = en
     return {"system": "Drigdasa (Spiritual Evolution)", "seed": SIGNS[seed], "periods": periods}
 
 
 def compute_shoola_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:
+    """Compute Shoola Dasa verbatim per PVR Ch. 23.2 (p. 281): stronger of 1st/7th, ALWAYS regular forward order, 9y each."""
     seed = _stronger_sign(asc_sign, (asc_sign + 6) % 12, planets)
-    step = 1 if seed in ODD_FOOTED else -1
     cursor, periods = birth_dt, []
     for i in range(12):
-        s = (seed + i * step) % 12
+        s = (seed + i) % 12
         en = _add_years(cursor, 9.0, year_days)
-        periods.append({"sign": SIGNS[s], "years": 9, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        periods.append({"sign": SIGNS[s], "sign_index": s, "years": 9, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
         cursor = en
     return {"system": "Shoola Dasa (108-Year Ayur Dasa)", "seed": SIGNS[seed], "periods": periods}
 

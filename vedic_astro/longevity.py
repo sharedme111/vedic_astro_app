@@ -84,30 +84,48 @@ def compute_longevity_and_marakas(
     haranas_applied = {}
     pinda_total = 0.0
 
+    # Precompute strongest planet per visible house (H7..H12) for BPHS Ch. 43 Vyayadi Harana rule
+    house_strongest = {}
+    for h_vis in range(7, 13):
+        occ = [q for q in PLANETS_7 if ((planets[q]["sign_index"] - asc_sign) % 12) + 1 == h_vis]
+        if occ:
+            house_strongest[h_vis] = min(
+                occ,
+                key=lambda q: abs(norm180(planets[q]["longitude"] - (PLANET_EXALTATION[q][0] * 30.0 + PLANET_EXALTATION[q][1]))),
+            )
+
     for p in PLANETS_7:
         ex_s, ex_d = PLANET_EXALTATION[p]
         ex_lon = ex_s * 30.0 + ex_d
-        dist_from_ex = abs(norm180(planets[p]["longitude"] - ex_lon))  # 0..180
-        yrs = max_pinda[p] * (1.0 - (dist_from_ex / 360.0))
-        notes = []
+        dist_from_ex = abs(norm180(planets[p]["longitude"] - ex_lon))
+        base_yrs = max_pinda[p] * (1.0 - (dist_from_ex / 360.0))
+        candidate_losses = []
 
-        # 1. Chakrapatha Harana (Houses 7..12)
+        # 1. Chakrapatha / Vyayadi Harana (Houses 7..12; only strongest planet in a multi-planet house)
         h_num = ((planets[p]["sign_index"] - asc_sign) % 12) + 1
-        if h_num in chakra_mal:
+        if h_num in chakra_mal and house_strongest.get(h_num) == p:
             loss = chakra_ben[h_num] if p in nat_benefics else chakra_mal[h_num]
-            yrs *= (1.0 - loss)
-            notes.append(f"Chakrapatha H{h_num} (-{loss*100:.1f}%)")
+            candidate_losses.append((loss, f"Chakrapatha H{h_num} (-{loss*100:.1f}%)"))
 
         # 2. Astangata Harana (combust -> -1/2, except Venus & Saturn per Brihat Jataka Ch. 7 v.4)
         if p not in ("Sun", "Venus", "Saturn") and check_combustion(p, planets)["combust"]:
-            yrs *= 0.5
-            notes.append("Astangata (-50%)")
+            candidate_losses.append((0.5, "Astangata (-50%)"))
 
         # 3. Satrukshetra Harana (natural enemy sign -> -1/3, except Mars per Brihat Jataka Ch. 7 v.2)
         sign_lord = SIGN_LORDS[planets[p]["sign_index"]]
         if p != "Mars" and sign_lord in NATURAL_ENEMIES.get(p, set()):
-            yrs *= (2.0 / 3.0)
-            notes.append("Satrukshetra (-33.3%)")
+            candidate_losses.append((1.0 / 3.0, "Satrukshetra (-33.3%)"))
+
+        # BPHS Ch. 43 (p. 424): If a planet attracts multiple Haranas, ONLY THE LARGEST single reduction applies
+        notes = []
+        if candidate_losses:
+            max_loss, max_label = max(candidate_losses, key=lambda x: x[0])
+            yrs = base_yrs * (1.0 - max_loss)
+            notes.append(max_label)
+            if len(candidate_losses) > 1:
+                notes.append("(BPHS Ch. 43: max single Harana applied)")
+        else:
+            yrs = base_yrs
 
         pinda_breakdown[p] = round(yrs, 2)
         if notes:

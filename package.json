@@ -1,0 +1,15 @@
+{
+  "name": "vedic-astro-app",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vedic Astrology (Jyotish) Python app with optional swisseph-wasm Node.js/Browser bridge",
+  "scripts": {
+    "inspect:swisseph": "node swisseph_bridge/inspect_api.mjs",
+    "check:swisseph": "node swisseph_bridge/compute.mjs --check",
+    "test:swisseph": "node swisseph_bridge/compute.mjs --self-test"
+  },
+  "dependencies": {
+    "swisseph-wasm": "^1.1.0"
+  }
+}

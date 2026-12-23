@@ -239,6 +239,7 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
         f"<td class='mono'>{vp['panchavargeeya_bala'][p]['uchcha']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['hadda']}</td>"
         f"<td class='mono'>{vp['panchavargeeya_bala'][p]['drekkana']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['navamsa']}</td>"
         f"<td class='mono'><b>{vp['panchavargeeya_bala'][p]['total']}</b></td>"
+        f"<td class='mono'>{vp.get('harsha_bala', {}).get(p, {}).get('total', 0)}/20</td>"
         f"<td><span class='badge {'ok' if vp['panchavargeeya_bala'][p]['total']>=10 else 'warn'}'>{_esc(vp['panchavargeeya_bala'][p]['status'])}</span></td></tr>"
         for p in PLANETS_7
     )
@@ -279,7 +280,7 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
         '</div>'
         '<div class="two-col">'
         f'<div class="chart-box">{vp_svg}</div>'
-        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>Total</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div>'
+        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>PVB</th><th>Harsha</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div>'
         '</div></div>'
         '<div class="two-col">'
         f'<div class="card"><h3>10 Key Tajaka Sahams</h3><table><thead><tr><th>Saham</th><th>Position</th><th>House</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div>'

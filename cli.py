@@ -9,7 +9,8 @@ Examples:
 
 import argparse
 import datetime
-from vedic_astro import VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, find_city, search_cities
+import json
+from vedic_astro import VedicHoroscope, WORLD_CITIES, DEFAULT_CHART, find_city, search_cities, get_swisseph_status
 from vedic_astro.ephemeris import parse_birth_datetime
 from web_app import render_html_report
 
@@ -29,6 +30,9 @@ def main():
     parser.add_argument("--place", default="", help="Custom place label")
     parser.add_argument("--ayanamsa", default="lahiri", choices=["lahiri", "raman", "kp", "fagan_bradley"])
     parser.add_argument("--true-node", action="store_true", help="Use True Rahu/Ketu instead of Mean Nodes")
+    parser.add_argument("--ephemeris", default="auto", choices=["auto", "swisseph_wasm", "builtin"], help="Ephemeris backend (auto prefers swisseph-wasm if installed)")
+    parser.add_argument("--ephemeris-status", action="store_true", help="Print swisseph-wasm availability and setup instructions")
+    parser.add_argument("--external-ephemeris", dest="ext_ephem", default=None, metavar="JSON_FILE", help="Load precomputed swisseph-wasm JSON output from file")
     parser.add_argument("--av-school", default="parasara", choices=["parasara", "phaladeepika"], help="Ashtakavarga BAV school")
     parser.add_argument("--chara-mode", default="parasara", choices=["parasara", "knrao"], help="Chara Dasa calculation mode")
     parser.add_argument("--drig-school", default="bphs", choices=["bphs", "standard"], help="Shadbala Drig Bala convention")
@@ -44,6 +48,15 @@ def main():
     parser.add_argument("--list-cities", nargs="?", const="", metavar="QUERY", help="List built-in WORLD_CITIES (optionally filtered by QUERY)")
     args = parser.parse_args()
 
+    if args.ephemeris_status:
+        print(json.dumps(get_swisseph_status(), indent=2))
+        return
+
+    ext_ephem = None
+    if args.ext_ephem:
+        with open(args.ext_ephem, encoding='utf-8') as ef:
+            ext_ephem = json.load(ef)
+
     if args.list_cities is not None:
         matches = search_cities(args.list_cities, limit=len(WORLD_CITIES))
         print(f"WORLD_CITIES ({len(matches)} match(es)):")
@@ -57,6 +70,7 @@ def main():
             ayanamsa=args.ayanamsa, true_node=args.true_node,
             ashtakavarga_school=args.av_school, chara_mode=args.chara_mode,
             drig_school=args.drig_school, bhava_system=args.bhava_system,
+            ephemeris_backend=args.ephemeris, external_ephemeris=ext_ephem,
         )
     else:
         dc = DEFAULT_CHART
@@ -115,6 +129,8 @@ def main():
             chara_mode=args.chara_mode,
             drig_school=args.drig_school,
             bhava_system=args.bhava_system,
+            ephemeris_backend=args.ephemeris,
+            external_ephemeris=ext_ephem,
         )
 
     if args.guide:

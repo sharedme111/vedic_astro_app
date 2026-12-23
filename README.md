@@ -52,7 +52,32 @@ python -m unittest discover -s tests -v
 ```
 
 
+
+## Using `"swisseph-wasm": "^1.1.0"` (Optional High-Precision Backend)
+
+`swisseph-wasm` is a Node.js / Browser WebAssembly npm package. This Python app integrates with it in two clean ways without breaking zero-dependency pure-Python execution:
+
+1. **Node.js Subprocess Bridge (automatic in `ephemeris_backend="auto"` mode):**
+   ```bash
+   # Requires Node.js v18+
+   npm install                 # Installs "swisseph-wasm": "^1.1.0" from package.json
+   npm run inspect:swisseph    # Inspect exact exported API methods/constants
+   npm run test:swisseph       # Verify live Swiss Ephemeris JSON output on Dishant's birth moment
+   python web_app.py --open    # Automatically detects and uses swisseph-wasm!
+   ```
+   Or force strict mode / inspect status via CLI:
+   ```bash
+   python cli.py --ephemeris-status
+   python cli.py --default --ephemeris swisseph_wasm
+   ```
+2. **Browser / External JSON Injection (`POST /api/chart/external`):**
+   Use `swisseph_bridge/browser_client.example.mjs` in a Vite/Next.js/ESM frontend, or pipe JSON output from any Swiss Ephemeris runner into `python cli.py --default --external-ephemeris out.json`.
+
+> If Node.js or `node_modules/swisseph-wasm` is not present, `auto` mode transparently falls back to the built-in pure-Python ephemeris and reports the exact `ephemeris_fallback_reason` in `meta`, the CLI header, and `/api/ephemeris/status`.
+
 ## Version History
+- **v2.0.0**: Full verbatim verification audit across all 7 classical PDFs (*BPHS* Vols. 1–2, *PVR Narasimha Rao*, *Phaladeepika*, *Brihat Jataka*, *B.V. Raman* Vols. 1–2) fixing 12 subtle rule discrepancies: exact *BPHS* Ch. 27 v.7 **Digbala** (actual IC/MC cusps), *PVR* Table 72 **Hadda Lords** (Gemini Venus/Jupiter), *PVR* Table 73 **Triraasi Night Lords** (`Sg/Cp/Aq/Pi`), *PVR* Ch. 28.4 **Panchavargeeya Bala** exact weights + **Harsha Bala** (Ch. 28.3), *PVR* Table 74 **Sahams** (`Mitra`, `Putra` night reversal, `Rajya`), *PVR* Ch. 30.3 **Mudda Dasa** natal Moon Nakshatra balance fraction, *PVR* Table 40 **Narayana Dasa** backward Dual-sign Vishnu progression (all 36 sequences verified), *PVR* Ch. 21.2 **Drigdasa** (`9th -> 10th -> 11th` zodiacal 3×4 groups with per-anchor parity), *PVR* Ch. 23.2 **Shoola Dasa** (always forward zodiacal), *Phaladeepika* Ch. 23/26 **Rahu Latta (`8th`) & Rahu/Ketu Gochara (`H3,6,10,11`)**, and *BPHS* Ch. 43 **Pindayurdaya max-single-Harana + strongest-in-house Vyayadi rule**.
+- **v1.9.0**: Added **`"swisseph-wasm": "^1.1.0"`** integration via `package.json`, adaptive Node.js bridge (`swisseph_bridge/compute.mjs`, `inspect_api.mjs`, `browser_client.example.mjs`), Python bridge (`vedic_astro/swisseph_bridge.py`), `ephemeris_backend` (`auto` / `swisseph_wasm` / `builtin`) & `external_ephemeris` injection in `VedicHoroscope`, `GET /api/ephemeris/status`, `POST /api/chart/external`, Web UI Ephemeris Engine selector & honest active-engine badge, and CLI flags (`--ephemeris`, `--ephemeris-status`, `--external-ephemeris`).
 - **v1.8.0**: Verbatim book-logic audit fixes & **Genuine Unfiltered Astrologer Engine** (`vedic_astro/candid_analysis.py`): fixed **Kalachakra Dasa** to include all 4 exact *PVR* Tables 44–47 sub-groups (`Savya-1`, `Savya-2`, `Apasavya-1`, `Apasavya-2`); fixed **Bhava Bala** to exact *BPHS* Ch. 27 v.26–31 (Cancer grouped with Scorpio, continuous longitudinal Digbala, occupancy & rising bonuses); fixed **Shattrimshatsama Dasa** applicability & added the remaining 3 *BPHS* Ch. 46 conditional Dasas (**Dwadashottari 112y**, **Panchottari 105y**, **Shashtihayani 60y** — all 8 complete); added **Pranapada** *BPHS* Ch. 3 v.74 verdict; added unfiltered **Badhaka/Badhakesh**, **Mrityu Bhaga**, **Gandanta**, **22nd Drekkana (Khara) & 64th Navamsa**, **Balarishta / Dina-Mrityu / Dina-Roga & Arishta Bhanga**, **Phaladeepika Ch. 18 Conjunctions**, **6-Pillar Unfiltered Life Diagnosis (Pros + Hard Truths)**, **BPHS Ch. 3–4 / Phaladeepika Ch. 1–2, 14 Sign & Planet Encyclopedias**, expandable **Chara Antardasas**, `cli.py --candid`, and `/api/candid`.
 - **v1.7.0**: Completed all remaining classical textbook modules & achieved `160/160` AstroSage Shodashvarga parity: Schlyter/Meeus mutual Jupiter–Saturn perturbations (`~1'` accuracy); exact *BPHS* Ch. 27 *Chesta Kendra*; configurable school toggles (`Ashtakavarga: Parasara vs Phaladeepika/AstroSage`, `Chara Dasa: Parasara vs K.N. Rao`, `Shadbala Drig: BPHS vs Standard`, `Bhava Chalit: Sripati vs Equal`); new modules for **Bhava Chalit & Bhava Bala**, **Ishta/Kashta Phala**, **Vaiseshikamsa (Varga Bheda)**, **Lajjitadi Avasthas**, **Gochara Transits + Vedha + Kaksha + Latta + Tara Bala + 100-Yr Sade Sati Timeline**, **Tajaka Varshaphal** (Solar Return, Muntha, Varsheshwara, Panchavargeeya Bala, 10 Sahams, Tajaka Yogas, Mudda & Patyayini Dasas), **Narayana / Kalachakra / Sudasa / Drigdasa / Shoola / Conditional Nakshatra Dasas + Sudarshana Chakra 3-ring SVG**, **36-Point Ashtakoota Marriage Matching + Avakhada & Tara Chakra**, **144 Bhava-Lord-in-House Effects**, **Classical Remedies (Upaya) & Karakamsa/Ishta Devata**, **Daily Muhurta (Rahu Kalam, Abhijit, Choghadiya)**, **Birth-Time Rectification Sensitivity**, **Pranapada/Indu/Varnada Lagnas & all 5 Kalavelas**, **Kalsarpa + full Nabhasa/BPHS Ch.36 Yogas**, and **Amsayurdaya/Naisargayurdaya**.
 - **v1.6.0**: Fixed the root cause of stale old-theme rendering on port `8080` (upgraded to `ThreadingHTTPServer`, disabled Windows `SO_REUSEADDR` double-binding via `SO_EXCLUSIVEADDRUSE`, added `/api/health` + `/api/shutdown` + automatic replacement of stale older Vedic Astrology servers holding port `8080`); replaced clipped CSS table-header tooltips with a viewport-clamped floating tooltip; added shared `parse_birth_datetime()` fixing `H:MM:SS` & fractional seconds in CLI/Web; upgraded `search_cities()` to tokenized multi-word matching; added strict URL parameter validation (`style`, `ayanamsa`, `gender`); fixed trailing slash on out-of-range Dasas; added active tab persistence & live coordinate summary updates; upgraded `Nathonnatha Bala` to use true local solar noon and proportional SVG font scaling on 270px Varga charts.
