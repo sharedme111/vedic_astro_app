@@ -789,6 +789,7 @@ def render_html_report(
         )
 
     lon_tp = d["longevity"]["three_pairs"]
+    lon_sy = d["longevity"].get("synthesized", {})
     func = d["interpretations"]["functional_nature"]
     tz_disp = f"{meta['tz_name']} (UTC{meta['tz_offset']:+.2f})" if meta.get("tz_name") else f"UTC{meta['tz_offset']:+.2f}"
     ep_used = meta.get("ephemeris_backend_used", "builtin")
@@ -976,7 +977,8 @@ def render_html_report(
         f'<div id="t-interp" class="tab-pane"><div class="card">{_guide_banner("interp")}<h3>Ascendant, Functional Nature &amp; Longevity</h3>'
         f'<p style="margin-top:0"><b>{_esc(d["interpretations"]["ascendant_profile"])}</b></p>'
         f'<p style="font-size:13.5px"><b>Functional Benefics:</b> {_esc(", ".join(func["benefics"])) or "None"} &bull; <b>Yogakaraka:</b> {_esc(", ".join(func["yogakaraka"])) or "None"} &bull; <b>Functional Malefics:</b> {_esc(", ".join(func["malefics"])) or "None"} &bull; <b>{_tip("Marakas", "maraka")}:</b> {_esc(", ".join(d["longevity"]["marakas"]["all_marakas"]))}</p>'
-        f'<p style="font-size:13.5px;margin-bottom:0"><b>Three-Pairs Longevity:</b> {_esc(lon_tp["compartment"])} ({_esc(lon_tp["range"])}) &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs &bull; <b>Amsayurdaya:</b> {d["longevity"]["amsayurdaya_estimate"]["total_years"]} yrs &bull; <b>Naisargayurdaya:</b> {d["longevity"]["naisargayurdaya_estimate"]["total_years"]} yrs</p></div>'
+        f'<p style="font-size:13.5px;margin-bottom:4px"><b>Synthesized Longevity:</b> {_esc(lon_sy.get("compartment", lon_tp["compartment"]))} ({_esc(lon_sy.get("range", lon_tp["range"]))}) &bull; <b>Three-Pairs:</b> {_esc(lon_tp["compartment"])} &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs &bull; <b>Amsayurdaya:</b> {d["longevity"]["amsayurdaya_estimate"]["total_years"]} yrs &bull; <b>Naisargayurdaya:</b> {d["longevity"]["naisargayurdaya_estimate"]["total_years"]} yrs</p>'
+        f'<p class="muted" style="font-size:12px;margin:0">Primary Method: <b>{_esc(lon_sy.get("primary_method", "Pindayurdaya"))}</b> &mdash; {_esc(lon_sy.get("explanation", ""))}</p></div>'
         f'<div class="card"><h3>Systematic 12-House Judgment</h3><div class="two-col">{house_cards}</div></div></div>'
         f'<div id="t-candid" class="tab-pane">{candid_tab_html}</div>'
         f'<div id="t-transits" class="tab-pane">{transits_tab_html}</div>'

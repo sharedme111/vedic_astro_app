@@ -50,7 +50,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.3.1) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.3.2) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -335,6 +335,7 @@ class VedicHoroscope:
         self.longevity = compute_longevity_and_marakas(
             self.asc_sign, self.planets, self.special_lagnas,
             asc_lon=self.ascendant["longitude"],
+            shadbala=self.shadbala,
         )
 
         # 9. Interpretations, 144 Bhava-Lord-in-House Effects & Classical Remedies
@@ -579,7 +580,8 @@ class VedicHoroscope:
 
         tp = self.longevity["three_pairs"]
         lines.append("--- LONGEVITY & 12-HOUSE JUDGMENT ---")
-        lines.append(f"  Three Pairs: {tp['compartment']} ({tp['range']}) | Pindayu: {self.longevity['pindayurdaya_estimate']['total_years']}y | Amsayu: {self.longevity['amsayurdaya_estimate']['total_years']}y | Naisargayu: {self.longevity['naisargayurdaya_estimate']['total_years']}y")
+        sy = self.longevity["synthesized"]
+        lines.append(f"  Synthesized: {sy['compartment']} ({sy['range']}) | Three Pairs: {tp['compartment']} (Raw: {tp['raw_compartment']}, Kaksha {tp['kaksha_adjustment']:+d}) | Pindayu: {self.longevity['pindayurdaya_estimate']['total_years']}y | Amsayu: {self.longevity['amsayurdaya_estimate']['total_years']}y | Naisargayu: {self.longevity['naisargayurdaya_estimate']['total_years']}y")
         for hj in self.interpretations["house_judgments"]:
             lines.append(f"  House {hj['house']:>2} ({hj['bhava_name']}): {hj['summary']}")
         lines.append("=" * 78)

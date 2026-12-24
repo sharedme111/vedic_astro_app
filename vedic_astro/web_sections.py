@@ -91,10 +91,18 @@ def build_strengths_extras_html(d: dict, tip_fn) -> str:
 def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
     """Narayana, Kalachakra, Sudasa, Drigdasa, Shoola, Conditional Dasas, and Sudarshana Chakra SVG."""
     nd = d["narayana_dasa"]
-    nd_rows = "".join(
-        f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
-        for p in nd["periods"]
-    )
+    nd_row_list = []
+    for p in nd["periods"] + nd.get("second_cycle", []):
+        c2_tag = ' <span class="muted">(C2)</span>' if p.get("cycle") == 2 else ""
+        n_ads = p.get("antardasas") or []
+        ad_html = ""
+        if n_ads:
+            ad_items = " &bull; ".join(f"<b>{_esc(a['sign'][:3])}</b> ({a['start']}..{a['end']})" for a in n_ads)
+            ad_html = f'<details class="sub-details"><summary class="muted">Antardasas ({len(n_ads)})</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
+        nd_row_list.append(
+            f"<tr><td><b>{_esc(p['sign'])}</b>{c2_tag}{ad_html}</td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        )
+    nd_rows = "".join(nd_row_list)
     kcd = d["kalachakra_dasa"]
     kcd_row_list = []
     for p in kcd["periods"]:
@@ -111,10 +119,18 @@ def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
         f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
         for p in d["sudasa"]["periods"]
     )
-    drig_rows = "".join(
-        f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
-        for p in d["drigdasa"]["periods"]
-    )
+    drig_row_list = []
+    for p in d["drigdasa"]["periods"] + d["drigdasa"].get("second_cycle", []):
+        c2_tag = ' <span class="muted">(C2)</span>' if p.get("cycle") == 2 else ""
+        d_ads = p.get("antardasas") or []
+        ad_html = ""
+        if d_ads:
+            ad_items = " &bull; ".join(f"<b>{_esc(a['sign'][:3])}</b> ({a['start']}..{a['end']})" for a in d_ads)
+            ad_html = f'<details class="sub-details"><summary class="muted">Antardasas ({len(d_ads)})</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
+        drig_row_list.append(
+            f"<tr><td><b>{_esc(p['sign'])}</b>{c2_tag}{ad_html}</td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        )
+    drig_rows = "".join(drig_row_list)
     shoola_rows = "".join(
         f"<tr><td><b>{_esc(p['sign'])}</b></td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
         for p in d["shoola_dasa"]["periods"]

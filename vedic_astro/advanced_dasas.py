@@ -78,7 +78,54 @@ def _rasi_dasa_years(s: int, planets: dict) -> tuple:
     return lord, yrs
 
 
+def _rasi_antardasas(
+    dasa_sign: int,
+    yrs: float,
+    start_dt: datetime.datetime,
+    planets: dict,
+    year_days: float = 365.2425,
+    narayana_mode: bool = False,
+) -> list:
+    """
+    Compute 12 equal Antardasas (each yrs/12 years = yrs months) for a Rasi Dasa period:
+      - Narayana Dasa (PVR Ch. 18.3): starts from the sign occupied by the lord of the
+        stronger of (dasa_sign, 7th from dasa_sign); direction follows stronger sign's parity.
+      - Drigdasa (PVR Ch. 21): starts from dasa_sign; direction follows dasa_sign's parity.
+    """
+    if yrs <= 0:
+        return []
+    if narayana_mode:
+        strong_s = _stronger_sign(dasa_sign, (dasa_sign + 6) % 12, planets)
+        strong_lord = stronger_co_lord(strong_s, planets)
+        ad_start_sign = planets[strong_lord]["sign_index"]
+        ad_step = 1 if strong_s in ODD_FOOTED else -1
+    else:
+        ad_start_sign = dasa_sign
+        ad_step = 1 if dasa_sign in ODD_FOOTED else -1
+
+    ad_days = (yrs / 12.0) * year_days
+    cur = start_dt
+    ads = []
+    for k in range(12):
+        ad_s = (ad_start_sign + k * ad_step) % 12
+        ad_en = cur + datetime.timedelta(days=ad_days)
+        ads.append({
+            "sign": SIGNS[ad_s],
+            "sign_index": ad_s,
+            "start": cur.strftime("%Y-%m-%d"),
+            "end": ad_en.strftime("%Y-%m-%d"),
+        })
+        cur = ad_en
+    return ads
+
+
 def compute_narayana_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:
+    """
+    Compute full 2-cycle (144-year) Narayana Dasa with Antardasas verbatim per PVR Ch. 18 (Table 40):
+      - Cycle 1 (`periods`): 12 signs with computed lengths (1..12y).
+      - Cycle 2 (`second_cycle`): same sequence with complementary lengths (12 - cycle1_years),
+        skipping signs that already ran 12 years in Cycle 1.
+    """
     seed = _stronger_sign(asc_sign, (asc_sign + 6) % 12, planets)
     step_dir = 1 if ((seed + 8) % 12) in ODD_FOOTED else -1
     sat_in, ketu_in = (planets["Saturn"]["sign_index"] == seed), (planets["Ketu"]["sign_index"] == seed)
@@ -95,7 +142,6 @@ def compute_narayana_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: d
         elif mod == 1:
             prog_type, seq = "Shiva (Every 6th)", [(seed + i * 5 * step_dir) % 12 for i in range(12)]
         else:
-            # PVR Table 40 (pp. 234-235): all 36 progressions verified
             prog_type = "Vishnu (Trinal)"
             anchor_step = -3 if step_dir == 1 else 3
             trine_step = 4 if step_dir == 1 else -4
@@ -108,9 +154,36 @@ def compute_narayana_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: d
     for s in seq:
         lord, yrs = _rasi_dasa_years(s, planets)
         en = _add_years(cursor, yrs, year_days)
-        periods.append({"sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        periods.append({
+            "sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "cycle": 1,
+            "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d"),
+            "antardasas": _rasi_antardasas(s, yrs, cursor, planets, year_days, narayana_mode=True),
+        })
         cursor = en
-    return {"system": "Narayana Dasa (Rasi)", "seed": SIGNS[seed], "progression": prog_type, "direction": "Forward" if step_dir == 1 else "Backward", "periods": periods}
+
+    # Cycle 2 (PVR Ch. 18.2.2: 12 - cycle1_years so Cycle 1 + Cycle 2 = 144 years)
+    second_cycle = []
+    for p1 in periods:
+        yrs2 = 12 - p1["years"]
+        if yrs2 <= 0:
+            continue
+        s = p1["sign_index"]
+        en = _add_years(cursor, yrs2, year_days)
+        second_cycle.append({
+            "sign": p1["sign"], "sign_index": s, "lord": p1["lord"], "years": yrs2, "cycle": 2,
+            "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d"),
+            "antardasas": _rasi_antardasas(s, yrs2, cursor, planets, year_days, narayana_mode=True),
+        })
+        cursor = en
+
+    return {
+        "system": "Narayana Dasa (Rasi)",
+        "seed": SIGNS[seed],
+        "progression": prog_type,
+        "direction": "Forward" if step_dir == 1 else "Backward",
+        "periods": periods,
+        "second_cycle": second_cycle,
+    }
 
 
 def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_days: float = 365.2425) -> dict:
@@ -191,10 +264,10 @@ def compute_sudasa(birth_dt: datetime.datetime, sree_lagna_lon: float, planets: 
 
 def compute_drigdasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:
     """
-    Compute Drigdasa verbatim per PVR Ch. 21.2 (pp. 267-270) & BPHS Vol. 2 Ch. 46 v.185-186:
+    Compute full 2-cycle (144-year) Drigdasa with Antardasas verbatim per PVR Ch. 21.2 (pp. 267-270)
+    & BPHS Vol. 2 Ch. 46 v.185-186:
       - Anchors ALWAYS advance zodiacally: 9th house, 10th house, 11th house (3 groups x 4 = 12 periods).
-      - Each group starts with its anchor followed by the 3 signs receiving its Rasi Drishti,
-        ordered forward if THAT anchor is odd-footed or backward if THAT anchor is even-footed.
+      - Cycle 2 (`second_cycle`) repeats with complementary (12 - cycle1_years) durations.
     """
     seed = (asc_sign + 8) % 12
     seq = []
@@ -209,9 +282,33 @@ def compute_drigdasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, 
     for s in seq:
         lord, yrs = _rasi_dasa_years(s, planets)
         en = _add_years(cursor, yrs, year_days)
-        periods.append({"sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+        periods.append({
+            "sign": SIGNS[s], "sign_index": s, "lord": lord, "years": yrs, "cycle": 1,
+            "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d"),
+            "antardasas": _rasi_antardasas(s, yrs, cursor, planets, year_days, narayana_mode=False),
+        })
         cursor = en
-    return {"system": "Drigdasa (Spiritual Evolution)", "seed": SIGNS[seed], "periods": periods}
+
+    second_cycle = []
+    for p1 in periods:
+        yrs2 = 12 - p1["years"]
+        if yrs2 <= 0:
+            continue
+        s = p1["sign_index"]
+        en = _add_years(cursor, yrs2, year_days)
+        second_cycle.append({
+            "sign": p1["sign"], "sign_index": s, "lord": p1["lord"], "years": yrs2, "cycle": 2,
+            "start": cursor.strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d"),
+            "antardasas": _rasi_antardasas(s, yrs2, cursor, planets, year_days, narayana_mode=False),
+        })
+        cursor = en
+
+    return {
+        "system": "Drigdasa (Spiritual Evolution)",
+        "seed": SIGNS[seed],
+        "periods": periods,
+        "second_cycle": second_cycle,
+    }
 
 
 def compute_shoola_dasa(birth_dt: datetime.datetime, asc_sign: int, planets: dict, year_days: float = 365.2425) -> dict:

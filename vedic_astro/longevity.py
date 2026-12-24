@@ -10,7 +10,7 @@ from .constants import (
 )
 from .ephemeris import norm360, norm180
 from .vargas import varga_sign
-from .strengths import check_combustion
+from .strengths import check_combustion, graha_drishti_houses
 
 
 def _pair_category(mod1: str, mod2: str) -> str:
@@ -30,6 +30,7 @@ def compute_longevity_and_marakas(
     planets: dict,
     special_lagnas: dict,
     asc_lon: float = None,
+    shadbala: dict = None,
 ) -> dict:
     """
     1. Method of Three Pairs (Lagna Lord & 8th Lord; Moon & Saturn; Lagna & Hora Lagna)
@@ -51,19 +52,58 @@ def compute_longevity_and_marakas(
     m_p3 = _pair_category(SIGN_MODALITIES[asc_sign], SIGN_MODALITIES[hl_sign])
 
     votes = [m_p1, m_p2, m_p3]
+    _LEVELS = [
+        ("Alpayu (Short Life)", "0 - 36 years"),
+        ("Madhyayu (Medium Life)", "36 - 72 years"),
+        ("Purnayu (Long Life)", "72 - 108 years"),
+    ]
+    _VOTE_TO_IDX = {"Short": 0, "Medium": 1, "Long": 2}
     if votes.count("Long") >= 2:
-        span, yrs_range = "Purnayu (Long Life)", "72 - 108 years"
+        raw_idx = 2
     elif votes.count("Medium") >= 2:
-        span, yrs_range = "Madhyayu (Medium Life)", "36 - 72 years"
+        raw_idx = 1
     elif votes.count("Short") >= 2:
-        span, yrs_range = "Alpayu (Short Life)", "0 - 36 years"
+        raw_idx = 0
     else:
-        mapping = {
-            "Long": ("Purnayu (Long Life)", "72 - 108 years"),
-            "Medium": ("Madhyayu (Medium Life)", "36 - 72 years"),
-            "Short": ("Alpayu (Short Life)", "0 - 36 years"),
-        }
-        span, yrs_range = mapping[m_p3]
+        raw_idx = _VOTE_TO_IDX[m_p3]
+    raw_span, raw_range = _LEVELS[raw_idx]
+
+    # Classical Kaksha Vriddhi (Compartment Upgrade) & Kaksha Hrasa (Downgrade) — PVR Ch. 14 / BPHS Ch. 43
+    p_houses = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_7}
+    moon_sun_diff_pre = norm360(planets["Moon"]["longitude"] - planets["Sun"]["longitude"])
+    nat_ben_pre = {"Jupiter", "Venus", "Mercury"} | ({"Moon"} if moon_sun_diff_pre < 180.0 else set())
+
+    vriddhi_reasons = []
+    hrasa_reasons = []
+
+    jup_s = planets["Jupiter"]["sign_index"]
+    jup_h = p_houses["Jupiter"]
+    jup_good = (PLANET_DEBILITATION["Jupiter"][0] != jup_s) and (not check_combustion("Jupiter", planets)["combust"])
+    if jup_h in (1, 4, 7, 10) and jup_good:
+        vriddhi_reasons.append(f"Unafflicted Jupiter occupies Kendra House {jup_h} ({SIGNS[jup_s]}) — classical Kaksha Vriddhi")
+
+    l1_s = planets[l1]["sign_index"]
+    l1_h = p_houses[l1]
+    l1_strong = (PLANET_EXALTATION[l1][0] == l1_s or l1_s in PLANET_OWN_SIGNS.get(l1, [])) and (not check_combustion(l1, planets)["combust"])
+    if l1_strong and l1_h in (1, 4, 7, 10):
+        vriddhi_reasons.append(f"Strong Lagna lord {l1} (Own/Exalted) in Kendra House {l1_h} — classical Kaksha Vriddhi")
+
+    # Kaksha Hrasa: Lagna lord debilitated/combust in Dusthana (6/8/12) + malefic in Lagna/H8 without Jupiter aspect
+    l1_weak = (PLANET_DEBILITATION[l1][0] == l1_s or check_combustion(l1, planets)["combust"]) and l1_h in (6, 8, 12)
+    mal_in_1_or_8 = [p for p in ("Sun", "Mars", "Saturn") if p_houses[p] in (1, 8)]
+    jup_asps_1 = (jup_h == 1) or (1 in graha_drishti_houses("Jupiter", jup_h))
+    if l1_weak and mal_in_1_or_8 and not jup_asps_1:
+        hrasa_reasons.append(f"Weak Lagna lord {l1} in H{l1_h} with malefic(s) {', '.join(mal_in_1_or_8)} in H1/H8 and no Jupiter shield — Kaksha Hrasa")
+
+    kaksha_shift = 0
+    if vriddhi_reasons and not hrasa_reasons:
+        kaksha_shift = 1
+    elif hrasa_reasons and not vriddhi_reasons:
+        kaksha_shift = -1
+
+    adj_idx = max(0, min(2, raw_idx + kaksha_shift))
+    span, yrs_range = _LEVELS[adj_idx]
+    kaksha_reasons = vriddhi_reasons + hrasa_reasons
 
     # Maraka planets (2nd & 7th house lords & occupants)
     l2 = SIGN_LORDS[(asc_sign + 1) % 12]
@@ -208,13 +248,59 @@ def compute_longevity_and_marakas(
 
     saura_factor = 0.9856034
 
+    # 8. Primary Mathematical Method Selection (BPHS Ch. 43: Sun->Pindayu, Lagna/Lagna-lord->Amsayu, Moon->Naisargayu)
+    #    & Synthesized Longevity Verdict combining Three-Pairs (+ Kaksha Vriddhi) with Pindayurdaya
+    if shadbala:
+        s_sun = shadbala["Sun"]["strength_ratio"]
+        s_moon = shadbala["Moon"]["strength_ratio"]
+        s_l1 = shadbala[l1]["strength_ratio"]
+        best_pillar, primary_method, primary_years = max(
+            [
+                (s_sun, "Pindayurdaya (Sun strongest)", round(gross_total * saura_factor, 2)),
+                (s_l1, f"Amsayurdaya (Lagna lord {l1} strongest)", round(amsa_total * saura_factor, 2)),
+                (s_moon, "Naisargayurdaya (Moon strongest)", round(naisarga_total * saura_factor, 2)),
+            ],
+            key=lambda x: x[0],
+        )
+    else:
+        primary_method = "Pindayurdaya (default)"
+        primary_years = round(gross_total * saura_factor, 2)
+
+    # Synthesized compartment: if adjusted Three-Pairs is below Purnayu while Pindayurdaya >= 72y AND a Kaksha Vriddhi
+    # pillar is active (e.g. P.V. Narasimha Rao: Alpayu -> Madhyayu via Own-sign H10 Lagna lord, Pindayu 80+y), note upward pull!
+    synth_idx = adj_idx
+    synth_note_parts = []
+    if kaksha_shift > 0:
+        synth_note_parts.append(f"Upgraded from {raw_span} via Kaksha Vriddhi ({'; '.join(vriddhi_reasons)}).")
+    elif kaksha_shift < 0:
+        synth_note_parts.append(f"Downgraded from {raw_span} via Kaksha Hrasa ({'; '.join(hrasa_reasons)}).")
+    if synth_idx < 2 and gross_total >= 72.0 and (vriddhi_reasons or (synth_idx == 1 and primary_years >= 72.0)):
+        synth_idx = 2
+        synth_note_parts.append(
+            f"Primary mathematical longevity ({primary_method}: {primary_years:.1f}y Saura; Pindayu {gross_total:.1f}y) lifts compartment into Purnayu (Long Life)."
+        )
+    synth_span, synth_range = _LEVELS[synth_idx]
+    if not synth_note_parts:
+        synth_note_parts.append(f"Three-Pairs ({span}) and mathematical estimates (Pindayu {gross_total:.1f}y, Amsayu {amsa_total:.1f}y, Naisargayu {naisarga_total:.1f}y) align.")
+
     return {
         "three_pairs": {
             "pair_1_lagna_8th_lords": {"planets": [l1, l8], "indication": m_p1},
             "pair_2_moon_saturn":     {"planets": ["Moon", "Saturn"], "indication": m_p2},
             "pair_3_lagna_hora":      {"points": ["Ascendant", "Hora Lagna"], "indication": m_p3},
+            "raw_compartment": raw_span,
+            "raw_range": raw_range,
+            "kaksha_adjustment": kaksha_shift,
+            "kaksha_reasons": kaksha_reasons,
             "compartment": span,
             "range": yrs_range,
+        },
+        "synthesized": {
+            "compartment": synth_span,
+            "range": synth_range,
+            "primary_method": primary_method,
+            "primary_saura_years": primary_years,
+            "explanation": " ".join(synth_note_parts),
         },
         "marakas": {
             "lord_2nd": l2,

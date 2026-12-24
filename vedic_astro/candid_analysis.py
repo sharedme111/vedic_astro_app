@@ -419,7 +419,7 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
     h8_sav = av["sav_by_house"][8]
     health_pros = [
         f"Lagna Lord {l1} sits in H{planets[l1]['house']} ({planets[l1]['sign']}, {planets[l1]['dignity']}) with {shadbala[l1]['strength_ratio']:.2f}x Shadbala.",
-        f"Three-Pairs Longevity indicates {chart_dict['longevity']['three_pairs']['compartment']} ({chart_dict['longevity']['three_pairs']['range']}).",
+        f"Synthesized Longevity indicates {chart_dict['longevity'].get('synthesized', chart_dict['longevity']['three_pairs'])['compartment']} ({chart_dict['longevity'].get('synthesized', chart_dict['longevity']['three_pairs'])['range']}); Three-Pairs={chart_dict['longevity']['three_pairs']['compartment']} (Pindayu {chart_dict['longevity']['pindayurdaya_estimate']['total_years']}y).",
     ]
     health_cons = []
     if weak_planets:

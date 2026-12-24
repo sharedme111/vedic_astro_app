@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.3.1")
+        self.assertEqual(__version__, "2.3.2")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.3.1")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.3.2")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.3.1")
+                self.assertEqual(health["version"], "2.3.2")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.3.1", body)
+                self.assertIn("v2.3.2", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.3.1", body)
+                self.assertIn("v2.3.2", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.3.1", body)
+                self.assertIn("v2.3.2", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1621,6 +1621,83 @@ class TestVedicAstroApp(unittest.TestCase):
         page_dir = render_html_report(c_dir, chart_style="north", embed_form=False)
         self.assertIn(">Direct Node</span>", page_dir)
         self.assertEqual(page_dir.count(">Retro (Node)</span>"), 0)
+
+
+
+    # --- v2.3.2 Narayana & Drigdasa Cycle 2 + Antardasas & Kaksha Vriddhi Synthesized Longevity Tests ---
+
+    def test_v232_narayana_and_drigdasa_144y_cycle2_and_antardasas(self):
+        # Dishant: Cycle 1 + Cycle 2 MUST sum to exactly 144 years for both Narayana & Drigdasa, with 12 Antardasas each!
+        nd = self.chart_dishant.narayana_dasa
+        dr = self.chart_dishant.drigdasa
+        self.assertEqual(len(nd["periods"]), 12)
+        self.assertEqual(len(dr["periods"]), 12)
+        self.assertGreater(len(nd["second_cycle"]), 0)
+        self.assertGreater(len(dr["second_cycle"]), 0)
+        self.assertEqual(sum(p["years"] for p in nd["periods"] + nd["second_cycle"]), 144)
+        self.assertEqual(sum(p["years"] for p in dr["periods"] + dr["second_cycle"]), 144)
+        self.assertEqual(len(nd["periods"][0]["antardasas"]), 12)
+        self.assertEqual(len(nd["second_cycle"][0]["antardasas"]), 12)
+        self.assertEqual(len(dr["periods"][0]["antardasas"]), 12)
+        self.assertEqual(len(dr["second_cycle"][0]["antardasas"]), 12)
+
+        # Verify Vajpayee's 1996-1999 PM terms fall cleanly inside Narayana Cycle 2 Scorpio!
+        c_abv = VedicHoroscope(
+            birth_dt=datetime.datetime(1926, 12, 25, 5, 12, 0),
+            tz_offset=5.5, latitude=26.2167, longitude=78.1667,
+            name="A.B. Vajpayee", place="Gwalior", ayanamsa="lahiri",
+        )
+        nd_all = c_abv.narayana_dasa["periods"] + c_abv.narayana_dasa["second_cycle"]
+        pm_98 = [p for p in nd_all if p["start"] <= "1998-03-19" <= p["end"]]
+        self.assertEqual(len(pm_98), 1)
+        self.assertEqual(pm_98[0]["sign"], "Scorpio")
+        self.assertEqual(pm_98[0]["cycle"], 2)
+
+        # Verify Sri Aurobindo's 1950 Mahasamadhi is covered by Drigdasa Cycle 2 (no longer 'Outside range')!
+        c_auro = VedicHoroscope(
+            birth_dt=datetime.datetime(1872, 8, 15, 5, 17, 0),
+            tz_offset=5 + 53/60.0, latitude=22.5, longitude=88.3333,
+            name="Sri Aurobindo", place="Kolkata", ayanamsa="lahiri",
+        )
+        dr_all = c_auro.drigdasa["periods"] + c_auro.drigdasa["second_cycle"]
+        d_1950 = [p for p in dr_all if p["start"] <= "1950-12-05" <= p["end"]]
+        self.assertEqual(len(d_1950), 1)
+        self.assertEqual(d_1950[0]["cycle"], 2)
+
+    def test_v232_kaksha_vriddhi_and_synthesized_longevity_historical_profiles(self):
+        # 1. P.V. Narasimha Rao (lived 83y): Own-sign Lagna lord Mercury in H10 -> Kaksha Vriddhi + Pindayu 83.4y -> Purnayu!
+        c_pvnr = VedicHoroscope(
+            birth_dt=datetime.datetime(1921, 6, 28, 13, 8, 0),
+            tz_offset=5.5, latitude=18.4333, longitude=79.15,
+            name="P.V. Narasimha Rao", place="Karimnagar", ayanamsa="lahiri",
+        )
+        self.assertEqual(c_pvnr.longevity["three_pairs"]["raw_compartment"], "Alpayu (Short Life)")
+        self.assertEqual(c_pvnr.longevity["three_pairs"]["kaksha_adjustment"], 1)
+        self.assertEqual(c_pvnr.longevity["three_pairs"]["compartment"], "Madhyayu (Medium Life)")
+        self.assertEqual(c_pvnr.longevity["synthesized"]["compartment"], "Purnayu (Long Life)")
+
+        # 2. A.B. Vajpayee (lived 93y): Jupiter in H4 Kendra -> Kaksha Vriddhi upgrades Madhyayu -> Purnayu!
+        c_abv = VedicHoroscope(
+            birth_dt=datetime.datetime(1926, 12, 25, 5, 12, 0),
+            tz_offset=5.5, latitude=26.2167, longitude=78.1667,
+            name="A.B. Vajpayee", place="Gwalior", ayanamsa="lahiri",
+        )
+        self.assertEqual(c_abv.longevity["three_pairs"]["kaksha_adjustment"], 1)
+        self.assertEqual(c_abv.longevity["three_pairs"]["compartment"], "Purnayu (Long Life)")
+        self.assertEqual(c_abv.longevity["synthesized"]["compartment"], "Purnayu (Long Life)")
+
+        # 3. Sri Aurobindo (lived 78y): Primary Pindayu 84y (82.8y Saura) lifts Madhyayu -> Purnayu!
+        c_auro = VedicHoroscope(
+            birth_dt=datetime.datetime(1872, 8, 15, 5, 17, 0),
+            tz_offset=5 + 53/60.0, latitude=22.5, longitude=88.3333,
+            name="Sri Aurobindo", place="Kolkata", ayanamsa="lahiri",
+        )
+        self.assertEqual(c_auro.longevity["synthesized"]["compartment"], "Purnayu (Long Life)")
+
+        # 4. UI renders Synthesized Longevity & Cycle 2 (C2) markers
+        page = render_html_report(self.chart_dishant, chart_style="north", embed_form=False)
+        self.assertIn("Synthesized Longevity:", page)
+        self.assertIn("(C2)", page)
 
 
 if __name__ == "__main__":
