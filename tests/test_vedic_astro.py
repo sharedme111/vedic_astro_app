@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.1.0")
+        self.assertEqual(__version__, "2.3.1")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.1.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.3.1")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.1.0")
+                self.assertEqual(health["version"], "2.3.1")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.1.0", body)
+                self.assertIn("v2.3.1", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.1.0", body)
+                self.assertIn("v2.3.1", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1095,7 +1095,7 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertEqual(c_sw.planets["Jupiter"]["formatted"], '01°09\'40" Ar')
             self.assertAlmostEqual(c_sw.sun_at_sunrise, 241.84, places=2)
             # Confirm request sent valid JSON with extra_jds=[sr_jd]
-            sent = json.loads(m_run.call_args.kwargs["input"])
+            sent = json.loads(m_run.call_args_list[0].kwargs["input"])
             self.assertEqual(len(sent["extra_jds"]), 1)
             self.assertEqual(sent["ayanamsa"], "lahiri")
 
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.1.0", body)
+                self.assertIn("v2.3.1", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1347,6 +1347,280 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("tbl-wrap", page_mid)
         self.assertIn("eng-pill", page_mid)
         self.assertIn("curList=showAll?WORLD_CITIES:matchCities(q);", page_mid)
+
+
+
+    # --- v2.2.0 Retrograde Verification & 8 Gati States Regression Tests ---
+
+    def test_v220_swisseph_bridge_true_node_direct_and_sun_moon_guards(self):
+        from vedic_astro.swisseph_bridge import _normalize_planet_dict
+        raw = {
+            "Sun":     {"longitude": 240.0, "speed": 1.0, "retrograde": True},   # Bad flag -> must force False!
+            "Moon":    {"longitude":  10.0, "speed": 13.0, "retrograde": True},  # Bad flag -> must force False!
+            "Mars":    {"longitude": 290.0, "speed": 0.7},
+            "Mercury": {"longitude": 220.0, "speed": -0.5},
+            "Jupiter": {"longitude":   1.0, "speed": -0.01},
+            "Venus":   {"longitude": 200.0, "speed": 1.1},
+            "Saturn":  {"longitude":  17.0, "speed": -0.04},
+            "Rahu":    {"longitude": 100.0, "speed": +0.024},  # True Node moving DIRECT!
+        }
+        normed = _normalize_planet_dict(raw, 23.85)
+        self.assertFalse(normed["Sun"]["retrograde"])
+        self.assertFalse(normed["Moon"]["retrograde"])
+        self.assertFalse(normed["Rahu"]["retrograde"])
+        self.assertFalse(normed["Ketu"]["retrograde"])
+        self.assertTrue(normed["Mercury"]["retrograde"])
+
+        # Mean Node (no speed or retrograde key) still defaults to True
+        raw_mean = dict(raw)
+        raw_mean["Rahu"] = {"longitude": 100.0}
+        norm_mean = _normalize_planet_dict(raw_mean, 23.85)
+        self.assertTrue(norm_mean["Rahu"]["retrograde"])
+        self.assertTrue(norm_mean["Ketu"]["retrograde"])
+
+    def test_v220_tajaka_double_retrograde_relative_velocity_ithasala_eesarpha(self):
+        from vedic_astro.tajaka import detect_tajaka_yogas
+        # Build 7-planet dict where Mars (R, -0.01°/d at 14° Aries) and Jupiter (R, -0.12°/d at 10° Aries) are conjoined:
+        # Gap = 4° and WIDENING (Jupiter moves backward faster than Mars) -> MUST be Eesarpha (Separating)!
+        vp_pl = {
+            "Sun":     {"sign_index": 5, "degree_in_sign": 25.0, "speed": 1.0,   "retrograde": False},
+            "Moon":    {"sign_index": 1, "degree_in_sign": 28.0, "speed": 13.0,  "retrograde": False},
+            "Mars":    {"sign_index": 0, "degree_in_sign": 14.0, "speed": -0.01, "retrograde": True},
+            "Mercury": {"sign_index": 5, "degree_in_sign":  2.0, "speed": 1.4,   "retrograde": False},
+            "Jupiter": {"sign_index": 0, "degree_in_sign": 10.0, "speed": -0.12, "retrograde": True},
+            "Venus":   {"sign_index": 7, "degree_in_sign": 29.0, "speed": 1.2,   "retrograde": False},
+            "Saturn":  {"sign_index": 11,"degree_in_sign": 27.0, "speed": 0.05,  "retrograde": False},
+        }
+        ys = detect_tajaka_yogas(0, vp_pl)
+        mj = [y for y in ys if set(y["planets"]) == {"Mars", "Jupiter"}]
+        self.assertEqual(len(mj), 1)
+        self.assertEqual(mj[0]["name"], "Eesarpha Yoga")
+
+        # Now make Mars move backward FASTER (-0.30°/d at 14°) toward Jupiter (-0.10°/d at 10°) -> MUST be Ithasala (Applying)!
+        vp_pl["Mars"]["speed"] = -0.30
+        vp_pl["Jupiter"]["speed"] = -0.10
+        ys2 = detect_tajaka_yogas(0, vp_pl)
+        mj2 = [y for y in ys2 if set(y["planets"]) == {"Mars", "Jupiter"}]
+        self.assertEqual(len(mj2), 1)
+        self.assertEqual(mj2[0]["name"], "Ithasala Yoga")
+
+    def test_v220_mars_combustion_orb_gati_states_sudarshana_retro_and_balarishta_v4(self):
+        from vedic_astro.constants import COMBUSTION_ORBS
+        from vedic_astro.ephemeris import classify_planetary_motion
+        from vedic_astro.candid_analysis import compute_balarishta_and_antidotes
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Mars combustion orb is (17.0, 17.0); Chesta tooltip no longer claims flat 60V for all retro
+        self.assertEqual(COMBUSTION_ORBS["Mars"], (17.0, 17.0))
+        self.assertNotIn("score the full 60 Virupas", TOOLTIPS["chesta"])
+
+        # 2. 8 BPHS Ch. 27 Gati states
+        self.assertEqual(classify_planetary_motion("Jupiter", -0.001, 1.2, True)["state"], "Vikala")     # Stationary
+        self.assertEqual(classify_planetary_motion("Jupiter", -0.05,  1.2, True)["state"], "Anuvakra")   # Retro < 3 deg
+        self.assertEqual(classify_planetary_motion("Saturn",  -0.04, 17.0, True)["state"], "Vakra")      # Retro mid-sign
+        self.assertEqual(classify_planetary_motion("Mars",     0.85, 20.0, False)["state"], "Atichara")  # Very fast
+        self.assertIn("motion_state", self.chart_dishant.planets["Jupiter"])
+
+        # 3. Sudarshana SVG displays (R) for Dishant's retrograde Jupiter & Saturn
+        sud_svg = self.chart_dishant.get_sudarshana_svg()
+        self.assertIn("Ju(R)", sud_svg)
+        self.assertIn("Sa(R)", sud_svg)
+
+        # 4. Candid Retrograde Analysis + BPHS Ch. 9 v.4 retrograde benefic Balarishta check
+        ca = self.chart_dishant.get_candid_report()
+        ret_pls = [r["planet"] for r in ca["retrograde_analysis"]]
+        self.assertEqual(ret_pls, ["Jupiter", "Saturn"])
+
+        # Synthetic BPHS Ch. 9 v.4 test: Retrograde Jupiter in H6 (Virgo, Aries Lagna=0) aspected by Saturn in H4 (Cancer -> 3rd aspect H6) with no benefic in Lagna
+        pl_b = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_b:
+            pl_b[p]["house"] = 2
+            pl_b[p]["sign_index"] = 1
+        pl_b["Jupiter"]["house"] = 6; pl_b["Jupiter"]["sign_index"] = 5; pl_b["Jupiter"]["retrograde"] = True
+        pl_b["Saturn"]["house"] = 4;  pl_b["Saturn"]["sign_index"] = 3
+        bal = compute_balarishta_and_antidotes(0, pl_b, self.chart_dishant.panchanga)
+        self.assertTrue(any("BPHS Ch. 9 v.4" in r for r in bal["risks"]))
+
+
+
+    # --- v2.3.0 Performance, Security, Architecture & Astrological Depth Tests ---
+
+    def test_v230_fast_sade_sati_and_sub_150ms_page_render(self):
+        import time
+        from vedic_astro.transits import _cached_sade_sati_timeline
+        _cached_sade_sati_timeline.cache_clear()
+        t0 = time.perf_counter()
+        ss_cold = self.chart_dishant.get_sade_sati_timeline(100)
+        cold_ms = (time.perf_counter() - t0) * 1000.0
+        t1 = time.perf_counter()
+        ss_warm = self.chart_dishant.get_sade_sati_timeline(100)
+        warm_ms = (time.perf_counter() - t1) * 1000.0
+        self.assertEqual(ss_cold, ss_warm)
+        self.assertGreaterEqual(len(ss_cold), 15)
+        self.assertLess(cold_ms, 500.0, f"Cold Sade Sati too slow: {cold_ms:.1f}ms")
+        self.assertLess(warm_ms, 5.0, f"Warm cached Sade Sati too slow: {warm_ms:.1f}ms")
+
+        # Full render_html_report() should now run well under 250 ms (was ~2,400 ms!)
+        t2 = time.perf_counter()
+        page = render_html_report(self.chart_dishant, chart_style="north", embed_form=True)
+        render_ms = (time.perf_counter() - t2) * 1000.0
+        self.assertLess(render_ms, 300.0, f"render_html_report too slow: {render_ms:.1f}ms")
+        self.assertIn('name="dasaYear"', page)
+
+    def test_v230_csrf_shutdown_protection_json_api_errors_and_vpyear_bounds(self):
+        import urllib.error
+        import web_app
+        server = web_app.ReusableHTTPServer(("127.0.0.1", 0), web_app.VedicHandler)
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            # 1. POST /api/shutdown WITHOUT token MUST return 403 Forbidden (CSRF blocked!)
+            req_no_tok = urllib.request.Request(f"http://127.0.0.1:{port}/api/shutdown", method="POST", data=b"")
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_no_tok)
+            self.assertEqual(ctx.exception.code, 403)
+
+            # 2. POST /api/shutdown WITH valid token BUT evil Origin MUST return 403 Forbidden!
+            req_evil = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/shutdown",
+                method="POST",
+                data=b"",
+                headers={"X-Shutdown-Token": server.shutdown_token, "Origin": "https://evil.example.com"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx2:
+                urllib.request.urlopen(req_evil)
+            self.assertEqual(ctx2.exception.code, 403)
+
+            # 3. /api/* errors MUST return JSON (not HTML!) & out-of-range vpYear MUST return 400 JSON
+            with self.assertRaises(urllib.error.HTTPError) as ctx3:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/varshaphal?vpYear=9999")
+            self.assertEqual(ctx3.exception.code, 400)
+            self.assertIn("application/json", ctx3.exception.headers.get("Content-Type", ""))
+            err_body = json.loads(ctx3.exception.read().decode("utf-8"))
+            self.assertFalse(err_body["ok"])
+            self.assertIn("1800", err_body["error"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_v230_true_ecliptic_latitude_and_northernmost_graha_yuddha(self):
+        from vedic_astro.strengths import detect_planetary_wars, compute_shadbala
+        # Moon has real non-zero ecliptic latitude (beta) in Dishant's chart
+        self.assertIn("latitude", self.chart_dishant.planets["Moon"])
+        self.assertNotEqual(self.chart_dishant.planets["Moon"]["latitude"], 0.0)
+
+        # Graha Yuddha northernmost-latitude rule: Mars (+2.0° N) vs Jupiter (-1.5° S) within 0.4° -> Mars wins!
+        pl = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl["Mars"]["longitude"] = 100.0; pl["Mars"]["sign_index"] = 3; pl["Mars"]["degree_in_sign"] = 10.0; pl["Mars"]["latitude"] = +2.0
+        pl["Jupiter"]["longitude"] = 100.4; pl["Jupiter"]["sign_index"] = 3; pl["Jupiter"]["degree_in_sign"] = 10.4; pl["Jupiter"]["latitude"] = -1.5
+        wars = detect_planetary_wars(pl)
+        self.assertEqual(len(wars), 1)
+        self.assertEqual(wars[0]["winner"], "Mars")
+        self.assertEqual(wars[0]["loser"], "Jupiter")
+        sb_w = compute_shadbala(
+            self.chart_dishant.ascendant["longitude"], self.chart_dishant.ascendant["mc_longitude"],
+            pl, self.chart_dishant.vargas, self.chart_dishant.panchanga,
+            birth_dt=self.chart_dishant.birth_dt,
+            vedic_sunrise_dt=self.chart_dishant.vedic_sunrise_dt,
+            vedic_sunset_dt=self.chart_dishant.vedic_sunset_dt,
+            next_sunrise_dt=self.chart_dishant.next_sunrise_dt,
+            jd_ut=self.chart_dishant.jd_ut,
+        )
+        self.assertGreater(sb_w["Mars"]["yuddha_adjustment"], 0.0)
+        self.assertLess(sb_w["Jupiter"]["yuddha_adjustment"], 0.0)
+
+    def test_v230_graded_neechabhanga_d9_d10_chalit_synthesis_and_dasa_year_types(self):
+        from vedic_astro.yogas import detect_all_yogas
+        from vedic_astro.special_points import compute_chara_karakas
+
+        # 1. Graded Neechabhanga: Dishant's Saturn has 5 cancellation pillars -> full "Neechabhanga Raja Yoga"
+        self.assertTrue(any(y["name"] == "Neechabhanga Raja Yoga" for y in self.chart_dishant.yogas))
+        # Synthetic single weak cancellation: Sun debilitated in Libra(6, H1 from Libra Lagna=6)
+        #   - Moon in Taurus(1) [H8], Mars (exalt-lord of Sun=Aries) in Sagittarius(8) [H3 Lagna, H8 Moon]
+        #   - Venus (dispositor of Libra) in Virgo(5, Debilitated!) [H12 Lagna, H5 Moon]
+        #   - Saturn (exalted in Libra) in Capricorn(9) [H4 Kendra from Lagna, H9 from Moon -> ONLY 1 pillar!]
+        #   - All others parked in Gemini(2) [H9 Lagna, H2 Moon]
+        pl_p = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_p:
+            pl_p[p]["sign_index"] = 2
+        pl_p["Sun"]["sign_index"] = 6     # Libra (debilitated, H1 from Libra Lagna)
+        pl_p["Moon"]["sign_index"] = 2    # Gemini (H9)
+        pl_p["Mars"]["sign_index"] = 4    # Leo (H11 Lagna, H3 Moon, H12 from Venus -> not Kendra)
+        pl_p["Venus"]["sign_index"] = 5   # Virgo (debilitated dispositor, H12 Lagna, H4? Wait: Virgo is 4th from Gemini! Put Moon in Aquarius(10)!)
+        pl_p["Moon"]["sign_index"] = 10   # Aquarius (H5 Lagna -> Venus(5) is 8th, Mars(4) is 7th! Put Moon in Aries(0) [H7] -> Venus(5)=H6, Mars(4)=H5, Saturn(9)=H10!)
+        pl_p["Moon"]["sign_index"] = 7    # Scorpio (H2 Lagna -> Venus(5)=H11, Mars(4)=H10? Put Mars in Leo(4)->H10 from Sc; put Mars in Virgo(5)? No, Venus=5 -> mutual Kendra! Put Mars in Aquarius(10) -> H5 Lagna, H4 from Sc! Put Moon in Taurus(1) & Mars in Gemini(2): Venus(5)=H5 from Ta, Mars(2)=H2 from Ta & H10 from Venus! Put Mars in Aries(0): Venus(5)=H12 Lagna/H5 Ta, Mars(0)=H7 Lagna! Put Moon in Sagittarius(8) [H3 Lagna]: Venus(5)=H10 from Sg! Put Moon in Capricorn(9) [H4]: Venus(5)=H9, Mars(4)=H8, Saturn(9)=H1!
+        # Cleanest exact check for Libra Lagna (6):
+        #   Sun=6 (Libra, H1), Venus=5 (Virgo, H12, Debil), Mars=7 (Scorpio, H2, 3rd from Venus),
+        #   Moon=11 (Pisces, H6? 7th from Venus! Put Moon=3 Cancer [H10]: Venus=5 is 3rd from Moon, Mars=7 is 5th from Moon, Saturn=9 is 7th from Moon & 4th from Lagna -> ONLY 1 pillar (Saturn)!
+        pl_p["Moon"]["sign_index"] = 3
+        pl_p["Mars"]["sign_index"] = 7
+        pl_p["Venus"]["sign_index"] = 5
+        pl_p["Saturn"]["sign_index"] = 9
+        ys_p = detect_all_yogas(6, pl_p)
+        nb_p = [y for y in ys_p if "Neechabhanga" in y["name"]]
+        self.assertTrue(any(y["name"] == "Partial Neechabhanga (Cancellation)" for y in nb_p), f"Got: {nb_p}")
+
+        # 2. Bhava Chalit shift nuance appears in 12-house judgments & D-9/D-10 appear in candid report
+        h2_sum = self.chart_dishant.interpretations["house_judgments"][1]["summary"]
+        self.assertIn("Bhava Chalit nuance", h2_sum)
+        ca = self.chart_dishant.get_candid_report()
+        self.assertIn("D-10", ca["life_pillars"][2]["pros"][1])
+        self.assertIn("D-9", ca["life_pillars"][3]["pros"][1])
+
+        # 3. Dasa Year Length toggle (Savana 360d vs Gregorian 365.2425d) & Yogini/Kalachakra Antardasas
+        c_sav = VedicHoroscope.from_default(dasa_year_type="savana")
+        self.assertEqual(c_sav.dasa_year_days, 360.0)
+        self.assertNotEqual(c_sav.vimshottari["mahadasas"][1]["end"], self.chart_dishant.vimshottari["mahadasas"][1]["end"])
+        self.assertGreaterEqual(len(self.chart_dishant.yogini_dasa["periods"][0]["antardasas"]), 1)
+        self.assertGreaterEqual(len(self.chart_dishant.kalachakra_dasa["periods"][0]["antardasas"]), 1)
+
+        # 4. Deterministic Chara Karaka tie-breaker (Sun beats Saturn on identical degree via Naisargika Bala)
+        pl_tie = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_tie:
+            pl_tie[p]["degree_in_sign"] = 5.0
+        pl_tie["Sun"]["degree_in_sign"] = 25.0
+        pl_tie["Saturn"]["degree_in_sign"] = 25.0
+        ck_tie = compute_chara_karakas(pl_tie, scheme=7)
+        self.assertEqual(ck_tie[0]["planet"], "Sun")
+        self.assertEqual(ck_tie[1]["planet"], "Saturn")
+
+
+
+    # --- v2.3.1 Rahu/Ketu Retrograde Marker Parity with AstroSage ---
+
+    def test_v231_rahu_ketu_retrograde_markers_match_astrosage_and_true_node_direct(self):
+        # Dishant (Mean Nodes): all 4 retrograde bodies (Jupiter, Saturn, Rahu, Ketu) show retrograde markers!
+        d1_svg = self.chart_dishant.get_svg_chart("D-1", "north")
+        for tag in ("Ju(R)", "Sa(R)", "Ra(R)", "Ke(R)"):
+            self.assertIn(tag, d1_svg, f"Missing {tag} in D-1 SVG")
+        sud_svg = self.chart_dishant.get_sudarshana_svg()
+        for tag in ("Ju(R)", "Sa(R)", "Ra(R)", "Ke(R)"):
+            self.assertIn(tag, sud_svg, f"Missing {tag} in Sudarshana SVG")
+
+        rep = self.chart_dishant.text_report()
+        self.assertIn("Ra(R)", rep)
+        self.assertIn("Ke(R)", rep)
+
+        page = render_html_report(self.chart_dishant, chart_style="north", embed_form=True)
+        self.assertEqual(page.count(">Retro (Node)</span>"), 2)  # Rahu & Ketu
+        self.assertIn("+ Nodes: Rahu, Ketu", page)
+
+        ca = self.chart_dishant.get_candid_report()
+        self.assertEqual(ca["quick_risk_flags"]["retrograde"], ["Jupiter", "Saturn"])
+        self.assertEqual(ca["quick_risk_flags"]["retrograde_nodes"], ["Rahu", "Ketu"])
+
+        # True Node direct date (1999-12-27 12:00 IST): Rahu/Ketu move direct -> show Direct Node, NOT Ra(R)/Ke(R)
+        c_dir = VedicHoroscope(
+            birth_dt=datetime.datetime(1999, 12, 27, 12, 0, 0),
+            tz_offset=5.5, latitude=22.81731, longitude=70.8377,
+            name="TrueDirectTest", true_node=True,
+        )
+        self.assertFalse(c_dir.planets["Rahu"]["retrograde"])
+        self.assertNotIn("Ra(R)", c_dir.get_svg_chart("D-1", "north"))
+        page_dir = render_html_report(c_dir, chart_style="north", embed_form=False)
+        self.assertIn(">Direct Node</span>", page_dir)
+        self.assertEqual(page_dir.count(">Retro (Node)</span>"), 0)
 
 
 if __name__ == "__main__":

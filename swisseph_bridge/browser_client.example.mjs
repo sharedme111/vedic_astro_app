@@ -46,15 +46,16 @@ export async function calculateChartWithBrowserSwissEph({
     planets[key] = {
       longitude: sid[0],
       tropical_longitude: trop[0],
+      latitude: sid[1] ?? 0,
       speed: sid[3],
-      retrograde: key === "Rahu" ? true : sid[3] < 0,
+      retrograde: (key === "Sun" || key === "Moon") ? false : sid[3] < 0,
     };
   }
   planets.Ketu = {
     longitude: (planets.Rahu.longitude + 180) % 360,
     tropical_longitude: (planets.Rahu.tropical_longitude + 180) % 360,
     speed: planets.Rahu.speed,
-    retrograde: true,
+    retrograde: planets.Rahu.retrograde,
   };
 
   const houses = swe.houses(jdUt, lat, lon, "W");

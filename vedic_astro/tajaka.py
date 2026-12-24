@@ -58,13 +58,17 @@ def _hadda_lord(sign_idx: int, deg_in_sign: float) -> str:
 def find_solar_return_dt(
     birth_dt: datetime.datetime, natal_sun_lon: float,
     target_year: int, tz_offset: float, ayanamsa_mode: str = "lahiri",
+    ephemeris_backend: str = "builtin",
 ) -> datetime.datetime:
     m = birth_dt.month
     d = min(birth_dt.day, 28) if m == 2 else birth_dt.day
     guess_dt = datetime.datetime(target_year, m, d, birth_dt.hour, birth_dt.minute, birth_dt.second)
     jd = datetime_to_jd(guess_dt, tz_offset)
     for _ in range(12):
-        pl, _ = compute_all_planets(jd, ayanamsa_mode)
+        if ephemeris_backend == "swisseph_wasm":
+            pl = resolve_ephemeris(jd, 0.0, 0.0, ayanamsa_mode=ayanamsa_mode, include_asc=False, backend="auto")["planets"]
+        else:
+            pl, _ = compute_all_planets(jd, ayanamsa_mode)
         diff = norm180(natal_sun_lon - pl["Sun"]["longitude"])
         if abs(diff) < 1e-6:
             break
@@ -183,18 +187,36 @@ def detect_tajaka_yogas(vp_asc_sign: int, vp_planets: dict) -> list:
             diff = abs(d1 - d2)
             if diff > orb:
                 continue
-            if TAJAKA_SPEED_RANK[p1] < TAJAKA_SPEED_RANK[p2]:
-                fast, slow, df, ds = p1, p2, d1, d2
+            # Exact relative velocity check handles Direct+Direct, Direct+Retro, AND Double-Retrograde!
+            # Gap g = d2 - d1; d(g)/dt = v2 - v1. Distance |g| shrinks (applying/Ithasala) iff g * (v1 - v2) > 0.
+            def _eff_spd(pl_name: str) -> float:
+                sp = vp_planets[pl_name].get("speed")
+                if sp is not None:
+                    return float(sp)
+                nom = 1.0 / TAJAKA_SPEED_RANK[pl_name]
+                return -nom if vp_planets[pl_name].get("retrograde") else nom
+
+            v1, v2 = _eff_spd(p1), _eff_spd(p2)
+            if abs(v1) >= abs(v2):
+                fast, slow, df, ds, vf, vs = p1, p2, d1, d2, v1, v2
             else:
-                fast, slow, df, ds = p2, p1, d2, d1
-            applying = (df < ds) if not vp_planets[fast]["retrograde"] else (df > ds)
+                fast, slow, df, ds, vf, vs = p2, p1, d2, d1, v2, v1
+
+            gap = ds - df
+            if abs(gap) < 1e-6:
+                applying = True  # Exact perfected Muthasila / Ithasala
+            else:
+                applying = (gap * (vf - vs)) > 0.0
+
+            f_tag = f"{fast}(R)" if vp_planets[fast].get("retrograde") else fast
+            s_tag = f"{slow}(R)" if vp_planets[slow].get("retrograde") else slow
             yogas.append({
                 "name": "Ithasala Yoga" if applying else "Eesarpha Yoga",
                 "planets": [fast, slow], "orb_diff": round(diff, 2),
                 "description": (
-                    f"Applying Tajaka aspect ({fast} {df:.1f}° -> {slow} {ds:.1f}°; orb {orb:.1f}°): favors fruition of connected houses."
+                    f"Applying Tajaka aspect ({f_tag} {df:.1f}° -> {s_tag} {ds:.1f}°; orb {orb:.1f}°): favors fruition of connected houses."
                     if applying else
-                    f"Separating Tajaka aspect ({fast} {df:.1f}° past {slow} {ds:.1f}°): waning momentum or past opportunity."
+                    f"Separating Tajaka aspect ({f_tag} {df:.1f}° away from {s_tag} {ds:.1f}°; orb {orb:.1f}°): waning momentum or past opportunity."
                 ),
             })
     return yogas[:12]
@@ -260,7 +282,7 @@ def compute_varshaphal(
         bday_this = datetime.datetime(now.year, birth_dt.month, min(birth_dt.day, 28))
         target_year = now.year if now >= bday_this else (now.year - 1)
     years_elapsed = max(0, target_year - birth_dt.year)
-    vp_dt = find_solar_return_dt(birth_dt, natal_sun_lon, target_year, tz_offset, ayanamsa_mode)
+    vp_dt = find_solar_return_dt(birth_dt, natal_sun_lon, target_year, tz_offset, ayanamsa_mode, ephemeris_backend=ephemeris_backend)
     vp_jd = datetime_to_jd(vp_dt, tz_offset)
     ep_vp = resolve_ephemeris(
         vp_jd, latitude, longitude, ayanamsa_mode=ayanamsa_mode,

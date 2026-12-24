@@ -1,5 +1,5 @@
 """
-Vedic Astrology (Jyotish) Python Library (v2.1.0) with swisseph-wasm (^1.1.0) bridge.
+Vedic Astrology (Jyotish) Python Library (v2.3.1) with swisseph-wasm (^1.1.0) bridge.
 """
 from .engine import VedicHoroscope
 from .cities import (
@@ -18,7 +18,7 @@ from .swisseph_bridge import (
     resolve_ephemeris,
 )
 
-__version__ = "2.1.0"
+__version__ = "2.3.1"
 __all__ = [
     "VedicHoroscope", "WORLD_CITIES", "DEFAULT_CHART", "CITY_PRESETS",
     "find_city", "search_cities", "resolve_tz_offset",

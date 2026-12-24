@@ -12,6 +12,7 @@
  * a detailed diagnostic (including `available_methods`) if a wrapper signature differs.
  */
 import fs from "node:fs";
+import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -104,16 +105,17 @@ function extractCalcResult(raw) {
   //   Float64Array / Array: [lon, lat, dist, speedLon, ...]
   //   Object: { longitude, longitudeSpeed, data: [...] }
   if (Array.isArray(raw) || ArrayBuffer.isView(raw)) {
-    return { lon: Number(raw[0]), speed: Number(raw[3] ?? 0) };
+    return { lon: Number(raw[0]), lat: Number(raw[1] ?? 0), speed: Number(raw[3] ?? 0) };
   }
   if (raw && typeof raw === "object") {
     if (Array.isArray(raw.data) || ArrayBuffer.isView(raw.data)) {
-      return { lon: Number(raw.data[0]), speed: Number(raw.data[3] ?? 0) };
+      return { lon: Number(raw.data[0]), lat: Number(raw.data[1] ?? 0), speed: Number(raw.data[3] ?? 0) };
     }
     const lon = raw.longitude ?? raw.lon ?? raw.xx?.[0];
+    const lat = raw.latitude ?? raw.lat ?? raw.xx?.[1] ?? 0;
     const speed = raw.longitudeSpeed ?? raw.speed ?? raw.xx?.[3] ?? 0;
     if (lon !== undefined) {
-      return { lon: Number(lon), speed: Number(speed) };
+      return { lon: Number(lon), lat: Number(lat), speed: Number(speed) };
     }
   }
   throw new Error(`Unexpected calc_ut return shape: ${JSON.stringify(raw)}`);
@@ -196,7 +198,7 @@ function computeEpoch(swe, jdUt, ayanMode, trueNode, lat, lon, includeAsc) {
       const rSid = setSidMode
         ? extractCalcResult(calcUt(jdUt, pid, flagsSid))
         : { lon: norm360(rTrop.lon - ayan), speed: rTrop.speed };
-      return { trop: norm360(rTrop.lon), sid: norm360(rSid.lon), speed: rSid.speed };
+      return { trop: norm360(rTrop.lon), sid: norm360(rSid.lon), lat: rSid.lat ?? rTrop.lat ?? 0, speed: rSid.speed };
     } catch {
       epheFlagName = "SEFLG_MOSEPH";
       const flagsMTrop = FLG_MOSEPH | FLG_SPEED;
@@ -205,20 +207,21 @@ function computeEpoch(swe, jdUt, ayanMode, trueNode, lat, lon, includeAsc) {
       const rSid = setSidMode
         ? extractCalcResult(calcUt(jdUt, pid, flagsMSid))
         : { lon: norm360(rTrop.lon - ayan), speed: rTrop.speed };
-      return { trop: norm360(rTrop.lon), sid: norm360(rSid.lon), speed: rSid.speed };
+      return { trop: norm360(rTrop.lon), sid: norm360(rSid.lon), lat: rSid.lat ?? rTrop.lat ?? 0, speed: rSid.speed };
     }
   };
 
   const planets = {};
   for (const name of ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu"]) {
-    const { trop, sid, speed } = calcBody(planetIds[name]);
+    const { trop, sid, lat: latDeg, speed } = calcBody(planetIds[name]);
     planets[name] = {
       longitude: sid,
       tropical_longitude: trop,
+      latitude: Number(latDeg ?? 0),
       sign_index: Math.floor(sid / 30.0) % 12,
       degree_in_sign: sid % 30.0,
       speed,
-      retrograde: (name === "Rahu") ? true : (speed < 0),
+      retrograde: (name === "Sun" || name === "Moon") ? false : (name === "Rahu" && !trueNode ? true : (speed < 0)),
     };
   }
   const keSid = norm360(planets.Rahu.longitude + 180.0);
@@ -226,10 +229,11 @@ function computeEpoch(swe, jdUt, ayanMode, trueNode, lat, lon, includeAsc) {
   planets.Ketu = {
     longitude: keSid,
     tropical_longitude: keTrop,
+    latitude: 0,
     sign_index: Math.floor(keSid / 30.0) % 12,
     degree_in_sign: keSid % 30.0,
     speed: planets.Rahu.speed,
-    retrograde: true,
+    retrograde: planets.Rahu.retrograde,
   };
 
   let ascendant = null;
@@ -265,6 +269,47 @@ async function main() {
         has_ayanamsa: Boolean(pickFn(swe, ["get_ayanamsa_ut", "swe_get_ayanamsa_ut", "getAyanamsaUt", "get_ayanamsa"])),
         has_houses: Boolean(pickFn(swe, ["houses", "swe_houses", "houses_ex", "swe_houses_ex"])),
       }));
+      return;
+    }
+
+    if (args.includes("--worker")) {
+      const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+      for await (const line of rl) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const req = JSON.parse(trimmed);
+          const mainOut = computeEpoch(
+            swe,
+            Number(req.jd_ut),
+            req.ayanamsa || "lahiri",
+            Boolean(req.true_node),
+            req.lat,
+            req.lon,
+            Boolean(req.include_asc)
+          );
+          const extras = [];
+          if (Array.isArray(req.extra_jds)) {
+            for (const ejd of req.extra_jds) {
+              extras.push(computeEpoch(swe, Number(ejd), req.ayanamsa || "lahiri", Boolean(req.true_node), req.lat, req.lon, false));
+            }
+          }
+          process.stdout.write(JSON.stringify({
+            ok: true,
+            backend: "swisseph_wasm",
+            package_version: pkgVersion,
+            ...mainOut,
+            extras,
+          }) + "\n");
+        } catch (reqErr) {
+          process.stdout.write(JSON.stringify({
+            ok: false,
+            backend: "swisseph_wasm",
+            package_version: pkgVersion,
+            error: reqErr?.message || String(reqErr),
+          }) + "\n");
+        }
+      }
       return;
     }
 

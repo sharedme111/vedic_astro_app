@@ -273,33 +273,59 @@ _MOON_LON_TERMS = [
 ]
 
 
-def moon_tropical_longitude(T: float) -> float:
-    """Apparent geocentric tropical longitude of the Moon in degrees (Meeus Ch. 47, ~0.5' accuracy)."""
+def moon_tropical_lon_lat(T: float) -> tuple:
+    """
+    Compute apparent geocentric tropical longitude and ecliptic latitude (beta) of the Moon
+    in degrees (Meeus Ch. 47 periodic series: longitude <1', latitude <0.02°).
+    """
     Lp = norm360(218.3164477 + 481267.88123421 * T - 0.0015786 * T**2 + T**3 / 538841.0 - T**4 / 65194000.0)
-    D = norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T**2 + T**3 / 545868.0 - T**4 / 113065000.0)
-    M = norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T**2 + T**3 / 24490000.0)
+    D  = norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T**2 + T**3 / 545868.0 - T**4 / 113065000.0)
+    M  = norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T**2 + T**3 / 24490000.0)
     Mp = norm360(134.9633964 + 477198.8675055 * T + 0.0087414 * T**2 + T**3 / 69699.0 - T**4 / 14712000.0)
-    F = norm360(93.2720950 + 483202.0175233 * T - 0.0036539 * T**2 - T**3 / 3526000.0 + T**4 / 863310000.0)
+    F  = norm360(93.2720950  + 483202.0175233 * T - 0.0036539 * T**2 - T**3 / 3526000.0 + T**4 / 863310000.0)
+    A1 = norm360(119.75 + 131.849 * T)
+    A2 = norm360(53.09 + 479264.290 * T)
+    E  = 1.0 - 0.002516 * T - 0.0000074 * T**2
 
-    A1 = norm360(119.75 + 131.849 * T) * DEG2RAD
-    A2 = norm360(53.09 + 479264.290 * T) * DEG2RAD
-
-    E = 1.0 - 0.002516 * T - 0.0000074 * T**2
-    E2 = E * E
-
-    sigma_l = 0.0
-    for d_c, m_c, mp_c, f_c, coeff in _MOON_LON_TERMS:
+    sum_l = 0.0
+    for d_c, m_c, mp_c, f_c, amp in _MOON_LON_TERMS:
         arg = (d_c * D + m_c * M + mp_c * Mp + f_c * F) * DEG2RAD
-        term = coeff * math.sin(arg)
+        term = amp * math.sin(arg)
         if abs(m_c) == 1:
             term *= E
         elif abs(m_c) == 2:
-            term *= E2
-        sigma_l += term
+            term *= E * E
+        sum_l += term
 
-    sigma_l += 3958.0 * math.sin(A1) + 1962.0 * math.sin((Lp - F) * DEG2RAD) + 318.0 * math.sin(A2)
+    sum_l += 3958.0 * math.sin(A1 * DEG2RAD)
+    sum_l += 1962.0 * math.sin((Lp - F) * DEG2RAD)
+    sum_l += 318.0 * math.sin(A2 * DEG2RAD)
+
     dpsi, _ = nutation_lon_obl(T)
-    return norm360(Lp + sigma_l / 1e6 + dpsi)
+    lon_deg = norm360(Lp + sum_l / 1e6 + dpsi)
+
+    # Meeus Ch. 47 Table 47.B main Moon ecliptic latitude terms (units of 1e-6 deg)
+    _lat_terms = (
+        (0, 0,  0,  1,  5128122), (0, 0,  1,  1,   280602), (0, 0,  1, -1,   277693),
+        (2, 0,  0, -1,   173237), (2, 0, -1,  1,    55413), (2, 0, -1, -1,    46271),
+        (2, 0,  0,  1,    32573), (0, 0,  2,  1,    17198), (2, 0,  1, -1,     9266),
+        (0, 0,  2, -1,     8822), (2,-1,  0, -1,     8216), (2, 0, -2, -1,     4324),
+        (2, 0,  1,  1,     4200), (2, 1,  0, -1,    -3359), (2,-1, -1,  1,     2463),
+    )
+    sum_b = 0.0
+    for d_c, m_c, mp_c, f_c, amp in _lat_terms:
+        arg = (d_c * D + m_c * M + mp_c * Mp + f_c * F) * DEG2RAD
+        term = amp * math.sin(arg)
+        if abs(m_c) == 1:
+            term *= E
+        sum_b += term
+    lat_deg = sum_b / 1e6
+    return lon_deg, lat_deg
+
+
+def moon_tropical_longitude(T: float) -> float:
+    """Compute apparent geocentric tropical longitude of the Moon in degrees (Meeus Ch. 47)."""
+    return moon_tropical_lon_lat(T)[0]
 
 
 def lunar_nodes_tropical(T: float, true_node: bool = False):
@@ -505,8 +531,8 @@ def _heliocentric_xyz_date(planet: str, T: float, prec_deg: float):
     )
 
 
-def planet_tropical_longitude(planet: str, T: float) -> float:
-    """Compute apparent geocentric tropical longitude of Mercury..Saturn in equinox of date."""
+def planet_tropical_lon_lat(planet: str, T: float) -> tuple:
+    """Compute apparent geocentric tropical (longitude, ecliptic latitude) of Mercury..Saturn in equinox of date."""
     prec = (5029.0966 * T + 1.11113 * T**2) / 3600.0
     xe, ye, ze = _heliocentric_xyz_date("Earth", T, prec)
     xp, yp, zp = _heliocentric_xyz_date(planet, T, prec)
@@ -520,8 +546,23 @@ def planet_tropical_longitude(planet: str, T: float) -> float:
     dx, dy, dz = xp - xe, yp - ye, zp - ze
 
     lon_date = norm360(math.atan2(dy, dx) * RAD2DEG)
+    lat_deg = math.atan2(dz, math.hypot(dx, dy)) * RAD2DEG
     dpsi, _ = nutation_lon_obl(T)
-    return norm360(lon_date + dpsi)
+    return norm360(lon_date + dpsi), lat_deg
+
+
+def planet_tropical_longitude(planet: str, T: float) -> float:
+    """Compute apparent geocentric tropical longitude of Mercury..Saturn in equinox of date."""
+    return planet_tropical_lon_lat(planet, T)[0]
+
+
+def saturn_sidereal_longitude(jd_ut: float, ayanamsa_mode: str = "lahiri") -> float:
+    """Fast Saturn-only sidereal longitude (no central diff, no other planets) for Sade Sati scans."""
+    year_dec = 2000.0 + (jd_ut - 2451545.0) / 365.25
+    jd_tt = jd_ut + delta_t_seconds(year_dec) / 86400.0
+    T = (jd_tt - 2451545.0) / 36525.0
+    trop = planet_tropical_lon_lat("Saturn", T)[0]
+    return norm360(trop - ayanamsa(jd_tt, ayanamsa_mode))
 
 
 def compute_all_planets(jd_ut: float, ayanamsa_mode: str = "lahiri", true_node: bool = False):
@@ -535,10 +576,12 @@ def compute_all_planets(jd_ut: float, ayanamsa_mode: str = "lahiri", true_node: 
     T = (jd_tt - 2451545.0) / 36525.0
     ayan = ayanamsa(jd_tt, ayanamsa_mode)
 
-    # Step for numerical daily speed (0.1 day)
-    dt_day = 0.1
-    T_next = (jd_tt + dt_day - 2451545.0) / 36525.0
-    ayan_next = ayanamsa(jd_tt + dt_day, ayanamsa_mode)
+    # Central finite difference (t - 0.05d .. t + 0.05d) for exact stationary-retrograde timing
+    half_dt = 0.05
+    T_prev = (jd_tt - half_dt - 2451545.0) / 36525.0
+    T_next = (jd_tt + half_dt - 2451545.0) / 36525.0
+    ayan_prev = ayanamsa(jd_tt - half_dt, ayanamsa_mode)
+    ayan_next = ayanamsa(jd_tt + half_dt, ayanamsa_mode)
 
     def _get_trop(name: str, t_val: float) -> float:
         if name == "Sun":
@@ -554,22 +597,87 @@ def compute_all_planets(jd_ut: float, ayanamsa_mode: str = "lahiri", true_node: 
 
     results = {}
     for p in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
-        trop = _get_trop(p, T)
+        if p == "Moon":
+            trop, lat_deg = moon_tropical_lon_lat(T)
+        elif p in ("Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+            trop, lat_deg = planet_tropical_lon_lat(p, T)
+        else:
+            trop, lat_deg = _get_trop(p, T), 0.0
+        trop_prev = _get_trop(p, T_prev)
         trop_next = _get_trop(p, T_next)
         sid = norm360(trop - ayan)
+        sid_prev = norm360(trop_prev - ayan_prev)
         sid_next = norm360(trop_next - ayan_next)
-        speed = norm180(sid_next - sid) / dt_day
-        is_retro = speed < 0.0
+        speed = norm180(sid_next - sid_prev) / (2.0 * half_dt)
+        is_retro = False if p in ("Sun", "Moon") else (speed < 0.0)
         results[p] = {
             "planet": p,
             "longitude": sid,
             "tropical_longitude": trop,
+            "latitude": round(lat_deg, 5),
             "sign_index": int(sid // 30.0),
             "degree_in_sign": sid % 30.0,
             "speed": speed,
             "retrograde": is_retro,
         }
     return results, ayan
+
+
+# Mean daily sidereal motions (deg/day) for the 8 BPHS Ch. 27 Gati / Cheshta states
+_MEAN_DAILY_SPEED = {
+    "Sun": 0.9856,
+    "Moon": 13.1764,
+    "Mars": 0.5240,
+    "Mercury": 1.3830,
+    "Jupiter": 0.0831,
+    "Venus": 1.2000,
+    "Saturn": 0.0335,
+}
+
+
+def classify_planetary_motion(planet: str, speed: float, degree_in_sign: float, retrograde: bool = None) -> dict:
+    """
+    Classify planetary motion into the 8 classical BPHS Ch. 27 Gati (Cheshta) states:
+      Vakra (Retrograde), Anuvakra (Retrograde near previous-sign boundary),
+      Vikala (Stationary / Stambha), Mandatara (Very Slow), Manda (Slow),
+      Sama (Mean Speed), Chara (Fast), Atichara (Very Fast / Accelerated).
+    """
+    is_ret = (speed < 0.0) if retrograde is None else bool(retrograde)
+    if planet in ("Sun", "Moon"):
+        avg = _MEAN_DAILY_SPEED[planet]
+        if speed > avg * 1.04:
+            st, lbl = "Chara", "Chara (Fast Direct)"
+        elif speed < avg * 0.96:
+            st, lbl = "Manda", "Manda (Slow Direct)"
+        else:
+            st, lbl = "Sama", "Sama (Mean Direct)"
+        return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5)}
+
+    if planet in ("Rahu", "Ketu"):
+        if is_ret:
+            return {"state": "Vakra", "label": "Vakra (Retrograde Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5)}
+        return {"state": "Sama", "label": "Direct (True Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5)}
+
+    avg = _MEAN_DAILY_SPEED.get(planet, 0.5)
+    # Near-stationary band (Stambha / Vikala): |speed| <= 6% of mean daily motion
+    if abs(speed) <= 0.06 * avg:
+        return {"state": "Vikala", "label": "Vikala / Stambha (Stationary)", "is_stationary": True, "speed_deg_day": round(speed, 5)}
+    if is_ret or speed < 0.0:
+        if degree_in_sign < 3.0:
+            return {"state": "Anuvakra", "label": "Anuvakra (Retro Near Border)", "is_stationary": False, "speed_deg_day": round(speed, 5)}
+        return {"state": "Vakra", "label": "Vakra (Retrograde)", "is_stationary": False, "speed_deg_day": round(speed, 5)}
+    ratio = speed / avg
+    if ratio < 0.50:
+        st, lbl = "Mandatara", "Mandatara (Very Slow)"
+    elif ratio < 0.85:
+        st, lbl = "Manda", "Manda (Slow)"
+    elif ratio <= 1.15:
+        st, lbl = "Sama", "Sama (Mean Speed)"
+    elif ratio <= 1.45:
+        st, lbl = "Chara", "Chara (Fast)"
+    else:
+        st, lbl = "Atichara", "Atichara (Very Fast)"
+    return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5)}
 
 
 # ---------------------------------------------------------------------------

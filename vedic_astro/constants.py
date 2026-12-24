@@ -168,7 +168,7 @@ NATURAL_ENEMIES = {
 # Combustion orbs in degrees (direct, retrograde) - BPHS Ch. 7 notes / Surya Siddhanta
 COMBUSTION_ORBS = {
     "Moon": (12.0, 12.0),
-    "Mars": (17.0, 8.0),
+    "Mars": (17.0, 17.0),
     "Mercury": (14.0, 12.0),
     "Jupiter": (11.0, 11.0),
     "Venus": (10.0, 8.0),

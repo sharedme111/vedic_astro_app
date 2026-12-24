@@ -423,7 +423,10 @@ def compute_shadbala(
         vmvh_bala = abda_bala + masa_bala + vara_bala + hora_bala
 
         # 3e. Ayana Bala (BPHS Ch. 27 v.15-17): Kranti = arcsin(sin(eps)*sin(trop_lon))
-        decl_deg = math.degrees(math.asin(max(-1.0, min(1.0, math.sin(eps_rad) * math.sin(math.radians(trop_lon))))))
+        beta_rad = math.radians(planets[p].get("latitude", 0.0))
+        lam_rad = math.radians(trop_lon)
+        sin_decl = math.sin(beta_rad) * math.cos(eps_rad) + math.cos(beta_rad) * math.sin(eps_rad) * math.sin(lam_rad)
+        decl_deg = math.degrees(math.asin(max(-1.0, min(1.0, sin_decl))))
         if p == "Mercury":
             ayana_base = ((eps_deg + abs(decl_deg)) / (2.0 * eps_deg)) * 60.0
         elif p in ("Sun", "Mars", "Jupiter", "Venus"):
@@ -510,10 +513,19 @@ def compute_shadbala(
             p1, p2 = starry[i], starry[j]
             sep = abs(norm180(planets[p1]["longitude"] - planets[p2]["longitude"]))
             if sep <= 1.0:
-                # Winner: higher initial Shadbala (or brighter Naisargika Bala on tie)
+                # Classical Surya Siddhanta Ch. 7 / Brihat Samhita Ch. 17 winner rule:
+                # Venus always wins (brightest disk); otherwise northernmost ecliptic latitude (beta) wins!
                 v1, v2 = results[p1]["total_virupas"], results[p2]["total_virupas"]
                 diff = abs(v1 - v2)
-                if (v1, NAISARGIKA_BALA[p1]) >= (v2, NAISARGIKA_BALA[p2]):
+                b1 = float(planets[p1].get("latitude", 0.0))
+                b2 = float(planets[p2].get("latitude", 0.0))
+                if p1 == "Venus":
+                    winner, loser = p1, p2
+                elif p2 == "Venus":
+                    winner, loser = p2, p1
+                elif abs(b1 - b2) > 1e-4:
+                    winner, loser = (p1, p2) if b1 > b2 else (p2, p1)
+                elif (v1, NAISARGIKA_BALA[p1]) >= (v2, NAISARGIKA_BALA[p2]):
                     winner, loser = p1, p2
                 else:
                     winner, loser = p2, p1
@@ -538,10 +550,25 @@ def detect_planetary_wars(planets: dict) -> list:
             p1, p2 = starry[i], starry[j]
             sep = abs(norm180(planets[p1]["longitude"] - planets[p2]["longitude"]))
             if sep <= 1.0:
+                b1 = float(planets[p1].get("latitude", 0.0))
+                b2 = float(planets[p2].get("latitude", 0.0))
+                if p1 == "Venus":
+                    w_p, l_p, basis = p1, p2, "Venus brightness rule (Brihat Samhita Ch. 17)"
+                elif p2 == "Venus":
+                    w_p, l_p, basis = p2, p1, "Venus brightness rule (Brihat Samhita Ch. 17)"
+                elif abs(b1 - b2) > 1e-4:
+                    w_p, l_p = (p1, p2) if b1 > b2 else (p2, p1)
+                    basis = f"Northernmost ecliptic latitude ({w_p} {max(b1,b2):+.2f}° vs {l_p} {min(b1,b2):+.2f}°)"
+                else:
+                    w_p, l_p = (p1, p2) if NAISARGIKA_BALA[p1] >= NAISARGIKA_BALA[p2] else (p2, p1)
+                    basis = "Naisargika brightness tie-breaker"
                 wars.append({
                     "planets": [p1, p2],
                     "separation_deg": round(sep, 4),
                     "sign": SIGNS[planets[p1]["sign_index"]],
+                    "winner": w_p,
+                    "loser": l_p,
+                    "basis": basis,
                 })
     return wars
 

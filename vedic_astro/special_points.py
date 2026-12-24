@@ -5,9 +5,10 @@ Based on BPHS Ch. 3, 25, 29, 32 and P.V.R. Narasimha Rao Ch. 6, 8, 9.
 """
 
 import datetime
+from .swisseph_bridge import resolve_ephemeris
 from .constants import (
     SIGNS, SIGN_LORDS, SIGN_CO_LORDS, PLANETS_7, PLANETS_9,
-    PLANET_EXALTATION, PLANET_OWN_SIGNS,
+    PLANET_EXALTATION, PLANET_OWN_SIGNS, NAISARGIKA_BALA,
 )
 from .ephemeris import norm360, compute_ascendant_and_mc, datetime_to_jd
 
@@ -151,7 +152,7 @@ def compute_chara_karakas(planets: dict, scheme: int = 8) -> list:
         rahu_adv = 30.0 - planets["Rahu"]["degree_in_sign"]
         candidates.append((rahu_adv, "Rahu"))
 
-    candidates.sort(key=lambda x: x[0], reverse=True)
+    candidates.sort(key=lambda x: (round(x[0], 6), NAISARGIKA_BALA.get(x[1], 0.0)), reverse=True)
     labels = labels_8 if scheme == 8 else labels_7
 
     out = []
@@ -251,6 +252,7 @@ def compute_all_kalavelas(
     lat_deg: float, lon_deg: float, tz_offset_hours: float, ayanamsa_mode: str = "lahiri",
     vedic_sunrise_dt: datetime.datetime = None, vedic_sunset_dt: datetime.datetime = None,
     next_sunrise_dt: datetime.datetime = None,
+    ephemeris_backend: str = "builtin",
 ) -> dict:
     """
     Compute all 5 BPHS Ch. 3 v.66-69 Kalavelas (Kala [Sun], Mrityu [Mars], Ardhaprahara [Mercury],
@@ -278,14 +280,20 @@ def compute_all_kalavelas(
     seg_sec = span_sec / 8.0
 
     out = {}
+    def _asc_at(dt_val):
+        jd_k = datetime_to_jd(dt_val, tz_offset_hours)
+        if ephemeris_backend == "swisseph_wasm":
+            return resolve_ephemeris(jd_k, lat_deg, lon_deg, ayanamsa_mode=ayanamsa_mode, include_asc=True, backend="auto")["ascendant"]
+        return compute_ascendant_and_mc(jd_k, lat_deg, lon_deg, ayanamsa_mode)
+
     for kname, target_idx in kalavela_targets:
-        portion = ((target_idx - start_pl) % 7) + 1  # 1..7
+        portion = ((target_idx - start_pl) % 7) + 1
         kdt = start_base + datetime.timedelta(seconds=(portion - 1) * seg_sec)
-        kasc = compute_ascendant_and_mc(datetime_to_jd(kdt, tz_offset_hours), lat_deg, lon_deg, ayanamsa_mode)
+        kasc = _asc_at(kdt)
         out[kname] = {"longitude": kasc["longitude"], "sign_index": kasc["sign_index"], "sign": SIGNS[kasc["sign_index"]], "time": kdt.strftime("%H:%M:%S")}
         if kname == "Gulika":
             mdt = start_base + datetime.timedelta(seconds=(portion - 0.5) * seg_sec)
-            masc = compute_ascendant_and_mc(datetime_to_jd(mdt, tz_offset_hours), lat_deg, lon_deg, ayanamsa_mode)
+            masc = _asc_at(mdt)
             out["Mandi"] = {"longitude": masc["longitude"], "sign_index": masc["sign_index"], "sign": SIGNS[masc["sign_index"]], "time": mdt.strftime("%H:%M:%S")}
     return out
 

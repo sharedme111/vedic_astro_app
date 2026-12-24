@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--chara-mode", default="parasara", choices=["parasara", "knrao"], help="Chara Dasa calculation mode")
     parser.add_argument("--drig-school", default="bphs", choices=["bphs", "standard"], help="Shadbala Drig Bala convention")
     parser.add_argument("--bhava-system", default="sripati", choices=["sripati", "equal"], help="Bhava Chalit cusp system")
+    parser.add_argument("--dasa-year", default="gregorian", choices=["gregorian", "sidereal", "savana"], help="Dasa year length (365.2425 / 365.2564 / 360 days)")
     parser.add_argument("--transits", action="store_true", help="Also print today's Gochara transits & Sade Sati status")
     parser.add_argument("--varshaphal", type=int, default=None, metavar="YEAR", help="Also print Tajaka Varshaphal summary for YEAR")
     parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
@@ -70,7 +71,7 @@ def main():
             ayanamsa=args.ayanamsa, true_node=args.true_node,
             ashtakavarga_school=args.av_school, chara_mode=args.chara_mode,
             drig_school=args.drig_school, bhava_system=args.bhava_system,
-            ephemeris_backend=args.ephemeris, external_ephemeris=ext_ephem,
+            ephemeris_backend=args.ephemeris, external_ephemeris=ext_ephem, dasa_year_type=args.dasa_year,
         )
     else:
         dc = DEFAULT_CHART
@@ -131,6 +132,7 @@ def main():
             bhava_system=args.bhava_system,
             ephemeris_backend=args.ephemeris,
             external_ephemeris=ext_ephem,
+            dasa_year_type=args.dasa_year,
         )
 
     if args.guide:
@@ -148,6 +150,8 @@ def main():
         print('  MrityuBhag:', ', '.join(f"{m['body']}({m['degree']}° {m['sign']})" for m in ca['mrityu_bhaga']) or 'None')
         print('  22nd Drek :', ca['crisis_triggers']['khara_22nd_drekkana']['sign'], '(Lord:', ca['crisis_triggers']['khara_22nd_drekkana']['lord'] + ')')
         print('  Balarishta:', ca['balarishta']['verdict'])
+        if ca.get('retrograde_analysis'):
+            print('  Retrograde:', ', '.join(f"{r['planet']}({r['motion_state']}, {r['speed_deg_day']:+.4f}°/d, CB={r['chesta_bala']:.1f}V)" for r in ca['retrograde_analysis']))
         for pil in ca['life_pillars']:
             print(f"\n  [{pil['pillar']}]")
             for pr in pil['pros']: print(f'    + {pr}')

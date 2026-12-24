@@ -14,8 +14,10 @@ import json
 import os
 import re
 import signal
+import secrets
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -32,6 +34,7 @@ from vedic_astro import (
 )
 from vedic_astro.ephemeris import parse_birth_datetime
 from vedic_astro.vargas import SHODASHAVARGA_KEYS
+from vedic_astro.web_assets import build_css, build_js
 from vedic_astro.web_sections import (
     build_strengths_extras_html, build_advanced_dasas_html,
     build_transits_tab_html, build_varshaphal_tab_html,
@@ -46,12 +49,40 @@ DEFAULT_THEME = "celestial"
 DEFAULT_PORT = 8080
 
 
+def _shutdown_token_path(port: int) -> str:
+    return os.path.join(tempfile.gettempdir(), f"vedic_astro_shutdown_{int(port)}.token")
+
+
+def _write_shutdown_token(port: int, token: str):
+    path = _shutdown_token_path(port)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+    except OSError:
+        pass
+
+
+def _read_shutdown_token(port: int) -> str:
+    path = _shutdown_token_path(port)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def _remove_shutdown_token(port: int):
+    try:
+        os.remove(_shutdown_token_path(port))
+    except OSError:
+        pass
+
+
 class ReusableHTTPServer(ThreadingHTTPServer):
     """
-    Multi-threaded HTTP server that prevents silent port-8080 double-binding on Windows.
-    On POSIX, SO_REUSEADDR lets rapid restarts reclaim TIME_WAIT sockets cleanly;
-    on Windows, SO_REUSEADDR allows two processes to bind the same port simultaneously
-    (routing traffic to the stale old server!), so we enforce SO_EXCLUSIVEADDRUSE.
+    Multi-threaded HTTP server that prevents silent port-8080 double-binding on Windows
+    and generates a per-instance random CSRF token for local POST /api/shutdown.
     """
     daemon_threads = True
     allow_reuse_address = (os.name != "nt")
@@ -63,6 +94,14 @@ class ReusableHTTPServer(ThreadingHTTPServer):
             except OSError:
                 pass
         super().server_bind()
+        self.shutdown_token = secrets.token_hex(24)
+        self._bound_port = self.server_address[1]
+        _write_shutdown_token(self._bound_port, self.shutdown_token)
+
+    def server_close(self):
+        if getattr(self, "_bound_port", None):
+            _remove_shutdown_token(self._bound_port)
+        super().server_close()
 
 
 def _port_is_listening(host: str, port: int, timeout: float = 0.4) -> bool:
@@ -167,7 +206,9 @@ def _stop_old_vedic_server(host: str, port: int) -> bool:
     # 1. Try clean /api/shutdown first (v1.6.0+ servers)
     if info["has_shutdown"]:
         try:
-            req = urllib.request.Request(f"http://{probe_host}:{port}/api/shutdown", method="POST", data=b"")
+            tok = _read_shutdown_token(port)
+            hdrs = {"X-Shutdown-Token": tok} if tok else {}
+            req = urllib.request.Request(f"http://{probe_host}:{port}/api/shutdown", method="POST", data=b"", headers=hdrs)
             with urllib.request.urlopen(req, timeout=1.0):
                 pass
         except Exception:
@@ -257,53 +298,7 @@ def _sav_cell_class(val: int) -> str:
     return "sav-mid"
 
 
-def _theme_css_vars(theme: str) -> str:
-    t = theme if theme in VALID_THEMES else DEFAULT_THEME
-    if t == "midnight":
-        return (
-            ":root{"
-            "--bg:#070b17;--bg-grad:radial-gradient(circle at top right,#1e1b4b 0%,#070b17 55%);"
-            "--card:#0f172a;--card-alt:#151f38;--ink:#f1f5f9;--muted:#94a3b8;"
-            "--accent:#f59e0b;--accent-hover:#d97706;--accent-ink:#0f172a;"
-            "--heading:#fcd34d;--border:#24304d;--table-hdr:#162038;--row-hover:#18233d;"
-            "--hdr-bg:linear-gradient(135deg,#050814 0%,#1e1b4b 55%,#312e81 100%);"
-            "--hdr-border:#f59e0b;"
-            "--stat-bg:linear-gradient(180deg,#131d36,#0f172a);--stat-border:#2d3b5e;--stat-k:#fbbf24;"
-            "--guide-bg:linear-gradient(135deg,#17203a,#1e1b4b);--guide-border:#4338ca;--guide-ink:#e0e7ff;"
-            "--input-bg:#0b1224;--input-border:#334155;--pill-bg:#1e293b;--pill-ink:#fde68a;"
-            "--highlight:#422006;--shadow:0 4px 18px rgba(0,0,0,0.38);--ok-ink:#4ade80;--danger-ink:#f87171;--bav-hi-ink:#4ade80;"
-            "}"
-        )
-    if t == "classic":
-        return (
-            ":root{"
-            "--bg:#f7f3ec;--bg-grad:none;"
-            "--card:#ffffff;--card-alt:#fffdf9;--ink:#1e293b;--muted:#64748b;"
-            "--accent:#b45309;--accent-hover:#92400e;--accent-ink:#ffffff;"
-            "--heading:#78350f;--border:#e6dfd3;--table-hdr:#faf5ec;--row-hover:#fffdf7;"
-            "--hdr-bg:linear-gradient(135deg,#5c2408 0%,#9a3412 52%,#b45309 100%);"
-            "--hdr-border:#f59e0b;"
-            "--stat-bg:linear-gradient(180deg,#fffdf7,#fff7e6);--stat-border:#f3d9a4;--stat-k:#92400e;"
-            "--guide-bg:linear-gradient(135deg,#fffbeb,#fef3c7);--guide-border:#f59e0b;--guide-ink:#78350f;"
-            "--input-bg:#ffffff;--input-border:#cbd5e1;--pill-bg:#faf5ec;--pill-ink:#78350f;"
-            "--highlight:#fef3c7;--shadow:0 2px 10px rgba(15,23,42,0.05);--ok-ink:#15803d;--danger-ink:#b91c1c;--bav-hi-ink:#15803d;"
-            "}"
-        )
-    # Default: Celestial Indigo & Burnished Gold (new v1.5.0 theme!)
-    return (
-        ":root{"
-        "--bg:#f3f5fb;--bg-grad:radial-gradient(circle at top right,#e0e7ff 0%,#f3f5fb 48%);"
-        "--card:#ffffff;--card-alt:#f8faff;--ink:#0f172a;--muted:#526075;"
-        "--accent:#4338ca;--accent-hover:#3730a3;--accent-ink:#ffffff;"
-        "--heading:#1e1b4b;--border:#dfe5f2;--table-hdr:#eef2ff;--row-hover:#f8faff;"
-        "--hdr-bg:linear-gradient(135deg,#0f172a 0%,#1e1b4b 52%,#3730a3 100%);"
-        "--hdr-border:#f59e0b;"
-        "--stat-bg:linear-gradient(180deg,#ffffff,#f5f7ff);--stat-border:#c7d2fe;--stat-k:#4338ca;"
-        "--guide-bg:linear-gradient(135deg,#eef2ff,#fffbeb);--guide-border:#818cf8;--guide-ink:#1e1b4b;"
-        "--input-bg:#ffffff;--input-border:#cbd5e1;--pill-bg:#eef2ff;--pill-ink:#312e81;"
-        "--highlight:#fef3c7;--shadow:0 3px 14px rgba(30,27,75,0.06);--ok-ink:#15803d;--danger-ink:#b91c1c;--bav-hi-ink:#15803d;"
-        "}"
-    )
+from vedic_astro.web_assets import _theme_css_vars  # re-exported for backward compatibility
 
 
 def render_html_report(
@@ -377,8 +372,22 @@ def render_html_report(
             dig_html = f'<span class="tip-wrap" tabindex="0" data-tip="{_esc(node_tip)}">{dig_html}</span>'
 
         flags = []
-        if pd["retrograde"] and pl not in ("Rahu", "Ketu"):
-            flags.append(f'<span class="badge warn tip-wrap" data-tip="{_esc(TOOLTIPS["retrograde"])}">Retro</span>')
+        ms = pd.get("motion_state") or {}
+        if pd["retrograde"]:
+            if pl in ("Rahu", "Ketu"):
+                node_ret_tip = (
+                    f"{ms.get('label', 'Vakra (Retrograde Node)')} | Speed: {pd.get('speed', 0.0):+.4f}°/day. "
+                    "Mean Lunar Nodes are always retrograde; True Nodes are retrograde ~80% of the time (marked [R] in AstroSage / Astro Guide). Nodes do not have Shadbala Chesta Bala."
+                )
+                flags.append(f'<span class="badge warn tip-wrap" data-tip="{_esc(node_ret_tip)}">Retro (Node)</span>')
+            else:
+                ret_tip = f"{ms.get('label', 'Vakra (Retrograde)')} | Speed: {pd.get('speed', 0.0):+.4f}°/day. {TOOLTIPS['retrograde']}"
+                flags.append(f'<span class="badge warn tip-wrap" data-tip="{_esc(ret_tip)}">Retro</span>')
+        elif ms.get("is_stationary") and pl not in ("Sun", "Moon", "Rahu", "Ketu"):
+            st_tip = f"{ms.get('label', 'Stationary')} | Speed: {pd.get('speed', 0.0):+.4f}°/day."
+            flags.append(f'<span class="badge warn tip-wrap" data-tip="{_esc(st_tip)}">Stationary</span>')
+        elif pl in ("Rahu", "Ketu"):
+            flags.append('<span class="badge info tip-wrap" data-tip="True Lunar Node is moving directly (forward) at this exact birth moment.">Direct Node</span>')
         if pd["combustion"]["combust"]:
             flags.append(f'<span class="badge danger tip-wrap" data-tip="{_esc(TOOLTIPS["combust"])}">Combust</span>')
         if vim["vargottama"]:
@@ -530,11 +539,18 @@ def render_html_report(
             f'<tbody>{"".join(ad_rows)}</tbody></table></details>'
         )
 
-    yogini_rows = "".join(
-        f"<tr><td><b>{p['yogini']}</b></td><td>{p['lord']}</td><td class='mono'>{p['years']}y</td>"
-        f"<td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
-        for p in d["yogini_dasa"]["periods"][:16]
-    )
+    yog_row_list = []
+    for p in d["yogini_dasa"]["periods"][:16]:
+        y_ads = p.get("antardasas") or []
+        ad_html = ""
+        if y_ads:
+            ad_items = " &bull; ".join(f"<b>{a['yogini']}</b> ({a['start']}..{a['end']})" for a in y_ads)
+            ad_html = f'<details class="sub-details"><summary class="muted">Antardasas ({len(y_ads)})</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
+        yog_row_list.append(
+            f"<tr><td><b>{p['yogini']}</b>{ad_html}</td><td>{p['lord']}</td><td class='mono'>{p['years']}y</td>"
+            f"<td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        )
+    yogini_rows = "".join(yog_row_list)
     chara_row_list = []
     for p in d["chara_dasa"]["periods"] + d["chara_dasa"].get("second_cycle", []):
         c2_tag = ' <span class="muted">(C2)</span>' if p.get("cycle") == 2 else ""
@@ -634,6 +650,7 @@ def render_html_report(
             "drigSchool": chart.drig_school,
             "bhavaSys": chart.bhava_system,
             "ephemeris": chart.ephemeris_backend,
+            "dasaYear": chart.dasa_year_type,
             "style": chart_style,
             "theme": active_theme,
         }
@@ -763,6 +780,10 @@ def render_html_report(
             f'<option value="auto"{" selected" if chart.ephemeris_backend=="auto" else ""}>Auto (swisseph-wasm &rarr; Built-in)</option>'
             f'<option value="swisseph_wasm"{" selected" if chart.ephemeris_backend=="swisseph_wasm" else ""}>swisseph-wasm (Strict)</option>'
             f'<option value="builtin"{" selected" if chart.ephemeris_backend=="builtin" else ""}>Built-in Pure Python</option></select></div>'
+            f'<div><label>Dasa Year Length</label><select name="dasaYear">'
+            f'<option value="gregorian"{" selected" if chart.dasa_year_type=="gregorian" else ""}>Gregorian (365.2425d)</option>'
+            f'<option value="sidereal"{" selected" if chart.dasa_year_type=="sidereal" else ""}>Sidereal Solar (365.2564d)</option>'
+            f'<option value="savana"{" selected" if chart.dasa_year_type=="savana" else ""}>Savana (360d)</option></select></div>'
             '</div></details>'
             '</form>'
         )
@@ -785,268 +806,8 @@ def render_html_report(
         if d["running_ashtottari"].get("antardasa") else d["running_ashtottari"]["mahadasa"]
     )
 
-    css = (
-        _theme_css_vars(active_theme)
-        + "*{box-sizing:border-box;}"
-        "body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background-color:var(--bg);background-image:var(--bg-grad);background-attachment:fixed;color:var(--ink);line-height:1.5;}"
-        "header{background:var(--hdr-bg);color:#fff;padding:16px 24px;border-bottom:3px solid var(--hdr-border);box-shadow:0 4px 16px rgba(15,23,42,0.18);}"
-        ".hdr-inner{max-width:1280px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;}"
-        "header h1{margin:0;font-size:20px;letter-spacing:0.2px;display:flex;align-items:center;gap:8px;}"
-        ".ver-tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.22);color:#fde68a;border:1px solid rgba(245,158,11,0.45);}"
-        ".eng-pill{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.14);color:#e2e8f0;border:1px solid rgba(255,255,255,0.26);}"
-        ".eng-pill.sw{background:rgba(16,185,129,0.22);color:#a7f3d0;border-color:rgba(52,211,153,0.45);}"
-        ".tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}"
-        ".sub-details{margin:4px 0 0;padding:4px 8px;font-size:11.5px;background:var(--card);border:1px solid var(--border);border-radius:6px;}"
-        ".sub-details summary{font-size:11.5px;}"
-        ".cautions-strip{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);}"
-        "header p{margin:3px 0 0;opacity:0.9;font-size:12.5px;}"
-        ".hdr-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;}"
-        ".hdr-btn{background:rgba(255,255,255,0.12);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:7px;padding:6px 11px;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;transition:all 0.15s;}"
-        ".hdr-btn:hover{background:rgba(255,255,255,0.24);}"
-        ".hdr-btn.primary{background:#fef3c7;color:#78350f;border-color:#fde68a;}"
-        ".hdr-btn.primary:hover{background:#fde68a;}"
-        ".hdr-btn.guide-on{background:#10b981;color:#052e16;border-color:#34d399;}"
-        ".hdr-btn.guide-off{background:rgba(255,255,255,0.1);color:#cbd5e1;border-color:rgba(255,255,255,0.2);}"
-        ".theme-switch{display:inline-flex;background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.2);border-radius:7px;padding:2px;gap:2px;}"
-        ".ts-opt{color:#e2e8f0;text-decoration:none;font-size:11.5px;font-weight:600;padding:4px 8px;border-radius:5px;}"
-        ".ts-opt:hover{background:rgba(255,255,255,0.14);}"
-        ".ts-opt.active{background:#f59e0b;color:#0f172a;}"
-        ".container{max-width:1280px;margin:0 auto;padding:18px 20px 44px;}"
-        ".card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:var(--shadow);}"
-        ".birth-form{padding:14px 16px;}"
-        ".form-top{display:grid;grid-template-columns:1.1fr 0.7fr 1fr 1fr 2fr 0.9fr;gap:10px;align-items:end;}"
-        "@media(max-width:1020px){.form-top{grid-template-columns:repeat(3,1fr);} .city-wrap{grid-column:span 2;}}"
-        "@media(max-width:640px){.form-top{grid-template-columns:1fr 1fr;} .city-wrap{grid-column:span 2;}}"
-        ".city-wrap{position:relative;}"
-        ".city-input-row{display:flex;gap:0;}"
-        ".city-input-row input{border-top-right-radius:0;border-bottom-right-radius:0;border-right:none;}"
-        ".icon-btn{background:var(--table-hdr);border:1px solid var(--input-border);color:var(--ink);padding:0 9px;cursor:pointer;font-size:14px;font-weight:700;}"
-        ".icon-btn:last-child{border-top-right-radius:7px;border-bottom-right-radius:7px;border-left:none;}"
-        ".icon-btn:hover{background:var(--accent);color:var(--accent-ink);}"
-        ".city-dd{position:absolute;top:100%;left:0;right:0;z-index:80;background:var(--card);border:1px solid var(--accent);border-radius:8px;max-height:280px;overflow-y:auto;box-shadow:0 12px 28px rgba(15,23,42,0.22);display:none;margin-top:3px;}"
-        ".city-item{padding:8px 11px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--border);color:var(--ink);}"
-        ".city-item:hover,.city-item.active{background:var(--highlight);}"
-        ".city-sub{font-size:11px;color:var(--muted);}"
-        ".city-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);}"
-        ".city-select-box{min-width:250px;flex:0 1 320px;}"
-        ".city-select-box select{padding:6px 8px;font-size:12.5px;}"
-        ".quick-pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1;}"
-        ".city-pill{background:var(--pill-bg);border:1px solid var(--border);color:var(--pill-ink);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;}"
-        ".city-pill:hover,.city-pill.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);}"
-        ".adv-settings{margin-top:10px;border:none;padding:0;background:transparent;}"
-        ".adv-settings summary{font-size:12.5px;font-weight:600;color:var(--heading);cursor:pointer;user-select:none;}"
-        ".form-adv{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);}"
-        "label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.3px;color:var(--muted);margin-bottom:4px;}"
-        "input,select{width:100%;padding:8px 10px;border:1px solid var(--input-border);border-radius:7px;font-size:13px;background:var(--input-bg);color:var(--ink);}"
-        "input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(67,56,202,0.18);}"
-        ".btn{background:var(--accent);color:var(--accent-ink);border:none;border-radius:7px;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center;}"
-        ".btn:hover{background:var(--accent-hover);}"
-        ".full-btn{width:100%;}"
-        ".summary-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px;}"
-        "@media(max-width:960px){.summary-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));}}"
-        ".stat{background:var(--stat-bg);border:1px solid var(--stat-border);border-radius:10px;padding:11px 13px;}"
-        ".stat .k{font-size:10.5px;color:var(--stat-k);text-transform:uppercase;letter-spacing:0.4px;font-weight:700;}"
-        ".stat .v{font-size:15.5px;font-weight:800;margin-top:2px;color:var(--ink);}"
-        ".stat .s{font-size:11.5px;color:var(--muted);margin-top:2px;}"
-        ".walkthrough-card{background:var(--guide-bg);border:1px solid var(--guide-border);padding:14px 16px;}"
-        ".walkthrough-sum{cursor:pointer;color:var(--guide-ink);font-size:14px;list-style:none;}"
-        ".steps-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px;}"
-        "@media(max-width:980px){.steps-grid{grid-template-columns:repeat(2,1fr);}}"
-        "@media(max-width:600px){.steps-grid{grid-template-columns:1fr;}}"
-        ".step-card{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:11px 13px;}"
-        ".step-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;}"
-        ".step-num{font-size:11px;font-weight:800;text-transform:uppercase;color:var(--stat-k);}"
-        ".step-title{font-size:13.5px;font-weight:700;color:var(--heading);margin-bottom:4px;}"
-        ".step-text{margin:0;font-size:12.5px;color:var(--ink);line-height:1.45;}"
-        ".guide-box{background:var(--guide-bg);border:1px solid var(--guide-border);border-left:4px solid var(--accent);border-radius:10px;padding:12px 15px;margin-bottom:14px;color:var(--guide-ink);}"
-        ".guide-head{display:flex;gap:10px;align-items:flex-start;}"
-        ".guide-icon{font-size:18px;line-height:1.2;color:#f59e0b;}"
-        ".guide-title{font-size:13.5px;font-weight:800;}"
-        ".guide-sub{font-size:12.5px;margin-top:2px;opacity:0.92;}"
-        ".guide-list{margin:8px 0 0 22px;padding:0;font-size:12.5px;}"
-        ".guide-list li{margin-bottom:3px;}"
-        "body.guides-hidden .guide-box,body.guides-hidden .walkthrough-card{display:none !important;}"
-        ".tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;background:var(--card);padding:8px;border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);}"
-        ".tab-btn{background:transparent;border:1px solid transparent;border-radius:7px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:all 0.12s;}"
-        ".tab-btn:hover{background:var(--table-hdr);color:var(--heading);}"
-        ".tab-btn.active{background:var(--accent);color:var(--accent-ink);}"
-        ".tab-btn.guide-tab{border:1px dashed var(--accent);color:var(--heading);}"
-        ".tab-btn.guide-tab.active{border-style:solid;background:var(--accent);color:var(--accent-ink);}"
-        ".tab-pane{display:none;} .tab-pane.active{display:block;}"
-        ".charts-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px;}"
-        "@media(max-width:980px){.charts-grid{grid-template-columns:repeat(2,minmax(0,1fr));}} @media(max-width:640px){.charts-grid{grid-template-columns:1fr;}}"
-        ".chart-box{background:var(--card-alt);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;}"
-        ".varga-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px;}"
-        ".varga-card{background:var(--card-alt);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;}"
-        ".varga-cap{font-size:12.5px;margin-top:6px;color:var(--heading);}"
-        "h3{margin:0 0 10px;font-size:15.5px;color:var(--heading);}"
-        ".mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;}"
-        "table{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px;}"
-        "th,td{border-bottom:1px solid var(--border);padding:8px 9px;text-align:left;vertical-align:middle;}"
-        "th{background:var(--table-hdr);font-size:11px;text-transform:uppercase;letter-spacing:0.3px;color:var(--heading);}"
-        "tbody tr:hover{background:var(--row-hover);}"
-        ".highlight-row{background:var(--highlight) !important;}"
-        ".house-pill{display:inline-block;background:var(--table-hdr);color:var(--heading);font-weight:700;font-size:11.5px;padding:2px 7px;border-radius:6px;}"
-        ".badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;}"
-        ".badge.ok{background:#dcfce7;color:#166534;}"
-        ".badge.teal{background:#ccfbf1;color:#115e59;}"
-        ".badge.warn{background:#fef3c7;color:#92400e;}"
-        ".badge.danger{background:#fee2e2;color:#991b1b;}"
-        ".badge.info{background:#dbeafe;color:#1e40af;}"
-        ".badge.indigo{background:#e0e7ff;color:#3730a3;}"
-        ".badge.neutral{background:#e2e8f0;color:#334155;}"
-        ".bar-wrap{width:110px;height:7px;background:#cbd5e1;border-radius:999px;overflow:hidden;}"
-        ".bar-fill{height:100%;border-radius:999px;}"
-        ".bar-ok{background:#16a34a;} .bar-warn{background:#d97706;}"
-        ".bav-hi{background:rgba(22,163,74,0.14);font-weight:700;color:var(--bav-hi-ink);} .bav-lo{color:var(--muted);}"
-        ".sav-row td{border-top:2px solid var(--accent);background:var(--card-alt);}"
-        ".sav-high{background:#dcfce7 !important;color:#166534 !important;}"
-        ".sav-mid{background:#fef9c3 !important;color:#854d0e !important;}"
-        ".sav-low{background:#fee2e2 !important;color:#991b1b !important;}"
-        ".sav-chips{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-bottom:14px;}"
-        "@media(max-width:760px){.sav-chips{grid-template-columns:repeat(6,1fr);}}"
-        ".sav-chip{border-radius:8px;padding:7px 4px;text-align:center;border:1px solid rgba(0,0,0,0.06);}"
-        ".sav-chip .k{font-size:10px;font-weight:700;opacity:0.8;} .sav-chip .v{font-size:15px;font-weight:800;} .sav-chip .lbl{font-size:9.5px;opacity:0.85;}"
-        ".item-card{border:1px solid var(--border);border-radius:9px;padding:12px 14px;margin-bottom:10px;background:var(--card-alt);}"
-        ".item-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}"
-        ".muted{color:var(--muted);}"
-        "details{border:1px solid var(--border);border-radius:8px;padding:9px 12px;margin-bottom:8px;background:var(--card-alt);}"
-        "summary{cursor:pointer;font-size:13.5px;}"
-        ".two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;}"
-        ".dasa-banner{background:var(--guide-bg);border:1px solid var(--guide-border);border-radius:10px;padding:13px 16px;margin-bottom:16px;color:var(--guide-ink);}"
-        ".yogas-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}"
-        ".cheat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px;}"
-        "@media(max-width:900px){.cheat-grid{grid-template-columns:repeat(2,1fr);}}"
-        ".cheat-card{background:var(--card-alt);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}"
-        ".cheat-h{font-size:13px;font-weight:700;color:var(--heading);}"
-        ".tip-wrap{position:relative;display:inline-flex;align-items:center;gap:3px;cursor:help;}"
-        ".tip-q{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:9.5px;font-weight:800;opacity:0.75;}"
-        "#floatingTip{position:fixed;z-index:9999;display:none;max-width:min(290px,85vw);background:#0f172a;color:#f8fafc;border:1px solid #f59e0b;border-radius:8px;padding:8px 11px;font-size:12px;font-weight:500;line-height:1.42;box-shadow:0 10px 26px rgba(0,0,0,0.36);pointer-events:none;white-space:normal;}"
-        "@media print{.birth-form,.hdr-actions,.tabs{display:none !important;} .tab-pane{display:block !important;}}"
-    )
-
-    js = (
-        f"const WORLD_CITIES={cities_js_blob};"
-        "function escHtml(s){return String(s).replace(/[&<>\"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[m]);});}"
-        "function activateTab(id){"
-        "var pane=document.getElementById(id);if(!pane)return;"
-        "document.querySelectorAll('.tab-pane').forEach(function(el){el.classList.remove('active');});"
-        "document.querySelectorAll('.tab-btn').forEach(function(el){el.classList.remove('active');});"
-        "pane.classList.add('active');"
-        "var btn=document.querySelector('.tab-btn[data-tab="'+id+'"]');"
-        "if(btn)btn.classList.add('active');"
-        "try{sessionStorage.setItem('jyotish_active_tab',id);}catch(e){}"
-        "if(history&&history.replaceState){try{history.replaceState(null,'','#'+id);}catch(e){}}}"
-        "function openTab(evt,id){activateTab(id);}"
-        "(function(){"
-        "var h=(location.hash||'').replace('#','');"
-        "var saved='';try{saved=sessionStorage.getItem('jyotish_active_tab')||'';}catch(e){}"
-        "var target=(h&&document.getElementById(h))?h:((saved&&document.getElementById(saved))?saved:'');"
-        "if(target)activateTab(target);"
-        "})();"
-        "(function(){"
-        "var tip=document.getElementById('floatingTip');if(!tip)return;"
-        "function showTip(el){"
-        "var txt=el.getAttribute('data-tip');if(!txt)return;"
-        "tip.textContent=txt;tip.style.display='block';"
-        "var r=el.getBoundingClientRect(),tr=tip.getBoundingClientRect();"
-        "var left=r.left+(r.width-tr.width)/2;"
-        "left=Math.max(8,Math.min(window.innerWidth-tr.width-8,left));"
-        "var top=r.top-tr.height-8;"
-        "if(top<8)top=r.bottom+8;"
-        "tip.style.left=Math.round(left)+'px';tip.style.top=Math.round(top)+'px';}"
-        "function hideTip(){tip.style.display='none';}"
-        "var tipOwner=null;"
-        "document.querySelectorAll('[data-tip]').forEach(function(el){"
-        "el.addEventListener('mouseenter',function(){tipOwner=el;showTip(el);});"
-        "el.addEventListener('focus',function(){tipOwner=el;showTip(el);});"
-        "el.addEventListener('mouseleave',function(){if(tipOwner===el){tipOwner=null;hideTip();}});"
-        "el.addEventListener('blur',function(){if(tipOwner===el){tipOwner=null;hideTip();}});"
-        "el.addEventListener('click',function(e){e.stopPropagation();if(tip.style.display==='block'&&tipOwner===el){tipOwner=null;hideTip();}else{tipOwner=el;showTip(el);}});"
-        "});"
-        "document.addEventListener('click',function(){tipOwner=null;hideTip();});"
-        "document.addEventListener('keydown',function(e){if(e.key==='Escape'){tipOwner=null;hideTip();}});"
-        "window.addEventListener('scroll',function(){tipOwner=null;hideTip();},{passive:true});"
-        "})();"
-        "function filterVargas(q){"
-        "var s=(q||'').trim().toLowerCase();"
-        "document.querySelectorAll('.varga-card').forEach(function(el){"
-        "el.style.display=(!s||el.dataset.varga.indexOf(s)!==-1)?'':'none';});}"
-        "var activeGlossCat='All';"
-        "function filterGlossary(){"
-        "var inp=document.getElementById('glossSearch');"
-        "var q=(inp?inp.value:'').trim().toLowerCase();"
-        "document.querySelectorAll('.gloss-item').forEach(function(el){"
-        "var catOk=(activeGlossCat==='All'||el.dataset.cat===activeGlossCat);"
-        "var txtOk=(!q||el.dataset.text.indexOf(q)!==-1);"
-        "el.style.display=(catOk&&txtOk)?'':'none';});}"
-        "function setGlossCat(btn,cat){"
-        "activeGlossCat=cat;"
-        "document.querySelectorAll('.gloss-cat').forEach(function(b){b.classList.remove('active');});"
-        "if(btn)btn.classList.add('active');"
-        "filterGlossary();}"
-        "function applyGuideState(on){"
-        "document.body.classList.toggle('guides-hidden',!on);"
-        "var b=document.getElementById('guideToggleBtn');"
-        "if(b){b.textContent=on?'Guide: ON':'Guide: OFF';b.classList.toggle('guide-on',on);b.classList.toggle('guide-off',!on);}}"
-        "function toggleGuideMode(){"
-        "var isHidden=document.body.classList.contains('guides-hidden');"
-        "var nextOn=isHidden;"
-        "applyGuideState(nextOn);"
-        "try{localStorage.setItem('jyotish_guide_on',nextOn?'1':'0');}catch(e){}}"
-        "(function(){try{var saved=localStorage.getItem('jyotish_guide_on');if(saved==='0')applyGuideState(false);}catch(e){}})();"
-        "var selectCityByIdx=function(){};"
-        "(function(){"
-        "var inp=document.getElementById('placeIn'),dd=document.getElementById('cityDropdown'),form=document.getElementById('birthForm');"
-        "var latIn=document.getElementById('latIn'),lonIn=document.getElementById('lonIn'),tzNameIn=document.getElementById('tzNameIn'),tzOvIn=document.getElementById('tzOvIn');"
-        "var qSel=document.getElementById('cityQuickSelect'),clrBtn=document.getElementById('cityClearBtn'),togBtn=document.getElementById('cityToggleBtn');"
-        "if(!inp||!dd)return;"
-        "var cityDirty=false,coordsEdited=false,ddOpen=false,activeIdx=-1,curList=[];"
-        "function matchCities(q){"
-        "var tokens=(q||'').toLowerCase().split(/[\\s,]+/).filter(Boolean);"
-        "if(!tokens.length)return WORLD_CITIES.slice(0,40);"
-        "return WORLD_CITIES.filter(function(c){"
-        "var hay=(c.name+' '+(c.aliases?c.aliases.join(' '):'')).toLowerCase();"
-        "return tokens.every(function(t){return hay.indexOf(t)!==-1;});}).slice(0,40);}"
-        "var cs=document.getElementById('coordSummary'),aySel=form?form.querySelector('select[name=\"ayanamsa\"]'):null;"
-        "function syncCoordSum(){if(cs){var ay=aySel?aySel.options[aySel.selectedIndex].text.split(' ')[0]:'Lahiri';cs.textContent='('+latIn.value+', '+lonIn.value+' \u2022 '+(tzNameIn.value||'Custom')+' \u2022 '+ay+')';}}"
-        "if(aySel){aySel.addEventListener('change',syncCoordSum);}"
-        "function pickCity(c,idx){"
-        "inp.value=c.name;latIn.value=c.lat;lonIn.value=c.lon;tzNameIn.value=c.tzName;tzOvIn.value='';"
-        "if(qSel&&typeof idx==='number')qSel.value=String(idx);"
-        "cityDirty=false;coordsEdited=false;syncCoordSum();closeDD();}"
-        "selectCityByIdx=function(idx){var c=WORLD_CITIES[idx];if(c)pickCity(c,idx);};"
-        "function closeDD(){dd.style.display='none';ddOpen=false;activeIdx=-1;}"
-        "function renderDD(q,showAll){"
-        "curList=showAll?WORLD_CITIES:matchCities(q);"
-        "if(!curList.length){dd.innerHTML='<div class=\"city-item muted\">No matching city — enter custom Lat/Lon below.</div>';dd.style.display='block';ddOpen=true;return;}"
-        "dd.innerHTML=curList.map(function(c,pos){"
-        "var wi=WORLD_CITIES.indexOf(c);"
-        "var al=c.aliases?(' &bull; '+escHtml(c.aliases.join(', '))):'';"
-        "return '<div class=\"city-item\" data-wi=\"'+wi+'\" data-pos=\"'+pos+'\"><div><b>'+escHtml(c.name)+'</b></div><div class=\"city-sub\">'+c.lat+', '+c.lon+' &bull; '+escHtml(c.tzName)+al+'</div></div>';"
-        "}).join('');"
-        "dd.style.display='block';ddOpen=true;activeIdx=-1;"
-        "dd.querySelectorAll('.city-item[data-wi]').forEach(function(el){"
-        "el.addEventListener('mousedown',function(e){e.preventDefault();var wi=parseInt(this.dataset.wi,10);pickCity(WORLD_CITIES[wi],wi);});});}"
-        "if(qSel){qSel.addEventListener('change',function(){if(this.value!==''){var wi=parseInt(this.value,10);pickCity(WORLD_CITIES[wi],wi);}});}"
-        "if(clrBtn){clrBtn.addEventListener('click',function(){inp.value='';cityDirty=true;coordsEdited=false;inp.focus();renderDD('',true);});}"
-        "if(togBtn){togBtn.addEventListener('click',function(){if(ddOpen){closeDD();}else{inp.focus();renderDD('',true);}});}"
-        "latIn.addEventListener('input',function(){coordsEdited=true;syncCoordSum();});"
-        "lonIn.addEventListener('input',function(){coordsEdited=true;syncCoordSum();});"
-        "tzNameIn.addEventListener('input',syncCoordSum);"
-        "inp.addEventListener('focus',function(){renderDD(inp.value,false);});"
-        "inp.addEventListener('input',function(){cityDirty=true;coordsEdited=false;renderDD(inp.value,false);});"
-        "inp.addEventListener('keydown',function(e){"
-        "if(!ddOpen||!curList.length)return;"
-        "var items=dd.querySelectorAll('.city-item[data-wi]');"
-        "if(e.key==='ArrowDown'){e.preventDefault();activeIdx=(activeIdx+1)%items.length;items.forEach(function(el,i){el.classList.toggle('active',i===activeIdx);});items[activeIdx].scrollIntoView({block:'nearest'});}"
-        "else if(e.key==='ArrowUp'){e.preventDefault();activeIdx=(activeIdx<=0?items.length-1:activeIdx-1);items.forEach(function(el,i){el.classList.toggle('active',i===activeIdx);});items[activeIdx].scrollIntoView({block:'nearest'});}"
-        "else if(e.key==='Enter'&&activeIdx>=0){e.preventDefault();var wi=parseInt(items[activeIdx].dataset.wi,10);pickCity(WORLD_CITIES[wi],wi);}"
-        "else if(e.key==='Escape'){closeDD();}});"
-        "inp.addEventListener('blur',function(){setTimeout(closeDD,180);});"
-        "if(form){form.addEventListener('submit',function(){if(cityDirty&&!coordsEdited){var m=matchCities(inp.value);if(m.length){var wi=WORLD_CITIES.indexOf(m[0]);pickCity(m[0],wi);}}});}"
-        "})();"
-    )
+    css = build_css(active_theme)
+    js = build_js(cities_js_blob)
 
     # Compute v1.7.0 tab payloads (Transits, Sade Sati, Varshaphal, Compatibility, Remedies/Muhurta/Rectification)
     eff_tr_dt = transit_dt if transit_dt is not None else datetime.datetime.now()
@@ -1066,7 +827,7 @@ def render_html_report(
             "ayanamsa": chart.ayanamsa_mode, "trueNode": "1" if chart.true_node else "0",
             "avSchool": chart.ashtakavarga_school, "charaMode": chart.chara_mode,
             "drigSchool": chart.drig_school, "bhavaSys": chart.bhava_system,
-            "ephemeris": chart.ephemeris_backend, "style": chart_style, "theme": active_theme,
+            "ephemeris": chart.ephemeris_backend, "dasaYear": chart.dasa_year_type, "style": chart_style, "theme": active_theme,
         }
         if transit_dt is not None:
             base_hidden_map["trDate"] = transit_dt.strftime("%Y-%m-%d")
@@ -1286,6 +1047,8 @@ def _build_chart_from_params(params: dict):
 
     raw_ep = (params.get("ephemeris", ["auto"])[0] or "auto").strip().lower()
     ephem_backend = raw_ep if raw_ep in ("auto", "swisseph_wasm", "builtin") else "auto"
+    raw_dy = (params.get("dasaYear", ["gregorian"])[0] or "gregorian").strip().lower()
+    dasa_year_type = raw_dy if raw_dy in ("gregorian", "sidereal", "savana") else "gregorian"
 
     chart = VedicHoroscope(
         birth_dt=bdt,
@@ -1304,6 +1067,7 @@ def _build_chart_from_params(params: dict):
         drig_school=drig_school,
         bhava_system=bhava_sys,
         ephemeris_backend=ephem_backend,
+        dasa_year_type=dasa_year_type,
     )
     return chart, style
 
@@ -1317,7 +1081,21 @@ class VedicHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/shutdown" and self.client_address[0] in ("127.0.0.1", "::1"):
+        if parsed.path == "/api/shutdown":
+            origin = (self.headers.get("Origin") or "").strip()
+            expected_tok = getattr(self.server, "shutdown_token", "")
+            provided_tok = (self.headers.get("X-Shutdown-Token") or "").strip()
+            is_local = self.client_address[0] in ("127.0.0.1", "::1")
+            origin_ok = (not origin) or origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:")
+            tok_ok = bool(expected_tok) and secrets.compare_digest(provided_tok, expected_tok)
+            if not (is_local and origin_ok and tok_ok):
+                err = json.dumps({"ok": False, "error": "Forbidden: missing or invalid X-Shutdown-Token / Origin"}).encode("utf-8")
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(err)
+                return
             payload = json.dumps({"status": "shutting_down", "version": __version__, "pid": os.getpid()}).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1353,6 +1131,7 @@ class VedicHandler(BaseHTTPRequestHandler):
                     chara_mode=str(body.get("charaMode", "parasara")).strip().lower(),
                     drig_school=str(body.get("drigSchool", "bphs")).strip().lower(),
                     bhava_system=str(body.get("bhavaSys", "sripati")).strip().lower(),
+                    dasa_year_type=str(body.get("dasaYear", "gregorian")).strip().lower(),
                     external_ephemeris=ext_eph,
                 )
                 payload = chart.to_json().encode("utf-8")
@@ -1421,7 +1200,11 @@ class VedicHandler(BaseHTTPRequestHandler):
             tr_dt = None
             if "trDate" in params:
                 tr_dt = parse_birth_datetime(params["trDate"][0], "12:00:00")
-            vp_year = int(params["vpYear"][0]) if "vpYear" in params else None
+            vp_year = None
+            if "vpYear" in params:
+                vp_year = int(params["vpYear"][0])
+                if not (1800 <= vp_year <= 2200):
+                    raise ValueError(f"vpYear must be between 1800 and 2200 (got {vp_year}).")
             match_res = None
             partner_defaults = None
             if "pDate" in params:
@@ -1503,17 +1286,25 @@ class VedicHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(page)
         except Exception as exc:
-            err = (
-                "<!DOCTYPE html><html><body style='font-family:system-ui;padding:24px'>"
-                "<h2>Error calculating chart</h2>"
-                f"<pre style='background:#fee2e2;padding:12px;border-radius:8px'>{html.escape(str(exc))}</pre>"
-                "<p><a href='/'>Return to Dishant (Default Chart)</a></p></body></html>"
-            ).encode("utf-8")
-            self.send_response(400)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self._send_nocache()
-            self.end_headers()
-            self.wfile.write(err)
+            if parsed.path.startswith("/api/"):
+                err = json.dumps({"ok": False, "error": str(exc)}).encode("utf-8")
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(err)
+            else:
+                err = (
+                    "<!DOCTYPE html><html><body style='font-family:system-ui;padding:24px'>"
+                    "<h2>Error calculating chart</h2>"
+                    f"<pre style='background:#fee2e2;padding:12px;border-radius:8px'>{html.escape(str(exc))}</pre>"
+                    "<p><a href='/'>Return to Dishant (Default Chart)</a></p></body></html>"
+                ).encode("utf-8")
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self._send_nocache()
+                self.end_headers()
+                self.wfile.write(err)
 
     def log_message(self, fmt, *args):
         print(f"[WebApp] {self.address_string()} - {fmt % args}")

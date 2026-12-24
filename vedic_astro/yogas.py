@@ -210,8 +210,20 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
             if vargas and PLANET_EXALTATION[p][0] == vargas["D-9"]["planets"][p]:
                 reasons.append(f"{p} is exalted in Navamsa (D-9)")
             if reasons:
-                add("Neechabhanga Raja Yoga", "Raja Yoga", [p, dispositor],
-                    f"Debilitation of {p} in {SIGNS[deb_s]} is cancelled because {'; '.join(reasons)}. Rise from struggle to prominence.")
+                disp_dig = planet_dignity(dispositor, planets)
+                disp_strong = any(k in disp_dig for k in ("Exalted", "Own", "Moolatrikona", "Great Friend"))
+                is_full_nbry = (len(reasons) >= 2) or (disp_strong and h[dispositor] in (1, 4, 5, 7, 9, 10, 11))
+                nb_title = "Neechabhanga Raja Yoga" if is_full_nbry else "Partial Neechabhanga (Cancellation)"
+                nb_cat = "Raja Yoga" if is_full_nbry else "Mixed Yoga"
+                nb_nat = "Benefic" if is_full_nbry else "Neutral"
+                nb_tail = (
+                    "Multiple cancellation pillars / strong dispositor convert struggle into durable rise."
+                    if is_full_nbry else
+                    "Single cancellation pillar softens debilitation, though real effort is still required before major gains."
+                )
+                add(nb_title, nb_cat, [p, dispositor],
+                    f"Debilitation of {p} in {SIGNS[deb_s]} is cancelled because {'; '.join(reasons)}. {nb_tail}",
+                    nature=nb_nat)
 
     # 11. PARIVARTANA YOGAS (Mutual Sign Exchange - Phaladeepika Ch. 6)
     for i in range(len(PLANETS_7)):

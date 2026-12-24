@@ -143,7 +143,26 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
             elif is_savya and ((s - prev_s) % 12) == 11:
                 gati = "Markati (Monkey)"
         if en > birth_dt:
-            periods.append({"sign": SIGNS[s], "sign_index": s, "years": yrs, "gati": gati, "start": max(cursor, birth_dt).strftime("%Y-%m-%d"), "end": en.strftime("%Y-%m-%d")})
+            k_ads = []
+            ad_cur = cursor
+            s_pos = seq.index(s) if s in seq else 0
+            for j in range(9):
+                ad_s = seq[(s_pos + j) % 9]
+                ad_yrs = yrs * (KCD_YEARS[ad_s] / float(paramayush))
+                ad_en = _add_years(ad_cur, ad_yrs, year_days)
+                if ad_en > birth_dt and ad_cur < en:
+                    k_ads.append({
+                        "sign": SIGNS[ad_s],
+                        "start": max(ad_cur, birth_dt).strftime("%Y-%m-%d"),
+                        "end": min(ad_en, en).strftime("%Y-%m-%d"),
+                    })
+                ad_cur = ad_en
+            periods.append({
+                "sign": SIGNS[s], "sign_index": s, "years": yrs, "gati": gati,
+                "start": max(cursor, birth_dt).strftime("%Y-%m-%d"),
+                "end": en.strftime("%Y-%m-%d"),
+                "antardasas": k_ads,
+            })
         cursor, prev_s = en, s
     return {
         "system": "Kalachakra Dasa",
@@ -243,7 +262,10 @@ def render_sudarshana_svg(asc_sign: int, planets: dict, size: int = 380, theme: 
     r0, r1, r2, r3 = size * 0.14, size * 0.26, size * 0.37, size * 0.48
     by_sign = {i: [] for i in range(12)}
     for p in PLANETS_9:
-        by_sign[planets[p]["sign_index"]].append(PLANET_SHORT[p])
+        tag = PLANET_SHORT[p]
+        if planets[p].get("retrograde") and p not in ("Sun", "Moon"):
+            tag += "(R)"
+        by_sign[planets[p]["sign_index"]].append(tag)
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}" style="width:100%;max-width:{size}px;height:auto;display:block;margin:0 auto;font-family:system-ui,-apple-system,sans-serif;">',

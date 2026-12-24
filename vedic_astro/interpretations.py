@@ -48,6 +48,7 @@ def generate_interpretations(
     shadbala: dict,
     yogas: list,
     running_dasa: dict,
+    bhava_chalit: dict = None,
 ) -> dict:
     """Build structured Ascendant, 12-House, and Running Dasa interpretations."""
     p_houses = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
@@ -73,11 +74,23 @@ def generate_interpretations(
             sav_label = "Sensitive (<25 Bindus)"
 
         bname, significations = HOUSE_INFO[h]
+        lord_ret = planets[lord].get("retrograde", False) and lord not in ("Rahu", "Ketu")
+        ret_note = ", Retrograde/Vakra — intense, revisiting/internalized delivery" if lord_ret else ""
         summary_parts = [
-            f"Sign {SIGNS[h_sign]} ruled by {lord} (placed in House {lord_house}, {lord_dig}), which {LORD_PLACEMENT_THEMES[lord_house]}."
+            f"Sign {SIGNS[h_sign]} ruled by {lord} (placed in House {lord_house}, {lord_dig}{ret_note}), which {LORD_PLACEMENT_THEMES[lord_house]}."
         ]
         if occupants:
             summary_parts.append(f"Occupied by {', '.join(occupants)}.")
+        if bhava_chalit and "planet_houses" in bhava_chalit:
+            ph_c = bhava_chalit["planet_houses"]
+            chalit_notes = []
+            if ph_c.get(lord, {}).get("shifted"):
+                chalit_notes.append(f"Lord {lord} shifts H{ph_c[lord]['rasi_house']}->H{ph_c[lord]['chalit_house']} in Chalit")
+            for op in occupants:
+                if ph_c.get(op, {}).get("shifted"):
+                    chalit_notes.append(f"{op} shifts H{ph_c[op]['rasi_house']}->H{ph_c[op]['chalit_house']} in Chalit")
+            if chalit_notes:
+                summary_parts.append(f"Bhava Chalit nuance: {'; '.join(chalit_notes)}.")
         if aspecting:
             summary_parts.append(f"Aspected by {', '.join(aspecting)}.")
         summary_parts.append(f"Ashtakavarga strength: {sav_pts} points ({sav_label}).")

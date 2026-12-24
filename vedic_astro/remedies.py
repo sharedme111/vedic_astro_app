@@ -8,6 +8,7 @@ import datetime
 from .constants import SIGNS, SIGN_LORDS, HOUSE_INFO, PLANETS_7, PLANETS_9, PLANET_INFO, WEEKDAY_NAMES
 from .ephemeris import datetime_to_jd, compute_ascendant_and_mc, compute_all_planets, compute_sunrise_sunset, norm360, sign_dms_str
 from .vargas import varga_sign
+from .swisseph_bridge import resolve_ephemeris
 
 # Classical deity, mantra, gemstone, metal, color, & charity per planet (PVR Ch. 34 / BPHS Vol. 2)
 PLANET_UPAYA = {
@@ -221,6 +222,7 @@ def compute_muhurta_windows(
 def compute_birthtime_sensitivity(
     birth_dt: datetime.datetime, tz_offset: float, latitude: float, longitude: float,
     ayanamsa_mode: str = "lahiri", offsets_min: tuple = (-10, -5, -2, 0, 2, 5, 10),
+    ephemeris_backend: str = "builtin",
 ) -> list:
     """
     Birth-Time Rectification Sensitivity Table (PVR Ch. 32):
@@ -231,7 +233,10 @@ def compute_birthtime_sensitivity(
     for off in offsets_min:
         dt_t = birth_dt + datetime.timedelta(minutes=off)
         jd = datetime_to_jd(dt_t, tz_offset)
-        asc = compute_ascendant_and_mc(jd, latitude, longitude, ayanamsa_mode)
+        if ephemeris_backend == "swisseph_wasm":
+            asc = resolve_ephemeris(jd, latitude, longitude, ayanamsa_mode=ayanamsa_mode, include_asc=True, backend="auto")["ascendant"]
+        else:
+            asc = compute_ascendant_and_mc(jd, latitude, longitude, ayanamsa_mode)
         lon = asc["longitude"]
         row = {
             "offset_min": off,

@@ -165,6 +165,6 @@ def compute_bhava_bala(
             "rank": 0,
         })
 
-    for rk, idx in enumerate(sorted(range(12), key=lambda i: rows[idx if False else i]["total_virupas"], reverse=True), 1):
+    for rk, idx in enumerate(sorted(range(12), key=lambda i: rows[i]["total_virupas"], reverse=True), 1):
         rows[idx]["rank"] = rk
     return rows

@@ -9,6 +9,7 @@ from .constants import SIGNS, SIGN_LORDS, NAKSHATRAS, PLANETS_9, PLANETS_7
 from .ephemeris import (
     datetime_to_jd, compute_all_planets, compute_ascendant_and_mc,
     compute_sunrise_sunset, validate_coordinates, sign_dms_str, dms_str, norm360,
+    classify_planetary_motion,
 )
 from .swisseph_bridge import resolve_ephemeris, SWISSEPH_WASM_SPEC
 from .panchanga import compute_panchanga
@@ -49,7 +50,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.1.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.3.1) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -63,7 +64,8 @@ class VedicHoroscope:
         ayanamsa: str = "lahiri",
         true_node: bool = False,
         karaka_scheme: int = 8,
-        dasa_year_days: float = 365.2425,
+        dasa_year_days: float = None,
+        dasa_year_type: str = "gregorian",
         gender: str = "M",
         tz_name: str = "",
         tz_override: str = "",
@@ -94,7 +96,11 @@ class VedicHoroscope:
         self.ayanamsa_mode = ayanamsa
         self.true_node = true_node
         self.karaka_scheme = karaka_scheme
-        self.dasa_year_days = dasa_year_days
+        _DASA_YEAR_MAP = {"gregorian": 365.2425, "sidereal": 365.25636, "savana": 360.0}
+        self.dasa_year_type = (dasa_year_type or "gregorian").strip().lower()
+        if self.dasa_year_type not in _DASA_YEAR_MAP:
+            self.dasa_year_type = "gregorian"
+        self.dasa_year_days = float(dasa_year_days) if dasa_year_days is not None else _DASA_YEAR_MAP[self.dasa_year_type]
         self.ashtakavarga_school = (ashtakavarga_school or "parasara").strip().lower()
         self.chara_mode = (chara_mode or "parasara").strip().lower()
         self.drig_school = (drig_school or "bphs").strip().lower()
@@ -202,6 +208,7 @@ class VedicHoroscope:
                 "dignity": planet_dignity(p, self.planets),
                 "combustion": check_combustion(p, self.planets),
                 "shashtiamsa": shashtiamsa_info(lon),
+                "motion_state": classify_planetary_motion(p, self.planets[p]["speed"], self.planets[p]["degree_in_sign"], self.planets[p]["retrograde"]),
             })
 
         asc_nf = norm360(self.ascendant["longitude"]) / nak_span
@@ -239,6 +246,7 @@ class VedicHoroscope:
             vedic_sunrise_dt=self.vedic_sunrise_dt,
             vedic_sunset_dt=self.vedic_sunset_dt,
             next_sunrise_dt=self.next_sunrise_dt,
+            ephemeris_backend=self.ephemeris_meta['backend_used'],
         )
         self.special_lagnas = compute_extended_special_lagnas(
             self.birth_dt, self.vedic_sunrise_dt, self.ascendant["longitude"],
@@ -283,7 +291,7 @@ class VedicHoroscope:
             self.birth_dt, self.planets["Moon"]["longitude"],
             year_days=self.dasa_year_days, include_pratyantardasa=self.include_pratyantardasa,
         )
-        self.running_dasa = find_running_dasa(self.vimshottari)
+        self.running_dasa = find_running_dasa(self.vimshottari, tz_offset=self.tz_offset)
         self.yogini_dasa = compute_yogini_dasa(
             self.birth_dt, self.planets["Moon"]["longitude"], year_days=self.dasa_year_days
         )
@@ -296,7 +304,7 @@ class VedicHoroscope:
             self.birth_dt, self.planets["Moon"]["longitude"],
             year_days=self.dasa_year_days, applicability=asht_app,
         )
-        self.running_ashtottari = find_running_dasa(self.ashtottari)
+        self.running_ashtottari = find_running_dasa(self.ashtottari, tz_offset=self.tz_offset)
         self.narayana_dasa = compute_narayana_dasa(
             self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days
         )
@@ -333,6 +341,7 @@ class VedicHoroscope:
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
+            bhava_chalit=self.bhava_chalit,
         )
         self.bhava_lord_effects = compute_bhava_lord_effects(self.asc_sign, self.planets, self.shadbala)
         self.remedies = compute_remedies(
@@ -385,6 +394,7 @@ class VedicHoroscope:
         return compute_birthtime_sensitivity(
             self.birth_dt, self.tz_offset, self.latitude, self.longitude,
             ayanamsa_mode=self.ayanamsa_mode, offsets_min=offsets_min,
+            ephemeris_backend=self.ephemeris_meta['backend_used'],
         )
 
     def match_with(self, partner_chart) -> dict:
@@ -428,6 +438,8 @@ class VedicHoroscope:
                 "chara_mode": self.chara_mode,
                 "drig_school": self.drig_school,
                 "bhava_system": self.bhava_system,
+                "dasa_year_type": self.dasa_year_type,
+                "dasa_year_days": self.dasa_year_days,
                 "ephemeris_backend_requested": self.ephemeris_meta["backend_requested"],
                 "ephemeris_backend_used": self.ephemeris_meta["backend_used"],
                 "ephemeris_fallback_reason": self.ephemeris_meta["fallback_reason"],
@@ -520,7 +532,8 @@ class VedicHoroscope:
             d = self.planets[pl]
             ch_h = self.bhava_chalit["planet_houses"][pl]["chalit_house"]
             flags = []
-            if d["retrograde"] and pl not in ("Rahu", "Ketu"): flags.append("R")
+            if d["retrograde"] and pl not in ("Sun", "Moon"): flags.append("R")
+            elif pl in ("Rahu", "Ketu"): flags.append("Direct")
             if d["combustion"]["combust"]: flags.append("Combust")
             if self.vimsopaka[pl]["vargottama"]: flags.append("Vargottama")
             if ch_h != d["house"]: flags.append(f"Ch->H{ch_h}")

@@ -123,10 +123,14 @@ def compute_vimshottari(
     }
 
 
-def find_running_dasa(vimshottari: dict, target_dt: datetime.datetime = None) -> dict:
-    """Return the currently running Mahadasa and Antardasa for target_dt (default: now)."""
+def find_running_dasa(vimshottari: dict, target_dt: datetime.datetime = None, tz_offset: float = None) -> dict:
+    """Return the currently running Mahadasa and Antardasa for target_dt (chart-local now when tz_offset given)."""
     if target_dt is None:
-        target_dt = datetime.datetime.now()
+        if tz_offset is not None:
+            utc_now = datetime.datetime.now(datetime.timezone.utc)
+            target_dt = (utc_now + datetime.timedelta(hours=float(tz_offset))).replace(tzinfo=None)
+        else:
+            target_dt = datetime.datetime.now()
     for md in vimshottari["mahadasas"]:
         if md["start_dt"] <= target_dt < md["end_dt"]:
             for ad in md["antardasas"]:
@@ -180,12 +184,25 @@ def compute_yogini_dasa(birth_dt: datetime.datetime, moon_lon: float, cycles: in
         yname, ylord, yrs = YOGINI_ORDER[idx]
         st = cursor
         en = _add_years(st, yrs, year_days)
+        y_ads = []
+        ad_cur = st
+        for j in range(8):
+            ad_n, ad_l, ad_base = YOGINI_ORDER[(idx + j) % 8]
+            ad_en = _add_years(ad_cur, yrs * (ad_base / 36.0), year_days)
+            if ad_en > birth_dt and ad_cur < en:
+                y_ads.append({
+                    "yogini": ad_n, "lord": ad_l,
+                    "start": max(ad_cur, birth_dt).strftime("%Y-%m-%d"),
+                    "end": min(ad_en, en).strftime("%Y-%m-%d"),
+                })
+            ad_cur = ad_en
         periods.append({
             "yogini": yname,
             "lord": ylord,
             "years": yrs,
             "start": max(st, birth_dt).strftime("%Y-%m-%d"),
             "end": en.strftime("%Y-%m-%d"),
+            "antardasas": y_ads,
         })
         cursor = en
 

@@ -60,7 +60,7 @@ def _group_by_sign(asc_sign: int, planet_signs: dict, retro_map: dict = None) ->
     buckets[asc_sign].append("Asc")
     for p, s_idx in planet_signs.items():
         tag = PLANET_SHORT.get(p, p[:2])
-        if retro_map.get(p) and p not in ("Rahu", "Ketu"):
+        if retro_map.get(p) and p not in ("Sun", "Moon"):
             tag += "(R)"
         buckets[s_idx].append(tag)
     return buckets

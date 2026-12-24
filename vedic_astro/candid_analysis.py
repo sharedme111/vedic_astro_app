@@ -236,6 +236,16 @@ def compute_balarishta_and_antidotes(asc_sign: int, planets: dict, panchanga: di
         risks.append("Natural malefics across 1/7 axis: puts strain on vitality and partnerships if unmitigated.")
     if h["Mars"] in (1, 8) and (planets["Mars"]["sign_index"] in (planets["Saturn"]["sign_index"], planets["Sun"]["sign_index"])):
         risks.append("Mars in House 1 or 8 conjoined Saturn/Sun (BPHS Ch. 9 v.6): classical accident/vitality warning.")
+    # BPHS Vol. 1 Ch. 9 v.4: Retrograde natural benefic in H6, H8, or H12 aspected by a malefic when Lagna has no benefic
+    ben_in_lagna = any(p in nat_bens and h[p] == 1 for p in PLANETS_9)
+    if not ben_in_lagna:
+        for bp in nat_bens:
+            if planets[bp].get("retrograde") and h[bp] in (6, 8, 12):
+                mal_asp = [mp for mp in nat_mals if h[bp] in graha_drishti_houses(mp, h[mp])]
+                if mal_asp:
+                    risks.append(
+                        f"Retrograde benefic {bp} in Dusthana House {h[bp]} aspected by {', '.join(mal_asp)} without a benefic in Lagna (BPHS Ch. 9 v.4): classical Balarishta vulnerability."
+                    )
     # Phaladeepika Ch. 13 v.8: Dina-Mrityu & Dina-Roga (daytime births only)
     nak_n = panchanga["nakshatra"]["name"]
     pada = panchanga["nakshatra"]["pada"]
@@ -302,6 +312,60 @@ def compute_conjunctions_report(planets: dict) -> list:
     return reports
 
 
+
+
+def compute_retrograde_analysis(asc_sign: int, planets: dict, shadbala: dict) -> list:
+    """
+    Unfiltered classical Jyotish evaluation of every retrograde physical planet (Mars-Saturn),
+    incorporating BPHS Ch. 27 (Chesta Kendra & 8 Gati states), BPHS Ch. 43 (Satrukshetra exemption),
+    and Phaladeepika / Uttara Kalamrita nuances (retrograde in debilitation, exaltation, or Lagna lordship).
+    """
+    l1 = SIGN_LORDS[asc_sign]
+    out = []
+    for p in ("Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+        pd = planets[p]
+        if not pd.get("retrograde"):
+            continue
+        dig = pd["dignity"]
+        h_num = pd["house"]
+        spd = pd.get("speed", 0.0)
+        ms = pd.get("motion_state") or {"state": "Vakra", "label": "Vakra (Retrograde)", "is_stationary": False}
+        cb = shadbala[p]["chesta_bala"] if p in shadbala else 0.0
+
+        notes = []
+        if "Debilitated" in dig:
+            notes.append(
+                f"Retrograde while Debilitated ({pd['sign']}, H{h_num}): Uttara Kalamrita & Phaladeepika note intense internalized resistance that can invert weakness into unconventional persistence—yet delays, self-criticism, and hard early lessons remain real until mastered."
+            )
+        elif "Exalted" in dig:
+            notes.append(
+                f"Retrograde while Exalted ({pd['sign']}, H{h_num}): classical texts warn that high capability can turn inward, making results delayed, perfectionistic, or self-questioning rather than effortless."
+            )
+        else:
+            notes.append(
+                f"Retrograde in {pd['sign']} (H{h_num}, {dig}): drives repeated review, unconventional methods, and delayed-but-durable mastery in {HOUSE_INFO[h_num][0]}."
+            )
+
+        if p == l1:
+            notes.append(f"As Retrograde Lagna Lord, {p} makes the native strongly self-directed—rarely swayed by external pressure, often revisiting early life paths before settling.")
+        if ms.get("is_stationary"):
+            notes.append(f"Near-Stationary ({ms['label']}): planetary energy is concentrated and hyper-focused on House {h_num} themes.")
+        notes.append(f"Chesta Bala = {cb:.1f}V (BPHS Ch. 27 continuous Chesta Kendra); exempt from Satrukshetra Harana in longevity (BPHS Ch. 43 v.9).")
+
+        out.append({
+            "planet": p,
+            "house": h_num,
+            "sign": pd["sign"],
+            "dignity": dig,
+            "speed_deg_day": round(spd, 5),
+            "motion_state": ms["label"],
+            "is_stationary": bool(ms.get("is_stationary")),
+            "chesta_bala": round(cb, 2),
+            "reading": " ".join(notes),
+        })
+    return out
+
+
 def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) -> dict:
     """
     Build the complete, unfiltered, zero-sugarcoating Astrologer Report combining:
@@ -328,6 +392,7 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
     triggers = compute_khara_and_64th_navamsa(asc["longitude"], planets)
     balarishta = compute_balarishta_and_antidotes(asc_sign, planets, panch)
     conjunctions = compute_conjunctions_report(planets)
+    retro_analysis = compute_retrograde_analysis(asc_sign, planets, shadbala)
 
     # Identify weakest planets, combust/debilitated planets, challenging yogas, low-SAV houses
     weak_planets = [p for p in PLANETS_7 if not shadbala[p]["is_strong"]]
@@ -406,9 +471,13 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
     amk = next((x["planet"] for x in chart_dict["chara_karakas"] if x["code"] == "AmK"), "Mercury")
     car_pros = [
         f"10th lord {l10} sits in H{planets[l10]['house']} ({planets[l10]['dignity']}); Amatyakaraka (career planet) is {amk} in H{planets[amk]['house']} ({planets[amk]['dignity']}).",
-        f"D-10 (Dasamsa) Lagna is {vargas['D-10']['asc_sign_name']}; 10th occupants in D-1: {', '.join(occ_10) if occ_10 else 'None (judged via lord & aspects)'}.",
+        f"D-10 (Dasamsa) Lagna is {vargas['D-10']['asc_sign_name']}; 10th lord {l10} sits in {SIGNS[vargas['D-10']['planets'][l10]]} in D-10 and AmK {amk} sits in {SIGNS[vargas['D-10']['planets'][amk]]} in D-10; D-1 10th occupants: {', '.join(occ_10) if occ_10 else 'None'}.",
     ]
     car_cons = []
+    if PLANET_DEBILITATION.get(l10, (-1, 0))[0] == vargas["D-10"]["planets"][l10]:
+        car_cons.append(f"10th lord {l10} is debilitated in D-10 Dasamsa ({SIGNS[vargas['D-10']['planets'][l10]]}): career authority requires extra persistence and rebuilding after early setbacks.")
+    if amk != l10 and PLANET_DEBILITATION.get(amk, (-1, 0))[0] == vargas["D-10"]["planets"][amk]:
+        car_cons.append(f"Amatyakaraka {amk} is debilitated in D-10 Dasamsa ({SIGNS[vargas['D-10']['planets'][amk]]}): watch for self-doubt or mismatched roles before finding career stride.")
     if h10_sav < 25:
         car_cons.append(f"10th House SAV is low ({h10_sav} Bindus < 25): career progress will NOT come effortlessly—requires sustained credibility, documentation, and resisting premature job-hopping.")
     for op in occ_10:
@@ -434,10 +503,14 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
     dk = next((x["planet"] for x in chart_dict["chara_karakas"] if x["code"] == "DK"), "Venus")
     mar_pros = [
         f"7th House SAV is {h7_sav} Bindus; 7th lord {l7} sits in H{planets[l7]['house']} ({planets[l7]['dignity']}).",
-        f"Venus ({ve_dig}, H{ve_h}) & Darakaraka {dk} (H{planets[dk]['house']}) + Upapada Lagna (UL) in {chart_dict['arudha_padas']['UL']['sign']}.",
+        f"Venus ({ve_dig}, H{ve_h}; D-9 {SIGNS[vargas['D-9']['planets']['Venus']]}) & 7th lord {l7} (D-9 {SIGNS[vargas['D-9']['planets'][l7]]}) & Darakaraka {dk} (H{planets[dk]['house']}) + UL in {chart_dict['arudha_padas']['UL']['sign']}.",
         f"Kuja Dosha status: {kd['verdict']}.",
     ]
     mar_cons = []
+    if PLANET_DEBILITATION.get("Venus", (-1, 0))[0] == vargas["D-9"]["planets"]["Venus"]:
+        mar_cons.append("Venus is debilitated in D-9 Navamsa (Virgo): inner relationship fulfillment needs conscious emotional warmth rather than perfectionistic criticism.")
+    if PLANET_DEBILITATION.get(l7, (-1, 0))[0] == vargas["D-9"]["planets"][l7]:
+        mar_cons.append(f"7th lord {l7} is debilitated in D-9 Navamsa ({SIGNS[vargas['D-9']['planets'][l7]]}): long-term marital harmony requires patience, maturity, and avoiding power struggles.")
     if badhaka["badhaka_house"] == 7:
         mar_cons.append(f"House 7 is ALSO the Badhaka Sthana for {SIGNS[asc_sign]} Lagna (Badhakesh = {l7}): partnerships and marriage can trigger unexpected tests, misunderstandings, or over-analysis unless communication stays radically honest.")
     if ve_h in (6, 8, 12):
@@ -538,11 +611,25 @@ def build_candid_astrologer_report(chart_dict: dict, transit_dict: dict = None) 
         "crisis_triggers": triggers,
         "balarishta": balarishta,
         "conjunctions": conjunctions,
+        "retrograde_analysis": retro_analysis,
+        "retrograde_nodes": [
+            {
+                "planet": n,
+                "house": planets[n]["house"],
+                "sign": planets[n]["sign"],
+                "speed_deg_day": round(planets[n].get("speed", -0.05295), 5),
+                "motion_state": (planets[n].get("motion_state") or {}).get("label", "Vakra (Retrograde Node)"),
+                "retrograde": bool(planets[n].get("retrograde", True)),
+            }
+            for n in ("Rahu", "Ketu")
+        ],
         "life_pillars": pillars,
         "quick_risk_flags": {
             "weak_shadbala": weak_planets,
             "debilitated": debil_planets,
             "combust": combust_planets,
+            "retrograde": [r["planet"] for r in retro_analysis],
+            "retrograde_nodes": [n for n in ("Rahu", "Ketu") if planets[n].get("retrograde")],
             "negative_ishta_net": neg_ishta,
             "low_sav_houses": [f"H{h} ({pts})" for h, pts in low_sav],
             "high_sav_houses": [f"H{h} ({pts})" for h, pts in high_sav],

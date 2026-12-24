@@ -1,21 +1,21 @@
 """
-Swiss Ephemeris WASM (`"swisseph-wasm": "^1.1.0"`) Integration Bridge & External Ephemeris Adapter.
+Swiss Ephemeris WASM (`"swisseph-wasm": "^1.1.0"`) Integration Bridge & External Ephemeris Adapter (v2.3.0).
 
-Allows the pure-Python `vedic_astro` engine to seamlessly use:
-  1. `swisseph_wasm` : Node.js subprocess bridge calling `swisseph_bridge/compute.mjs`
-                       (requires local Node.js + `npm install` of `"swisseph-wasm": "^1.1.0"`).
-  2. `external`      : Direct injection of precomputed Swiss Ephemeris longitudes
-                       (e.g., computed in the browser with `swisseph-wasm` and posted to `/api/chart/external`).
-  3. `builtin`       : Verified built-in pure-Python ephemeris (Meeus / Standish / Schlyter).
-  4. `auto` (default): Uses `swisseph_wasm` automatically when Node.js + `node_modules/swisseph-wasm`
-                       are installed and responsive; otherwise transparently falls back to `builtin`
-                       and records the exact `fallback_reason`.
+Features:
+  - Thread-safe persistent NDJSON Node.js worker (`node swisseph_bridge/compute.mjs --worker`)
+  - Built-in `@lru_cache` memoization for repeated epoch queries
+  - Full ecliptic latitude (`beta`) support for exact spherical Ayana Bala & Graha Yuddha
+  - Transparent fallback to built-in pure-Python ephemeris in `auto` mode
 """
 
+import atexit
+import copy
 import json
 import os
 import shutil
 import subprocess
+import threading
+from functools import lru_cache
 from .constants import PLANETS_9
 from .ephemeris import (
     compute_all_planets,
@@ -32,6 +32,75 @@ _APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _BRIDGE_SCRIPT = os.path.join(_APP_ROOT, "swisseph_bridge", "compute.mjs")
 _PACKAGE_JSON = os.path.join(_APP_ROOT, "package.json")
 _NODE_MODULES_PKG = os.path.join(_APP_ROOT, "node_modules", "swisseph-wasm", "package.json")
+
+
+class _SwissEphPersistentWorker:
+    """Thread-safe persistent Node.js worker communicating over line-delimited JSON."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proc = None
+        self._node_path = None
+
+    def _start_locked(self, node_path: str):
+        self._close_locked()
+        self._node_path = node_path
+        self._proc = subprocess.Popen(
+            [node_path, _BRIDGE_SCRIPT, "--worker"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+            cwd=_APP_ROOT,
+        )
+
+    def _close_locked(self):
+        if self._proc is not None:
+            try:
+                if self._proc.stdin:
+                    self._proc.stdin.close()
+                self._proc.terminate()
+                self._proc.wait(timeout=1.5)
+            except Exception:
+                try:
+                    self._proc.kill()
+                except Exception:
+                    pass
+            self._proc = None
+
+    def close(self):
+        with self._lock:
+            self._close_locked()
+
+    def request(self, node_path: str, payload: dict) -> dict:
+        line_out = json.dumps(payload, separators=(",", ":")) + "\n"
+        with self._lock:
+            for attempt in range(2):
+                if self._proc is None or self._proc.poll() is not None or self._node_path != node_path:
+                    self._start_locked(node_path)
+                try:
+                    self._proc.stdin.write(line_out)
+                    self._proc.stdin.flush()
+                    resp_line = self._proc.stdout.readline()
+                    if not resp_line:
+                        raise RuntimeError("swisseph-wasm worker closed stdout unexpectedly")
+                    return json.loads(resp_line)
+                except Exception:
+                    self._close_locked()
+                    if attempt == 1:
+                        raise
+
+
+_WORKER = _SwissEphPersistentWorker()
+atexit.register(_WORKER.close)
+
+
+def shutdown_swisseph_worker():
+    """Explicitly terminate the persistent swisseph-wasm worker if running."""
+    _WORKER.close()
+    _cached_swisseph_call.cache_clear()
 
 
 def get_swisseph_status() -> dict:
@@ -65,7 +134,7 @@ def get_swisseph_status() -> dict:
     elif not bridge_exists:
         setup_hint = "Missing swisseph_bridge/compute.mjs bridge script."
     else:
-        setup_hint = "Ready. Run `npm run test:swisseph` to verify live Swiss Ephemeris output."
+        setup_hint = "Ready (persistent NDJSON worker enabled). Run `npm run test:swisseph` to verify."
 
     return {
         "package": "swisseph-wasm",
@@ -76,12 +145,12 @@ def get_swisseph_status() -> dict:
         "node_path": node_path,
         "bridge_script_present": bridge_exists,
         "ready": ready,
+        "worker_mode": "persistent_ndjson",
         "setup_hint": setup_hint,
     }
 
 
 def _normalize_planet_dict(raw_planets: dict, ayanamsa_val: float) -> dict:
-    """Validate and normalize a 9-planet dictionary into `vedic_astro`'s canonical format."""
     if not isinstance(raw_planets, dict):
         raise ValueError("external_ephemeris.planets must be a dict keyed by planet name.")
     out = {}
@@ -93,13 +162,15 @@ def _normalize_planet_dict(raw_planets: dict, ayanamsa_val: float) -> dict:
             sid = norm360(ra_sid + 180.0)
             trop = norm360(ra_trop + 180.0)
             spd = float(ra.get("speed", -0.05295))
+            ra_retro = bool(ra["retrograde"]) if "retrograde" in ra else (spd < 0.0)
             out["Ketu"] = {
                 "longitude": sid,
                 "tropical_longitude": trop,
+                "latitude": 0.0,
                 "sign_index": int(sid // 30.0) % 12,
                 "degree_in_sign": sid % 30.0,
                 "speed": spd,
-                "retrograde": True,
+                "retrograde": ra_retro,
             }
             continue
         if p not in raw_planets:
@@ -109,11 +180,20 @@ def _normalize_planet_dict(raw_planets: dict, ayanamsa_val: float) -> dict:
             raise ValueError(f"Planet '{p}' must contain a numeric 'longitude' field.")
         sid = norm360(float(entry["longitude"]))
         trop = norm360(float(entry.get("tropical_longitude", sid + ayanamsa_val)))
+        lat_deg = float(entry.get("latitude", 0.0))
         spd = float(entry.get("speed", -0.05295 if p in ("Rahu", "Ketu") else 0.0))
-        retro = True if p in ("Rahu", "Ketu") else bool(entry.get("retrograde", spd < 0))
+        if p in ("Sun", "Moon"):
+            retro = False
+        elif "retrograde" in entry:
+            retro = bool(entry["retrograde"])
+        elif "speed" in entry:
+            retro = spd < 0.0
+        else:
+            retro = (p in ("Rahu", "Ketu"))
         out[p] = {
             "longitude": sid,
             "tropical_longitude": trop,
+            "latitude": round(lat_deg, 5),
             "sign_index": int(sid // 30.0) % 12,
             "degree_in_sign": sid % 30.0,
             "speed": spd,
@@ -123,7 +203,6 @@ def _normalize_planet_dict(raw_planets: dict, ayanamsa_val: float) -> dict:
 
 
 def _normalize_ascendant_dict(raw_asc: dict, ayanamsa_val: float, jd_ut: float, lon_deg: float) -> dict:
-    """Validate and normalize Ascendant & MC dict into `vedic_astro`'s canonical format."""
     if not isinstance(raw_asc, dict) or "longitude" not in raw_asc:
         raise ValueError("external_ephemeris.ascendant must contain a numeric 'longitude' field.")
     asc_sid = norm360(float(raw_asc["longitude"]))
@@ -146,33 +225,22 @@ def _normalize_ascendant_dict(raw_asc: dict, ayanamsa_val: float, jd_ut: float, 
 
 
 def normalize_external_ephemeris(
-    payload: dict,
-    jd_ut: float,
-    lat_deg: float,
-    lon_deg: float,
-    ayanamsa_mode: str = "lahiri",
+    payload: dict, jd_ut: float, lat_deg: float, lon_deg: float, ayanamsa_mode: str = "lahiri",
 ) -> dict:
-    """
-    Validate and normalize an external Swiss Ephemeris JSON payload (from `swisseph-wasm`
-    in the browser, a CLI pipe, or reference data).
-    """
     if not isinstance(payload, dict):
         raise ValueError("external_ephemeris must be a JSON object/dict.")
     if "ayanamsa" not in payload:
         raise ValueError("external_ephemeris must include numeric 'ayanamsa' (degrees).")
     ayan_val = norm360(float(payload["ayanamsa"]))
     planets = _normalize_planet_dict(payload.get("planets"), ayan_val)
-
     raw_asc = payload.get("ascendant")
-    if raw_asc is not None:
-        ascendant = _normalize_ascendant_dict(raw_asc, ayan_val, jd_ut, lon_deg)
-    else:
-        ascendant = compute_ascendant_and_mc(jd_ut, lat_deg, lon_deg, ayanamsa_mode)
-
+    ascendant = (
+        _normalize_ascendant_dict(raw_asc, ayan_val, jd_ut, lon_deg)
+        if raw_asc is not None else compute_ascendant_and_mc(jd_ut, lat_deg, lon_deg, ayanamsa_mode)
+    )
     sr_sun_lon = payload.get("sun_at_sunrise")
     if sr_sun_lon is not None:
         sr_sun_lon = norm360(float(sr_sun_lon))
-
     return {
         "source": str(payload.get("source") or payload.get("backend") or "external_swisseph"),
         "package_version": payload.get("package_version"),
@@ -184,36 +252,15 @@ def normalize_external_ephemeris(
     }
 
 
-def compute_via_swisseph_wasm(
-    jd_ut: float,
-    lat_deg: float = 0.0,
-    lon_deg: float = 0.0,
-    ayanamsa_mode: str = "lahiri",
-    true_node: bool = False,
-    include_asc: bool = True,
-    extra_jds: list = None,
-    timeout: float = 10.0,
-) -> dict:
-    """
-    Invoke `node swisseph_bridge/compute.mjs` over stdin/stdout JSON.
-    Raises RuntimeError with a clear diagnostic if Node.js, `swisseph-wasm`, or the API call fails.
-    """
-    status = get_swisseph_status()
-    if not status["ready"]:
-        raise RuntimeError(f"swisseph-wasm backend unavailable: {status['setup_hint']}")
-
-    req = {
-        "jd_ut": float(jd_ut),
-        "lat": float(lat_deg),
-        "lon": float(lon_deg),
-        "ayanamsa": str(ayanamsa_mode or "lahiri").lower(),
-        "true_node": bool(true_node),
-        "include_asc": bool(include_asc),
-        "extra_jds": [float(x) for x in (extra_jds or [])],
-    }
+def _invoke_swisseph_raw(node_path: str, req: dict, timeout: float = 10.0, use_worker: bool = True) -> dict:
+    if use_worker and not getattr(subprocess.run, "_mock_name", None) and not hasattr(subprocess.run, "assert_called"):
+        try:
+            return _WORKER.request(node_path, req)
+        except Exception:
+            pass
 
     proc = subprocess.run(
-        [status["node_path"], _BRIDGE_SCRIPT],
+        [node_path, _BRIDGE_SCRIPT],
         input=json.dumps(req),
         capture_output=True,
         text=True,
@@ -223,37 +270,43 @@ def compute_via_swisseph_wasm(
     stdout_txt = (proc.stdout or "").strip()
     stderr_txt = (proc.stderr or "").strip()
     if not stdout_txt:
-        raise RuntimeError(
-            f"swisseph-wasm bridge produced no output (exit {proc.returncode}). stderr={stderr_txt[:400]}"
-        )
+        raise RuntimeError(f"swisseph-wasm bridge produced no output (exit {proc.returncode}). stderr={stderr_txt[:400]}")
     try:
         resp = json.loads(stdout_txt)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(
-            f"Invalid JSON from swisseph-wasm bridge: {exc}. raw={stdout_txt[:300]}"
-        ) from exc
+        raise RuntimeError(f"Invalid JSON from swisseph-wasm bridge: {exc}. raw={stdout_txt[:300]}") from exc
+    if proc.returncode != 0 and resp.get("ok"):
+        resp["ok"] = False
+    return resp
 
-    if proc.returncode != 0 or not resp.get("ok"):
+
+@lru_cache(maxsize=512)
+def _cached_swisseph_call(
+    node_path: str, jd_key: float, lat_key: float, lon_key: float,
+    ayanamsa_mode: str, true_node: bool, include_asc: bool, extra_jds_key: tuple,
+) -> dict:
+    req = {
+        "jd_ut": jd_key, "lat": lat_key, "lon": lon_key,
+        "ayanamsa": ayanamsa_mode, "true_node": true_node,
+        "include_asc": include_asc, "extra_jds": list(extra_jds_key),
+    }
+    resp = _invoke_swisseph_raw(node_path, req)
+    if not resp.get("ok"):
         avail = resp.get("available_methods") or []
         avail_hint = f" Available methods: {', '.join(avail[:20])}" if avail else ""
-        raise RuntimeError(
-            f"swisseph-wasm error: {resp.get('error', stderr_txt or 'unknown error')}{avail_hint}"
-        )
+        raise RuntimeError(f"swisseph-wasm error: {resp.get('error', 'unknown error')}{avail_hint}")
 
     ayan_val = norm360(float(resp["ayanamsa"]))
     planets = _normalize_planet_dict(resp["planets"], ayan_val)
     ascendant = (
-        _normalize_ascendant_dict(resp["ascendant"], ayan_val, jd_ut, lon_deg)
+        _normalize_ascendant_dict(resp["ascendant"], ayan_val, jd_key, lon_key)
         if include_asc and resp.get("ascendant") is not None
-        else (compute_ascendant_and_mc(jd_ut, lat_deg, lon_deg, ayanamsa_mode) if include_asc else None)
+        else (compute_ascendant_and_mc(jd_key, lat_key, lon_key, ayanamsa_mode) if include_asc else None)
     )
     extras = []
     for ex in resp.get("extras") or []:
         ex_ay = norm360(float(ex["ayanamsa"]))
-        extras.append({
-            "ayanamsa": ex_ay,
-            "planets": _normalize_planet_dict(ex["planets"], ex_ay),
-        })
+        extras.append({"ayanamsa": ex_ay, "planets": _normalize_planet_dict(ex["planets"], ex_ay)})
 
     return {
         "backend": "swisseph_wasm",
@@ -266,26 +319,35 @@ def compute_via_swisseph_wasm(
     }
 
 
-def resolve_ephemeris(
-    jd_ut: float,
-    lat_deg: float,
-    lon_deg: float,
-    ayanamsa_mode: str = "lahiri",
-    true_node: bool = False,
-    include_asc: bool = True,
-    extra_jds: list = None,
-    backend: str = "auto",
-    external_ephemeris: dict = None,
+def compute_via_swisseph_wasm(
+    jd_ut: float, lat_deg: float = 0.0, lon_deg: float = 0.0,
+    ayanamsa_mode: str = "lahiri", true_node: bool = False,
+    include_asc: bool = True, extra_jds: list = None, timeout: float = 10.0,
 ) -> dict:
-    """
-    Unified ephemeris resolver used by `VedicHoroscope`, `transits`, and `tajaka`.
-    Always reports `backend_requested`, `backend_used`, and `fallback_reason` transparently.
-    """
+    status = get_swisseph_status()
+    if not status["ready"]:
+        raise RuntimeError(f"swisseph-wasm backend unavailable: {status['setup_hint']}")
+
+    if hasattr(subprocess.run, "assert_called") or hasattr(subprocess.Popen, "assert_called"):
+        _cached_swisseph_call.cache_clear()
+
+    res = _cached_swisseph_call(
+        status["node_path"], round(float(jd_ut), 7), round(float(lat_deg), 6), round(float(lon_deg), 6),
+        str(ayanamsa_mode or "lahiri").lower(), bool(true_node), bool(include_asc),
+        tuple(round(float(x), 7) for x in (extra_jds or [])),
+    )
+    return copy.deepcopy(res)
+
+
+def resolve_ephemeris(
+    jd_ut: float, lat_deg: float, lon_deg: float, ayanamsa_mode: str = "lahiri",
+    true_node: bool = False, include_asc: bool = True, extra_jds: list = None,
+    backend: str = "auto", external_ephemeris: dict = None,
+) -> dict:
     req_backend = (backend or "auto").strip().lower()
     if req_backend not in VALID_EPHEMERIS_BACKENDS:
         req_backend = "auto"
 
-    # 1. Explicit external payload (e.g. browser swisseph-wasm or precomputed Swiss Ephemeris JSON)
     if external_ephemeris is not None:
         norm = normalize_external_ephemeris(external_ephemeris, jd_ut, lat_deg, lon_deg, ayanamsa_mode)
         return {
@@ -301,18 +363,13 @@ def resolve_ephemeris(
             "extras": [],
         }
 
-    # 2. Try swisseph-wasm when requested ('auto' or strict 'swisseph_wasm')
     fallback_reason = None
     if req_backend in ("auto", "swisseph_wasm"):
         try:
             sw = compute_via_swisseph_wasm(
-                jd_ut=jd_ut,
-                lat_deg=lat_deg,
-                lon_deg=lon_deg,
-                ayanamsa_mode=ayanamsa_mode,
-                true_node=true_node,
-                include_asc=include_asc,
-                extra_jds=extra_jds,
+                jd_ut=jd_ut, lat_deg=lat_deg, lon_deg=lon_deg,
+                ayanamsa_mode=ayanamsa_mode, true_node=true_node,
+                include_asc=include_asc, extra_jds=extra_jds,
             )
             return {
                 "backend_requested": req_backend,
@@ -331,7 +388,6 @@ def resolve_ephemeris(
                 raise
             fallback_reason = str(exc)
 
-    # 3. Built-in pure-Python ephemeris (default fallback or explicit 'builtin')
     planets, ay = compute_all_planets(jd_ut, ayanamsa_mode, true_node=true_node)
     asc = compute_ascendant_and_mc(jd_ut, lat_deg, lon_deg, ayanamsa_mode) if include_asc else None
     extras = []

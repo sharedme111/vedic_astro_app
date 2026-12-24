@@ -4,9 +4,11 @@ and 100-Year Sade Sati & Dhaiya (Small Panoti) Timeline.
 Based on PVR Part 3 (Ch. 25-26), Phaladeepika Ch. 23 & 26, and BPHS Vol. 2 Ch. 70.
 """
 
+import copy
 import datetime
+from functools import lru_cache
 from .constants import SIGNS, NAKSHATRAS, PLANETS_7, PLANETS_9
-from .ephemeris import datetime_to_jd, compute_all_planets, norm360, sign_dms_str
+from .ephemeris import datetime_to_jd, compute_all_planets, saturn_sidereal_longitude, norm360, sign_dms_str
 from .swisseph_bridge import resolve_ephemeris
 from .ashtakavarga import kaksha_lord_for_degree
 
@@ -136,10 +138,11 @@ def compute_transits(
     }
 
 
-def compute_sade_sati_timeline(
-    birth_dt: datetime.datetime, natal_moon_sign: int,
-    tz_offset: float = 5.5, ayanamsa_mode: str = "lahiri", years_span: int = 100,
-) -> list:
+@lru_cache(maxsize=128)
+def _cached_sade_sati_timeline(
+    start_ymd: tuple, natal_moon_sign: int,
+    tz_round: float, ayanamsa_mode: str, years_span: int,
+) -> tuple:
     target_map = {
         (natal_moon_sign - 1) % 12: ("Sade Sati", "Rising"),
         natal_moon_sign:            ("Sade Sati", "Peak"),
@@ -149,8 +152,8 @@ def compute_sade_sati_timeline(
     }
 
     def _sat_sign(dt_val: datetime.datetime) -> int:
-        pl, _ = compute_all_planets(datetime_to_jd(dt_val, tz_offset), ayanamsa_mode)
-        return pl["Saturn"]["sign_index"]
+        lon = saturn_sidereal_longitude(datetime_to_jd(dt_val, tz_round), ayanamsa_mode)
+        return int(lon // 30.0) % 12
 
     def _bisect(d1, d2, s1):
         lo, hi = d1, d2
@@ -162,7 +165,7 @@ def compute_sade_sati_timeline(
                 hi = mid
         return hi
 
-    start_dt = datetime.datetime(birth_dt.year, birth_dt.month, birth_dt.day, 12, 0, 0)
+    start_dt = datetime.datetime(start_ymd[0], start_ymd[1], start_ymd[2], 12, 0, 0)
     end_dt = start_dt + datetime.timedelta(days=int(years_span * 365.25))
     step = datetime.timedelta(days=15)
     periods, cur = [], start_dt
@@ -191,4 +194,18 @@ def compute_sade_sati_timeline(
             "type": kind, "phase": phase, "saturn_sign": SIGNS[prev_s],
             "start": seg_start.strftime("%Y-%m-%d"), "end": end_dt.strftime("%Y-%m-%d"),
         })
-    return periods
+    return tuple(periods)
+
+
+def compute_sade_sati_timeline(
+    birth_dt: datetime.datetime, natal_moon_sign: int,
+    tz_offset: float = 5.5, ayanamsa_mode: str = "lahiri", years_span: int = 100,
+) -> list:
+    cached = _cached_sade_sati_timeline(
+        (birth_dt.year, birth_dt.month, birth_dt.day),
+        int(natal_moon_sign) % 12,
+        round(float(tz_offset), 2),
+        str(ayanamsa_mode or "lahiri").lower(),
+        int(years_span),
+    )
+    return copy.deepcopy(list(cached))

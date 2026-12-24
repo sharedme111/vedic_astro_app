@@ -96,10 +96,17 @@ def build_advanced_dasas_html(chart, d: dict, theme: str = "celestial") -> str:
         for p in nd["periods"]
     )
     kcd = d["kalachakra_dasa"]
-    kcd_rows = "".join(
-        f"<tr><td><b>{_esc(p['sign'])}</b></td><td class='mono'>{p['years']}y</td><td>{_esc(p['gati'])}</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
-        for p in kcd["periods"]
-    )
+    kcd_row_list = []
+    for p in kcd["periods"]:
+        k_ads = p.get("antardasas") or []
+        ad_html = ""
+        if k_ads:
+            ad_items = " &bull; ".join(f"<b>{_esc(a['sign'][:3])}</b> ({a['start']}..{a['end']})" for a in k_ads)
+            ad_html = f'<details class="sub-details"><summary class="muted">Antardasas ({len(k_ads)})</summary><div style="margin-top:3px;line-height:1.5">{ad_items}</div></details>'
+        kcd_row_list.append(
+            f"<tr><td><b>{_esc(p['sign'])}</b>{ad_html}</td><td class='mono'>{p['years']}y</td><td>{_esc(p['gati'])}</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
+        )
+    kcd_rows = "".join(kcd_row_list)
     sud_rows = "".join(
         f"<tr><td><b>{_esc(p['sign'])}</b></td><td>{_esc(p['lord'])}</td><td class='mono'>{p['years']}y</td><td class='mono'>{p['start']}</td><td class='mono'>{p['end']}</td></tr>"
         for p in d["sudasa"]["periods"]
@@ -170,7 +177,10 @@ def build_transits_tab_html(chart, tr: dict, ss_timeline: list, base_hidden_inpu
         vedha_txt = ", ".join(r["vedha_by"]) if r["vedha_by"] else "None"
         bav_txt = str(r["bav_bindus"]) if r["bav_bindus"] is not None else "—"
         kk_txt = f"{r['kaksha_lord']} ({r['kaksha_bindu']})" if r["kaksha_bindu"] is not None else r["kaksha_lord"]
-        ret_tag = " <span class='badge warn'>R</span>" if (r["retrograde"] and r["planet"] not in ("Rahu", "Ketu")) else ""
+        ret_tag = (
+            " <span class='badge warn'>R</span>" if (r["retrograde"] and r["planet"] not in ("Sun", "Moon"))
+            else (" <span class='badge info'>D</span>" if r["planet"] in ("Rahu", "Ketu") else "")
+        )
         tr_rows.append(
             f"<tr><td><b>{r['planet']}</b>{ret_tag}</td><td class='mono'>{_esc(r['formatted'])}</td>"
             f"<td>{_esc(r['nakshatra'])}</td><td><span class='house-pill'>H{r['house_from_moon']}</span></td>"
@@ -442,6 +452,7 @@ def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
         ("Weak Shadbala (<1.0x)", ", ".join(rf["weak_shadbala"]) or "None", "danger" if rf["weak_shadbala"] else "ok"),
         ("Debilitated Planets", ", ".join(rf["debilitated"]) or "None", "danger" if rf["debilitated"] else "ok"),
         ("Combust (Kopa)", ", ".join(rf["combust"]) or "None", "warn" if rf["combust"] else "ok"),
+        ("Retrograde (Vakra)", (", ".join(rf.get("retrograde", [])) or "None") + (f" (+ Nodes: {', '.join(rf['retrograde_nodes'])})" if rf.get("retrograde_nodes") else ""), "info" if (rf.get("retrograde") or rf.get("retrograde_nodes")) else "ok"),
         ("Low SAV Houses (<25)", ", ".join(rf["low_sav_houses"]) or "None", "warn" if rf["low_sav_houses"] else "ok"),
         ("High SAV Houses (30+)", ", ".join(rf["high_sav_houses"]) or "None", "ok"),
         ("Challenging Yogas", ", ".join(rf["challenging_yogas"]) or "None", "warn" if rf["challenging_yogas"] else "ok"),
@@ -503,6 +514,24 @@ def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
             f"<div class='item-card'><div class='item-head'><b>House {grp['house']} ({_esc(grp['sign'])}): {_esc(', '.join(grp['planets']))}</b>{st_tag}</div>{pair_blocks}</div>"
         )
     conj_html = "".join(conj_cards) or "<p class='muted'>No multi-planet conjunctions in Rasi chart.</p>"
+    retro_cards = "".join(
+        f"<div class='item-card'><div class='item-head'><b>{_esc(r['planet'])} (R) &mdash; H{r['house']} ({_esc(r['sign'])}, {_esc(r['dignity'])})</b> "
+        f"<span class='badge warn'>{_esc(r['motion_state'])} &bull; {r['speed_deg_day']:+.4f}&deg;/d &bull; Chesta {r['chesta_bala']:.1f}V</span></div>"
+        f"<p style='margin:5px 0 0;font-size:12.5px'>{_esc(r['reading'])}</p></div>"
+        for r in candid.get("retrograde_analysis", [])
+    ) or "<p class='muted'>No retrograde physical planets (Mars–Saturn) at birth.</p>"
+    rn_list = candid.get("retrograde_nodes") or []
+    if rn_list:
+        rn_bits = " &bull; ".join(
+            f"<b>{n['planet']}</b> ({'Retro' if n['retrograde'] else 'Direct'}, H{n['house']} {n['sign']}, {n['speed_deg_day']:+.4f}&deg;/d)"
+            for n in rn_list
+        )
+        retro_cards += (
+            f"<div class='item-card' style='font-size:12.5px'>"
+            f"<b>Lunar Nodes (Chhaya Grahas):</b> {rn_bits}. "
+            "<span class='muted'>Mean Rahu/Ketu are naturally retrograde (matching AstroSage [R]); unlike Mars–Saturn, nodes have no Shadbala Chesta Bala.</span>"
+            "</div>"
+        )
 
     # Complete Classical Reference Tables (BPHS Ch. 3-4 & Phaladeepika Ch. 1-2, 14)
     pl_ref_rows = "".join(
@@ -542,6 +571,7 @@ def build_candid_tab_html(candid: dict, guide_html: str, tip_fn) -> str:
         f'<b style="font-size:12px;color:var(--danger-ink)">Classical Risk Factors:</b><ul style="margin:4px 0 10px 18px;font-size:12.5px">{bal_risks}</ul>'
         f'<b style="font-size:12px;color:var(--ok-ink)">Protective Antidotes (Arishta Bhanga):</b><ul style="margin:4px 0 0 18px;font-size:12.5px">{bal_ants}</ul></div>'
         '</div>'
+        f'<div class="card"><h3>Retrograde (Vakra) &amp; Planetary Motion Analysis (BPHS Ch. 27 &amp; 43)</h3>{retro_cards}</div>'
         '<details class="card"><summary><b>Complete Classical Book Reference Tables (BPHS Ch. 3–4 &amp; Phaladeepika Ch. 1–2, 14)</b></summary>'
         '<h3 style="margin-top:12px">9 Grahas — Classical Attributes &amp; Disease Governance</h3>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Planet</th><th>Nature</th><th>Cabinet</th><th>Guna / Elem</th><th>Exalt / Debil</th><th>Dhatu</th><th>Health / Disease Governance</th></tr></thead>'
