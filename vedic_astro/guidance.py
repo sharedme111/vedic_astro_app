@@ -79,6 +79,9 @@ TOOLTIPS = {
     "all_16_tajaka_yogas": "16 Tajaka Yogas (PVR Ch. 29): Full annual-chart yoga suite including Ishkavala, Induvara, Poorna/Vartamaana/Bhavishya Ithasala, Eesarpha, Nakta, Yamaya, Manahoo, Kamboola, Radda, Duttota, Thambira, Kutta & Durupha.",
     "varsha_narayana": "Varsha Narayana Dasa (PVR Ch. 30.4): Compressed 1-year Narayana Dasa (3 solar days per year) seeded from Muntha for Rasi or Divisional annual charts.",
     "upapada_fasting": "Upapada & Rajyapada Fasting (PVR Ch. 34.3): Fasting on the weekday of your Upapada (UL) lord supports marriage; fasting on your Rajyapada (A10) lord's weekday supports career.",
+    "chandrakriya_pd4": "Chandrakriya, Chandra Avastha & Chandravela (Phaladeepika Ch. 4): Divides Moon's Nakshatra into 60 Kriyas, 12 Avasthas, and 36 Velas to reveal micro-level life and Muhurta tone.",
+    "beeja_kshetra_pd12": "Beeja & Kshetra Sphuta + Santhana Tithi (Phaladeepika Ch. 12): Classical fertility points (Sun+Ven+Jup for male; Moon+Mars+Jup for female) and 5*(Moon-Sun) Santhana Tithi.",
+    "vishaghatika_pd13": "Dinamrityu, Dinaroga & Vishaghatika (Phaladeepika Ch. 13): Classical Nakshatra-time sensitivity windows and 3-pair D-3/D-9/D-12 longevity cross-checks.",
 }
 
 
@@ -324,6 +327,8 @@ GLOSSARY = [
     {"term": "Sarvatobhadra Chakra & Murthi Nirnaya", "category": "Special Points", "meaning": "9x9 28-star Vedha grid (with Karma/Dhana Tithis), Swarna/Rajata/Taamra/Loha ingress Murthis, 11 Special Taras, and Nakshatra aspects.", "source": "PVR Ch. 26"},
     {"term": "36 Tajaka Sahams & 16 Tajaka Yogas", "category": "Yogas", "meaning": "Complete Varshaphal toolkit: Dwadasavargeeya Bala, all 36 Sahams, all 16 Tajaka Yogas (Ithasala..Durupha), Maasa/60h returns, and Varsha Narayana Dasa.", "source": "PVR Ch. 27-30"},
     {"term": "Upapada Fasting & Ceremony Muhurtas", "category": "Basics", "meaning": "Weekday fasting by UL/A10 lords, Purushartha finger mapping, Mundane house meanings, and Table 79 electional ceremony guidelines.", "source": "PVR Ch. 34-36"},
+    {"term": "Chandrakriya / Chandra Avastha / Chandravela", "category": "Special Points", "meaning": "60-part, 12-part, and 36-part subdivisions of Moon's Nakshatra indicating subtle karmic states for natal, Prashna, and Muhurta charts.", "source": "Phaladeepika Ch. 4"},
+    {"term": "Beeja & Kshetra Sphuta (Santhana Tithi)", "category": "Special Points", "meaning": "Progeny vitality longitudes (Sun+Venus+Jupiter for male; Moon+Mars+Jupiter for female) and 5*(Moon-Sun) Santhana Tithi with Chidra Tithi remedies.", "source": "Phaladeepika Ch. 12"},
 ]
 
 

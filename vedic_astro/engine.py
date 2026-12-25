@@ -102,6 +102,14 @@ from .pvr_dasas_transits import (
     compute_sarvatobhadra_chakra_pvr26,
 )
 from .pvr_special_topics import compute_fasting_and_finger_remedies_pvr34
+from .phaladeepika import (
+    compute_phaladeepika_avasthas_pd3,
+    compute_chandrakriya_avastha_vela_pd4,
+    compute_livelihood_pd5,
+    detect_phaladeepika_yogas_pd6_7,
+    compute_progeny_sphutas_pd12,
+    compute_longevity_checks_pd13,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -115,7 +123,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.15.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.16.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -562,6 +570,16 @@ class VedicHoroscope:
             self.asc_sign, self.planets, self.panchanga,
         )
         self.fasting_finger_remedies_pvr34 = compute_fasting_and_finger_remedies_pvr34(self.arudha_padas)
+        self.phaladeepika_avasthas_pd3 = compute_phaladeepika_avasthas_pd3(self.planets)
+        self.chandrakriya_pd4 = compute_chandrakriya_avastha_vela_pd4(self.planets["Moon"]["longitude"])
+        self.livelihood_pd5 = compute_livelihood_pd5(self.asc_sign, self.planets, self.vargas)
+        self.phaladeepika_yogas_pd6_7 = detect_phaladeepika_yogas_pd6_7(
+            self.asc_sign, self.planets, is_day_birth=self.panchanga["is_day_birth"], gender=self.gender,
+        )
+        self.progeny_sphutas_pd12 = compute_progeny_sphutas_pd12(self.asc_sign, self.planets, gender=self.gender)
+        self.longevity_checks_pd13 = compute_longevity_checks_pd13(
+            self.ascendant["longitude"], self.asc_sign, self.planets, is_day_birth=self.panchanga["is_day_birth"],
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -727,6 +745,12 @@ class VedicHoroscope:
             "special_taras_pvr26": self.special_taras_pvr26,
             "sarvatobhadra_pvr26": self.sarvatobhadra_pvr26,
             "fasting_finger_remedies_pvr34": self.fasting_finger_remedies_pvr34,
+            "phaladeepika_avasthas_pd3": self.phaladeepika_avasthas_pd3,
+            "chandrakriya_pd4": self.chandrakriya_pd4,
+            "livelihood_pd5": self.livelihood_pd5,
+            "phaladeepika_yogas_pd6_7": self.phaladeepika_yogas_pd6_7,
+            "progeny_sphutas_pd12": self.progeny_sphutas_pd12,
+            "longevity_checks_pd13": self.longevity_checks_pd13,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

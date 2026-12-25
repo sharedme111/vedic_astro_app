@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.15.0")
+        self.assertEqual(__version__, "2.16.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.15.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.16.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.15.0")
+                self.assertEqual(health["version"], "2.16.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.15.0", body)
+                self.assertIn("v2.16.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.15.0", body)
+                self.assertIn("v2.16.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.15.0", body)
+                self.assertIn("v2.16.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2529,6 +2529,62 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertEqual(len(MUHURTA_TASK_GUIDELINES_PVR36), 8)
         self.assertIn("all_36_sahams", TOOLTIPS)
         self.assertIn("all_16_tajaka_yogas", TOOLTIPS)
+
+
+
+    # --- v2.16.0 Book 4 Mantreswara's Phaladeepika (Ch. 1-14) Worked Examples & Rules Tests ---
+
+    def test_v2160_phaladeepika_ch1_14_chandrakriya_livelihood_yogas_sphutas_and_longevity(self):
+        from vedic_astro.phaladeepika import (
+            classify_drekkana_pd3,
+            compute_phaladeepika_avasthas_pd3,
+            compute_chandrakriya_avastha_vela_pd4,
+            compute_livelihood_pd5,
+            detect_phaladeepika_yogas_pd6_7,
+            compute_progeny_sphutas_pd12,
+            compute_longevity_checks_pd13,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 4 pp. 48-49 Worked Example: Moon at 11s 20°37'21" = 350.6225° (3°57'21" elapsed in Revati)
+        #    -> Chandrakriya 18 (17 completed = studies Vedas, 18th running), Chandra Avastha 4 (distinguished for ruler), Chandravela 11 (taking poison)
+        ck4 = compute_chandrakriya_avastha_vela_pd4(330.0 + 20.0 + 37.0/60.0 + 21.0/3600.0)
+        self.assertEqual(ck4["nakshatra"], "Revati")
+        self.assertEqual(ck4["chandrakriya"]["number"], 18)
+        self.assertEqual(ck4["chandra_avastha"]["number"], 4)
+        self.assertEqual(ck4["chandravela"]["number"], 11)
+        self.assertIn("poison", ck4["chandravela"]["effect"].lower())
+
+        # 2. Ch. 3 Drekkana & Pradeepta Avastha
+        d3_sc1 = classify_drekkana_pd3(215.0)  # Sc 1st Drekkana -> Sarpa (Serpent) + Adhama (Fixed 1st)
+        self.assertIn("Sarpa (Serpent)", d3_sc1["special_types"])
+        self.assertIn("Adhama", d3_sc1["quality"])
+        self.assertEqual(len(self.chart_dishant.phaladeepika_avasthas_pd3), 7)
+
+        # 3. Ch. 6 & 7 Yogas: Morarji Desai Parvata (Ge Asc, Merc in Cp -> Sat exalted in Li [H5]!), Indira Gandhi Maha + Dainya Parivartanas, & PD Neechabhanga v.28!
+        pl_md = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_md:
+            pl_md[p]["sign_index"] = 0; pl_md[p]["longitude"] = 10.0
+        pl_md["Mercury"]["sign_index"] = 9; pl_md["Mercury"]["longitude"] = 280.0
+        pl_md["Saturn"]["sign_index"] = 6;  pl_md["Saturn"]["longitude"] = 200.0  # Exalted in H5 from Ge Asc!
+        y_md = detect_phaladeepika_yogas_pd6_7(2, pl_md)
+        self.assertTrue(any(y["name"] == "Parvata Yoga (PD)" for y in y_md), y_md)
+
+        # 4. Ch. 12 Beeja/Kshetra Sphuta & Santhana Tithi + Ch. 13 v.18 Worked Example (Sun 236° + Moon 350° + Jup 194° + Sat 17° = 797° -> 77° = 17 Ge!)
+        pl_13 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_13["Sun"]["longitude"] = 236.0; pl_13["Moon"]["longitude"] = 350.0
+        pl_13["Jupiter"]["longitude"] = 194.0; pl_13["Saturn"]["longitude"] = 17.0
+        lc13 = compute_longevity_checks_pd13(10.0, 0, pl_13, is_day_birth=True)
+        self.assertEqual(lc13["saturn_longevity_point_v18"]["sign"], "Gemini")
+        self.assertAlmostEqual(lc13["saturn_longevity_point_v18"]["longitude"], 77.0, delta=0.05)
+
+        # 5. Dishant integration & guidance tooltips
+        self.assertIn("Lagna", self.chart_dishant.livelihood_pd5["by_reference"])
+        self.assertIn("beeja_sphuta_male", self.chart_dishant.progeny_sphutas_pd12)
+        self.assertIn("santhana_tithi", self.chart_dishant.progeny_sphutas_pd12)
+        self.assertIn("vishaghatika", self.chart_dishant.longevity_checks_pd13)
+        self.assertIn("chandrakriya_pd4", TOOLTIPS)
+        self.assertIn("beeja_kshetra_pd12", TOOLTIPS)
 
 
 if __name__ == "__main__":
