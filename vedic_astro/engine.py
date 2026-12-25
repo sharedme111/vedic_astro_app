@@ -28,7 +28,7 @@ from .strengths import (
 from .bhava import compute_bhava_chalit, compute_bhava_bala
 from .ashtakavarga import compute_ashtakavarga
 from .dasas import (
-    compute_vimshottari, find_running_dasa, compute_yogini_dasa,
+    compute_vimshottari, find_running_dasa, compute_vimshottari_5level_bphs61_63, compute_yogini_dasa,
     compute_chara_dasa, compute_ashtottari_dasa, check_ashtottari_applicability,
     compute_conditional_nakshatra_dasas,
 )
@@ -69,6 +69,8 @@ from .bphs_dasas_v2 import (
     compute_tara_dasa_bphs46,
     evaluate_kalachakra_effects_bphs46_49,
     evaluate_dasa_timing_and_quality_bphs47_50,
+    evaluate_antardasa_bphs52_60,
+    evaluate_kalachakra_amsa_and_ad_bphs64_65,
 )
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
@@ -83,7 +85,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.9.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.10.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -454,6 +456,26 @@ class VedicHoroscope:
         self.dasa_timing_quality_bphs47_50 = evaluate_dasa_timing_and_quality_bphs47_50(
             self.asc_sign, self.planets, self.vargas, self.shadbala,
         )
+        _now_dt = datetime.datetime.now()
+        self.vimshottari_5level = compute_vimshottari_5level_bphs61_63(
+            self.vimshottari, _now_dt, year_days=self.dasa_year_days,
+        )
+        _md_val = self.running_dasa.get("mahadasa", "Sun")
+        _ad_val = self.running_dasa.get("antardasa", _md_val)
+        _md_now = _md_val.get("lord", "Sun") if isinstance(_md_val, dict) else (str(_md_val) if _md_val else "Sun")
+        _ad_now = _ad_val.get("lord", _md_now) if isinstance(_ad_val, dict) else (str(_ad_val) if _ad_val else _md_now)
+        if _md_now not in self.planets:
+            _md_now = self.vimshottari.get("birth_balance_lord", "Sun")
+        if _ad_now not in self.planets:
+            _ad_now = _md_now
+        self.running_antardasa_bphs52_60 = evaluate_antardasa_bphs52_60(
+            self.asc_sign, self.planets, _md_now, _ad_now,
+        )
+        _kcd_p0 = self.kalachakra_dasa["periods"][0] if self.kalachakra_dasa.get("periods") else {"sign_index": 0, "antardasas": []}
+        _kcd_ad0_s = SIGNS.index(_kcd_p0["antardasas"][0]["sign"]) if _kcd_p0.get("antardasas") else _kcd_p0["sign_index"]
+        self.kalachakra_amsa_bphs64_65 = evaluate_kalachakra_amsa_and_ad_bphs64_65(
+            self.planets["Moon"]["longitude"], _kcd_p0["sign_index"], _kcd_ad0_s,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -593,6 +615,9 @@ class VedicHoroscope:
             "bphs_extended_dasas": self.bphs_extended_dasas,
             "kalachakra_effects_bphs46_49": self.kalachakra_effects_bphs46_49,
             "dasa_timing_quality_bphs47_50": self.dasa_timing_quality_bphs47_50,
+            "vimshottari_5level": self.vimshottari_5level,
+            "running_antardasa_bphs52_60": self.running_antardasa_bphs52_60,
+            "kalachakra_amsa_bphs64_65": self.kalachakra_amsa_bphs64_65,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

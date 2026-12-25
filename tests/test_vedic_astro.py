@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.9.0")
+        self.assertEqual(__version__, "2.10.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.9.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.10.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.9.0")
+                self.assertEqual(health["version"], "2.10.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.9.0", body)
+                self.assertIn("v2.10.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.9.0", body)
+                self.assertIn("v2.10.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.9.0", body)
+                self.assertIn("v2.10.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2080,6 +2080,55 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertEqual(len(self.chart_dishant.bphs_extended_dasas), 10)
         self.assertIn("deha_jeeva_verdict", self.chart_dishant.kalachakra_effects_bphs46_49)
         self.assertIn("Mars", self.chart_dishant.dasa_timing_quality_bphs47_50["by_planet"])
+
+
+
+    # --- v2.10.0 BPHS Vol. 2 (Ch. 52-65) 5-Level Vimsottari, Remedies & Kalachakra AD Tests ---
+
+    def test_v2100_bphs_vol2_ch52_65_5level_dasa_remedies_and_kalachakra_fix(self):
+        from vedic_astro.dasas import compute_vimshottari, compute_vimshottari_5level_bphs61_63
+        from vedic_astro.advanced_dasas import compute_kalachakra_dasa
+        from vedic_astro.bphs_dasas_v2 import (
+            evaluate_antardasa_bphs52_60,
+            evaluate_kalachakra_amsa_and_ad_bphs64_65,
+        )
+
+        # 1. Ch. 61-63 Worked Examples (pp. 252, 280, 295): Sun MD -> Sun AD -> Sun PAD -> Sun Sookshma -> Sun Prana!
+        # Start Moon at Krittika 0° (26.6667°) so Sun MD starts at birth with 6.000y full balance!
+        bt = datetime.datetime(2000, 1, 1, 0, 0, 0)
+        vim_su = compute_vimshottari(bt, 26.6667, year_days=360.0)
+        lvl5 = compute_vimshottari_5level_bphs61_63(vim_su, bt + datetime.timedelta(minutes=5), year_days=360.0)
+        self.assertEqual(lvl5["antardasa"]["savana_360"]["days"], 108)          # 3m 18d = 108d (Ch. 61 p. 252)
+        self.assertEqual(lvl5["pratyantar"]["savana_360"]["days"], 5)           # 5d 24gh (Ch. 61 p. 252)
+        self.assertEqual(lvl5["pratyantar"]["savana_360"]["ghatikas"], 24)
+        self.assertEqual(lvl5["sookshma"]["savana_360"]["ghatikas"], 16)        # 16gh 12palas (Ch. 62 p. 280)
+        self.assertEqual(lvl5["sookshma"]["savana_360"]["palas"], 12)
+        self.assertEqual(lvl5["prana"]["savana_360"]["palas"], 48)              # 48palas 36vipalas (Ch. 63 p. 295)
+        self.assertAlmostEqual(lvl5["prana"]["savana_360"]["vipalas"], 36.0, places=1)
+
+        # 2. Ch. 64 Kalachakra Repeated-Sign Antardasa Fix (Gemini Amsa = Ashwini Pada 3: [Ta, Ar, Pi, Aq, Cp, Sg, Ar, Ta, Ge])
+        kcd_ge = compute_kalachakra_dasa(bt, 6.7, year_days=360.0)  # Ashwini Pada 3 (6°40'-10°00')
+        # Second Aries is at index 6 -> its Antardasas must start [Aries, Taurus, Gemini, Taurus, Aries, Pisces, ...] (NOT [Aries, Pisces, ...])!
+        self.assertEqual(kcd_ge["periods"][6]["sign"], "Aries")
+        self.assertEqual([x["sign"] for x in kcd_ge["periods"][6]["antardasas"][:3]], ["Aries", "Taurus", "Gemini"])
+        # Ch. 64 p. 309 Aries Amsa (Ashwini Pada 1 = 0.001 deg) Aries MD (7y) -> Aries AD = 0.49y = 176.4d (5m 26d 24gh)
+        kcd_ar = compute_kalachakra_dasa(bt, 0.001, year_days=360.0)
+        self.assertEqual(kcd_ar["periods"][0]["antardasas"][0]["sign"], "Aries")
+        self.assertEqual(kcd_ar["periods"][0]["antardasas"][1]["sign"], "Taurus")
+
+        # 3. Ch. 54 v.30-32 Mars-Saturn Exception & Ch. 52-60 Remedies on Dishant (Mars in Cp H11, Saturn in Ar H2 -> Saturn is 4th from Mars!)
+        ad_ma_sa = evaluate_antardasa_bphs52_60(self.chart_dishant.asc_sign, self.chart_dishant.planets, "Mars", "Saturn")
+        self.assertEqual(ad_ma_sa["ad_house_from_md"], 4)
+        self.assertTrue(any("Ch. 54 v.30-32" in x for x in ad_ma_sa["special_exceptions"]))
+        self.assertIn("Mrityunjaya", ad_ma_sa["remedial_measure"])
+
+        # 4. Ch. 64 v.56-58 AD friendship & Ch. 65 108-entry Amsa-Rasi effects
+        ka = evaluate_kalachakra_amsa_and_ad_bphs64_65(0.5, 0, 11)  # Aries Amsa, MD Aries (Mars) -> AD Pisces (Jupiter, friend)
+        self.assertEqual(ka["birth_navamsa_amsa"], "Aries")
+        self.assertEqual(len(ka["ch65_rasi_dasa_effects"]), 9)
+        self.assertIn("Favorable", ka["ad_friendship_modifier_ch64"])
+        self.assertIn("prana", self.chart_dishant.vimshottari_5level)
+        self.assertIn("remedial_measure", self.chart_dishant.running_antardasa_bphs52_60)
 
 
 if __name__ == "__main__":

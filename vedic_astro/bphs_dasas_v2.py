@@ -534,3 +534,140 @@ def compute_pinda_pachaka_antardasas_bphs51(dasa_lord: str, md_years: float, pla
         {"planet": p, "pachaka_role": lbl, "weight": round(w, 4), "years": round(md_years * (w / tot_w), 4)}
         for p, w, lbl in weights
     ]
+
+# ---------------------------------------------------------------------------
+# Chapters 52–60 — Vimsottari Antardasa Rules, Exceptions & Remedial Measures
+# ---------------------------------------------------------------------------
+
+_CH52_60_REMEDIES = {
+    "Sun":     "Mrityunjaya Japa / Aditya Hridaya Patha & Surya Puja (BPHS Ch. 52 v.3, Ch. 56 v.57)",
+    "Moon":    "Charity of a white cow / female buffalo; Durga & Lakshmi Japa (BPHS Ch. 52 v.14, Ch. 54 v.76)",
+    "Mars":    "Subrahmanya / Rudra Japa, Vrishotsarga & charity of a red bull (BPHS Ch. 52 v.22, Ch. 54 v.7-8)",
+    "Rahu":    "Durga Saptashati / Naga Puja, Mrityunjaya Japa & charity of a goat/black cow (BPHS Ch. 52 v.31, Ch. 54 v.14)",
+    "Jupiter": "Shiva Sahasranama Japa & charity of gold or a tawny (Kapila) cow (BPHS Ch. 52 v.39, Ch. 53 v.31)",
+    "Saturn":  "Mrityunjaya Japa, sesame (Tila) Havana & charity of a black cow/buffalo (BPHS Ch. 52 v.47, Ch. 59 v.64)",
+    "Mercury": "Recitation of Vishnu Sahasranama & charity of grains / silver idol (BPHS Ch. 52 v.57, Ch. 56 v.31)",
+    "Ketu":    "Durga Saptashati / Mrityunjaya Japa & charity of a goat (BPHS Ch. 52 v.64, Ch. 53 v.52)",
+    "Venus":   "Durga Patha / Rudra Japa & charity of a white/tawny cow or female buffalo (BPHS Ch. 52 v.73, Ch. 53 v.64)",
+}
+
+
+def evaluate_antardasa_bphs52_60(
+    asc_sign: int, planets: dict, md_lord: str, ad_lord: str,
+) -> dict:
+    """
+    Evaluate an active Vimsottari Mahadasa-Antardasa pair per BPHS Vol. 2 Ch. 52–60:
+      - AD lord house & dignity from Lagna;
+      - AD lord house from MD lord (Kendra/Trikona/H2/H3/H11 favorable vs. H6/H8/H12 challenging);
+      - Explicit Ch. 54 v.30-32 exception: Saturn AD in Mars MD is adverse even in Kendra/H5/H11 from Mars;
+      - Explicit Ch. 54 v.40 exception: Mercury AD conjoined Mars MD causes rivals/travel/quarrels;
+      - Maraka flag (AD lord owns H2/H7, or Rahu/Ketu occupies H2/H7) + exact Ch. 52–60 remedial measure.
+    """
+    s_md = planets[md_lord]["sign_index"]
+    s_ad = planets[ad_lord]["sign_index"]
+    h_ad_lagna = ((s_ad - asc_sign) % 12) + 1
+    h_ad_from_md = ((s_ad - s_md) % 12) + 1
+    ad_dig = planet_dignity(ad_lord, planets)
+    ad_comb = check_combustion(ad_lord, planets)["combust"]
+
+    l2 = SIGN_LORDS[(asc_sign + 1) % 12]
+    l7 = SIGN_LORDS[(asc_sign + 6) % 12]
+    is_maraka = (ad_lord in (l2, l7)) or (ad_lord in ("Rahu", "Ketu") and h_ad_lagna in (2, 7))
+
+    special_exceptions = []
+    if md_lord == "Mars" and ad_lord == "Saturn" and h_ad_from_md in (1, 4, 5, 7, 10, 11):
+        special_exceptions.append("Ch. 54 v.30-32 Exception: Saturn AD in Mars MD yields foreign travel/strain/reputation hurdles even from Kendra/H5/H11 from Mars.")
+    if md_lord == "Mars" and ad_lord == "Mercury" and s_ad == s_md:
+        special_exceptions.append("Ch. 54 v.40 Exception: Mercury AD conjoined Mars MD triggers rivals, foreign travel & friction with kin.")
+
+    good_lagna = (h_ad_lagna in (1, 4, 5, 7, 9, 10, 11) or any(k in ad_dig for k in ("Exalted", "Own", "Moolatrikona"))) and (not ad_comb)
+    bad_lagna = (h_ad_lagna in (6, 8, 12) or "Debilitated" in ad_dig or ad_comb)
+    bad_from_md = (h_ad_from_md in (6, 8, 12)) or bool(special_exceptions)
+    good_from_md = (h_ad_from_md in (1, 2, 3, 4, 5, 7, 9, 10, 11)) and (not special_exceptions)
+
+    if good_lagna and good_from_md and not bad_lagna:
+        verdict = "Auspicious (Well-placed from both Lagna and Dasa Lord)"
+    elif bad_lagna and bad_from_md:
+        verdict = "Challenging (Dusthana/Afflicted from both Lagna and Dasa Lord — remedial care advised)"
+    else:
+        verdict = "Mixed (Partial support between Lagna placement and Dasa-lord relation)"
+
+    return {
+        "mahadasa": md_lord,
+        "antardasa": ad_lord,
+        "ad_house_from_lagna": h_ad_lagna,
+        "ad_house_from_md": h_ad_from_md,
+        "ad_dignity": ad_dig,
+        "is_maraka_ad": is_maraka,
+        "special_exceptions": special_exceptions,
+        "verdict": verdict,
+        "remedial_measure": _CH52_60_REMEDIES.get(ad_lord, "Mrityunjaya Japa"),
+        "source": f"BPHS Vol. 2 Ch. {52 + ['Sun','Moon','Mars','Rahu','Jupiter','Saturn','Mercury','Ketu','Venus'].index(md_lord)}",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Chapters 64 (v.56–58) & 65 (v.1–32) — Kalachakra AD Friendship & 12-Amsa x 9-Rasi Table
+# ---------------------------------------------------------------------------
+
+_CH65_AMSA_RASI_EFFECTS = {
+    0:  [("Aries", "Blood pollution distress"), ("Taurus", "Increase in grain production"), ("Gemini", "Dawn of knowledge"),
+         ("Cancer", "Increase in wealth"), ("Leo", "Danger from enemies"), ("Virgo", "Happiness from wife"),
+         ("Libra", "Ministership"), ("Scorpio", "Danger of death"), ("Sagittarius", "Gains of wealth")],
+    1:  [("Capricorn", "Unethical tendencies"), ("Aquarius", "Profits in business"), ("Pisces", "Success in all ventures"),
+         ("Scorpio", "Danger from fire"), ("Libra", "Honors from authority"), ("Virgo", "Danger from enemies"),
+         ("Cancer", "Distress to wife"), ("Leo", "Eye troubles"), ("Gemini", "Danger from poison")],
+    2:  [("Taurus", "Gains of wealth"), ("Aries", "Fever"), ("Pisces", "Affectionate ties with maternal uncle"),
+         ("Aquarius", "Increase in enemies"), ("Capricorn", "Danger from thieves"), ("Sagittarius", "Progress in education"),
+         ("Aries", "Assaults from enemies"), ("Taurus", "Quarrels"), ("Gemini", "Happiness")],
+    3:  [("Cancer", "Enjoyments"), ("Leo", "Danger from authority"), ("Virgo", "Happiness from kinsmen"),
+         ("Libra", "Good reputation"), ("Scorpio", "Distress from father"), ("Sagittarius", "Gain of knowledge & wealth"),
+         ("Capricorn", "Public disgrace"), ("Aquarius", "Loss in business"), ("Pisces", "Travels to distant lands")],
+    4:  [("Scorpio", "Quarrels & distress"), ("Libra", "Gain of wealth & happiness"), ("Virgo", "Increase in wealth & grains"),
+         ("Cancer", "Danger from animals"), ("Leo", "Both happiness & sorrows"), ("Gemini", "Increase in enemies"),
+         ("Taurus", "Gain of property & happiness"), ("Aries", "Distress"), ("Pisces", "Long journey")],
+    5:  [("Aquarius", "Gain of wealth"), ("Capricorn", "Increase in wealth"), ("Sagittarius", "Happiness from brothers"),
+         ("Aries", "Happiness from mother"), ("Taurus", "Happiness from sons"), ("Gemini", "Danger from enemies"),
+         ("Cancer", "Affectionate relation with wife"), ("Leo", "Increase in ill health"), ("Virgo", "Birth of a son")],
+    6:  [("Libra", "Gain of wealth"), ("Scorpio", "Happiness from brothers"), ("Sagittarius", "Happiness from brothers & uncles"),
+         ("Capricorn", "Distress to mother"), ("Aquarius", "Profits in business"), ("Pisces", "Gain of property & happiness"),
+         ("Scorpio", "Distress to wife"), ("Libra", "Danger from water"), ("Virgo", "Increase in property & happiness")],
+    7:  [("Cancer", "Loss of wealth"), ("Leo", "Danger from government"), ("Gemini", "Gain of lands"),
+         ("Taurus", "Increase in wealth"), ("Aries", "Blood pollution distress"), ("Pisces", "Happiness"),
+         ("Aquarius", "Profits in business"), ("Capricorn", "Loss of wealth"), ("Sagittarius", "Gain of property & happiness")],
+    8:  [("Aries", "Gain of wealth"), ("Taurus", "Gain of lands"), ("Gemini", "Success in all ventures"),
+         ("Cancer", "Gain of property & happiness"), ("Leo", "All comforts"), ("Virgo", "Quarrels"),
+         ("Libra", "Profits in business"), ("Scorpio", "Danger from diseases"), ("Sagittarius", "Happiness to sons")],
+    9:  [("Capricorn", "Birth of a son"), ("Aquarius", "Increase in wealth"), ("Pisces", "Well-being"),
+         ("Scorpio", "Danger from animals"), ("Libra", "Gain of wealth"), ("Virgo", "Danger from enemies"),
+         ("Cancer", "Gain of wealth"), ("Leo", "Danger from enemies"), ("Gemini", "Danger from poison")],
+    10: [("Taurus", "Increase in wealth"), ("Aries", "Eye troubles"), ("Pisces", "Travels to distant lands"),
+         ("Aquarius", "Increase in wealth"), ("Capricorn", "Success in all ventures"), ("Sagittarius", "Increase in knowledge"),
+         ("Aries", "Loss of happiness"), ("Taurus", "Danger of death"), ("Gemini", "Gains of property & happiness")],
+    11: [("Cancer", "Increase in wealth"), ("Leo", "Assistance from authority"), ("Virgo", "Increase in wealth & grains"),
+         ("Libra", "Profits in business"), ("Scorpio", "Distress from fever"), ("Sagittarius", "Increase in knowledge & wealth"),
+         ("Capricorn", "Antagonism with wife"), ("Aquarius", "Danger from water"), ("Pisces", "All kinds of enjoyments")],
+}
+
+
+def evaluate_kalachakra_amsa_and_ad_bphs64_65(moon_lon: float, md_sign: int, ad_sign: int) -> dict:
+    """
+    Evaluate BPHS Vol. 2 Ch. 64 v.56-58 (AD lord friendship with MD lord overrides natural benefic/malefic)
+    and Ch. 65 v.1-32 (12-Amsa x 9-Rasi sequence effects from Moon's Navamsa).
+    """
+    lon = norm360(moon_lon)
+    d9_amsa = int(lon // (30.0 / 9.0)) % 12  # 0=Aries Amsa .. 11=Pisces Amsa (Ch. 46 v.87-88)
+    md_lord = SIGN_LORDS[md_sign]
+    ad_lord = SIGN_LORDS[ad_sign]
+    if ad_lord == md_lord or ad_lord in NATURAL_FRIENDS.get(md_lord, set()):
+        ad_mod = f"Favorable (AD lord {ad_lord} is same as / friend of MD lord {md_lord} — Ch. 64 v.57-58)"
+    elif ad_lord in NATURAL_ENEMIES.get(md_lord, set()):
+        ad_mod = f"Unfavorable (AD lord {ad_lord} is enemy of MD lord {md_lord} — even if natural benefic — Ch. 64 v.58)"
+    else:
+        ad_mod = f"Neutral (AD lord {ad_lord} is neutral to MD lord {md_lord} — Ch. 64 v.56-58)"
+    return {
+        "birth_navamsa_amsa": SIGNS[d9_amsa],
+        "ch65_rasi_dasa_effects": _CH65_AMSA_RASI_EFFECTS[d9_amsa],
+        "ad_friendship_modifier_ch64": ad_mod,
+        "source": "BPHS Vol. 2 Ch. 64 v.56-58 & Ch. 65 v.1-32",
+    }

@@ -597,3 +597,72 @@ def compute_conditional_nakshatra_dasas(
         "periods": sh_periods,
     })
     return out
+
+def compute_vimshottari_5level_bphs61_63(
+    vimshottari: dict,
+    target_dt: datetime.datetime,
+    year_days: float = 365.2425,
+) -> dict:
+    """
+    Compute exact 5-level Vimsottari Dasa hierarchy for `target_dt` verbatim per BPHS Vol. 2:
+      - Level 1: Mahadasa (Ch. 46)
+      - Level 2: Antardasa = MD * AD_yrs / 120 (Ch. 51)
+      - Level 3: Pratyantar Dasa = AD * PAD_yrs / 120 (Ch. 61 v.1)
+      - Level 4: Sookshmantar Dasa = PAD * SD_yrs / 120 (Ch. 62 v.1)
+      - Level 5: Prana Dasa = SD * PR_yrs / 120 (Ch. 63 v.1)
+    Also returns exact Savana-360 duration breakdown (days, ghatikas, palas, vipalas) for verification.
+    """
+    lords_order = [x[0] for x in VIMSHOTTARI_ORDER]
+    yrs_map = dict(VIMSHOTTARI_ORDER)
+
+    def _span_dg(days_val: float) -> dict:
+        d = int(days_val)
+        rem_g = (days_val - d) * 60.0
+        g = int(rem_g)
+        rem_p = (rem_g - g) * 60.0
+        p = int(rem_p)
+        v = round((rem_p - p) * 60.0, 2)
+        return {"days": d, "ghatikas": g, "palas": p, "vipalas": v}
+
+    def _find_sub(parent_lord: str, parent_start: datetime.datetime, parent_yrs: float, tgt: datetime.datetime):
+        idx0 = lords_order.index(parent_lord)
+        cur = parent_start
+        for k in range(9):
+            sub_l = lords_order[(idx0 + k) % 9]
+            sub_y = parent_yrs * (yrs_map[sub_l] / 120.0)
+            sub_end = _add_years(cur, sub_y, year_days)
+            if cur <= tgt < sub_end or k == 8:
+                return sub_l, cur, sub_end, sub_y
+            cur = sub_end
+        return parent_lord, parent_start, _add_years(parent_start, parent_yrs, year_days), parent_yrs
+
+    # Locate active Mahadasa & Antardasa
+    md_hit = None
+    for md in vimshottari.get("mahadasas", []):
+        if md["start_dt"] <= target_dt < md["end_dt"]:
+            md_hit = md
+            break
+    if md_hit is None and vimshottari.get("mahadasas"):
+        md_hit = vimshottari["mahadasas"][0]
+    if md_hit is None:
+        return {}
+
+    md_lord = md_hit["lord"]
+    md_full_y = float(md_hit["full_years"])
+    # Reconstruct exact mathematical start of this full Mahadasa (important for birth balance MD)
+    md_math_start = _add_years(md_hit["end_dt"], -md_full_y, year_days) if not md_hit.get("is_remainder") else md_hit["start_dt"]
+
+    ad_lord, ad_s, ad_e, ad_y = _find_sub(md_lord, md_math_start, md_full_y, target_dt)
+    pad_lord, pad_s, pad_e, pad_y = _find_sub(ad_lord, ad_s, ad_y, target_dt)
+    sk_lord, sk_s, sk_e, sk_y = _find_sub(pad_lord, pad_s, pad_y, target_dt)
+    pr_lord, pr_s, pr_e, pr_y = _find_sub(sk_lord, sk_s, sk_y, target_dt)
+
+    return {
+        "target_datetime": target_dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "mahadasa":    {"lord": md_lord,  "years": round(md_full_y, 6), "start": md_hit["start"], "end": md_hit["end"]},
+        "antardasa":   {"lord": ad_lord,  "years": round(ad_y, 6),      "start": ad_s.strftime("%Y-%m-%d %H:%M"), "end": ad_e.strftime("%Y-%m-%d %H:%M"), "savana_360": _span_dg(ad_y * 360.0)},
+        "pratyantar":  {"lord": pad_lord, "years": round(pad_y, 6),     "start": pad_s.strftime("%Y-%m-%d %H:%M"), "end": pad_e.strftime("%Y-%m-%d %H:%M"), "savana_360": _span_dg(pad_y * 360.0)},
+        "sookshma":    {"lord": sk_lord,  "years": round(sk_y, 6),      "start": sk_s.strftime("%Y-%m-%d %H:%M"), "end": sk_e.strftime("%Y-%m-%d %H:%M"), "savana_360": _span_dg(sk_y * 360.0)},
+        "prana":       {"lord": pr_lord,  "years": round(pr_y, 6),      "start": pr_s.strftime("%Y-%m-%d %H:%M"), "end": pr_e.strftime("%Y-%m-%d %H:%M"), "savana_360": _span_dg(pr_y * 360.0)},
+        "source": "BPHS Vol. 2 Ch. 61-63 (v.1 & v.83)",
+    }

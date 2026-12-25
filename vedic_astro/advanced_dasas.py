@@ -204,7 +204,7 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
     paramayush = sum(KCD_YEARS[s] for s in seq)
     cursor = _add_years(birth_dt, -(paramayush * pada_frac), year_days)
     periods, prev_s = [], None
-    for s in seq:
+    for s_pos, s in enumerate(seq):
         yrs = KCD_YEARS[s]
         en = _add_years(cursor, yrs, year_days)
         gati = "Normal"
@@ -218,7 +218,6 @@ def compute_kalachakra_dasa(birth_dt: datetime.datetime, moon_lon: float, year_d
         if en > birth_dt:
             k_ads = []
             ad_cur = cursor
-            s_pos = seq.index(s) if s in seq else 0
             for j in range(9):
                 ad_s = seq[(s_pos + j) % 9]
                 ad_yrs = yrs * (KCD_YEARS[ad_s] / float(paramayush))
