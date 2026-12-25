@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.14.0")
+        self.assertEqual(__version__, "2.15.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.14.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.15.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.14.0")
+                self.assertEqual(health["version"], "2.15.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.14.0", body)
+                self.assertIn("v2.15.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.14.0", body)
+                self.assertIn("v2.15.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.14.0", body)
+                self.assertIn("v2.15.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2449,6 +2449,86 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("karma_tithi", self.chart_dishant.sarvatobhadra_pvr26["natal_references"])
         self.assertIn("sarvatobhadra", TOOLTIPS)
         self.assertIn("varga_narayana", TOOLTIPS)
+
+
+
+    # --- v2.15.0 Book 3 PVR Narasimha Rao (Parts 4 & 5: Ch. 27-37) Worked Examples & Rules Tests ---
+
+    def test_v2150_pvr_ch27_37_tajaka_36sahams_16yogas_varsha_narayana_and_special_topics(self):
+        from vedic_astro.tajaka import (
+            find_monthly_return_dt,
+            find_60hour_return_dt,
+            compute_dwadasavargeeya_bala_pvr28,
+            compute_all_36_sahams_pvr28,
+            detect_all_16_tajaka_yogas_pvr29,
+            compute_varsha_narayana_dasa_pvr30,
+        )
+        from vedic_astro.pvr_special_topics import (
+            evaluate_sudarsana_dasa_pvr31,
+            compute_fasting_and_finger_remedies_pvr34,
+            MUNDANE_HOUSE_SIGNIFICATIONS_PVR35,
+            MUHURTA_TASK_GUIDELINES_PVR36,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 28.8 Ex. 121 (Chart 66 night chart, p. 384): Artha 2Sc30, Samartha 5Pi02, Vanik 7Sg04!
+        def dm(d, m): return d + m / 60.0
+        pl66 = {
+            "Sun":     {"sign_index": 10, "degree_in_sign": dm(23, 50), "longitude": 300 + dm(23, 50)},
+            "Moon":    {"sign_index": 11, "degree_in_sign": dm(15, 14), "longitude": 330 + dm(15, 14)},
+            "Mars":    {"sign_index": 11, "degree_in_sign": dm(24, 58), "longitude": 330 + dm(24, 58)},
+            "Mercury": {"sign_index": 10, "degree_in_sign": dm(11, 28), "longitude": 300 + dm(11, 28)},
+            "Jupiter": {"sign_index": 0,  "degree_in_sign": dm(10, 10), "longitude": 0   + dm(10, 10)},
+            "Venus":   {"sign_index": 9,  "degree_in_sign": dm(29, 20), "longitude": 270 + dm(29, 20)},
+            "Saturn":  {"sign_index": 0,  "degree_in_sign": dm(19, 10), "longitude": 0   + dm(19, 10)},
+        }
+        s36 = {x["name"]: x for x in compute_all_36_sahams_pvr28(270 + dm(10, 50), pl66, is_day=False)}
+        self.assertEqual(len(s36), 36)
+        self.assertAlmostEqual(s36["Artha"]["longitude"], 212.5, delta=0.05)          # 2 Sc 30 exact!
+        self.assertAlmostEqual(s36["Samartha"]["longitude"], 335.0333, delta=0.05)    # 5 Pi 02 exact!
+        self.assertAlmostEqual(s36["Vanik"]["longitude"], 247.0667, delta=0.05)       # 7 Sg 04 exact!
+
+        # 2. Ch. 28.5 Dwadasavargeeya Bala across D-1..D-12
+        dvb = compute_dwadasavargeeya_bala_pvr28(pl66)
+        self.assertEqual(len(dvb), 7)
+        self.assertIn("net_score", dvb["Mars"])
+
+        # 3. Ch. 29 All 16 Tajaka Yogas: Poorna Ithasala + Kamboola + Manahoo!
+        pl_ty = {
+            "Sun":     {"sign_index": 4,  "degree_in_sign": 10.0, "longitude": 130.0, "retrograde": False},
+            "Moon":    {"sign_index": 4,  "degree_in_sign": 22.0, "longitude": 142.0, "retrograde": False},
+            "Mars":    {"sign_index": 7,  "degree_in_sign": 23.0, "longitude": 233.0, "retrograde": False},
+            "Mercury": {"sign_index": 1,  "degree_in_sign": 12.0, "longitude": 42.0,  "retrograde": False},
+            "Jupiter": {"sign_index": 11, "degree_in_sign": 23.5, "longitude": 353.5, "retrograde": False},
+            "Venus":   {"sign_index": 1,  "degree_in_sign": 29.5, "longitude": 59.5,  "retrograde": False},
+            "Saturn":  {"sign_index": 7,  "degree_in_sign": 24.0, "longitude": 234.0, "retrograde": False},
+        }
+        ty16 = detect_all_16_tajaka_yogas_pvr29(0, pl_ty)
+        t_names = [y["name"] for y in ty16]
+        self.assertTrue(any("Poorna Ithasala" in n for n in t_names), t_names)  # Mars 23.0 -> Jupiter 23.5 (0.5°)!
+        self.assertIn("Kamboola Yoga", t_names)                                 # Moon 22.0 Le -> Mars 23.0 Sc!
+        self.assertIn("Manahoo Yoga", t_names)                                  # Saturn 24.0 Sc w/ Mars 23.0 Sc!
+
+        # 4. Ch. 27.3–27.4 Maasa Pravesh & 60h Return + Ch. 30.4 Varsha Narayana Dasa
+        vp_d = self.chart_dishant.get_varshaphal(2026)
+        self.assertEqual(len(vp_d["all_36_sahams_pvr28"]), 36)
+        self.assertIn("dwadasavargeeya_bala_pvr28", vp_d)
+        self.assertIn("varsha_narayana_dasa_pvr30", vp_d)
+        self.assertGreaterEqual(len(vp_d["varsha_narayana_dasa_pvr30"]), 8)
+        m2_dt = find_monthly_return_dt(self.chart_dishant.birth_dt, self.chart_dishant.planets["Sun"]["longitude"], 2026, 2, self.chart_dishant.tz_offset)
+        h2_dt = find_60hour_return_dt(m2_dt, (self.chart_dishant.planets["Sun"]["longitude"] + 30.0) % 360.0, 2, self.chart_dishant.tz_offset)
+        self.assertGreater((h2_dt - m2_dt).total_seconds(), 2.0 * 86400.0)
+
+        # 5. Ch. 31, 34, 35, 36 special topics & guidance tooltips
+        sd31 = evaluate_sudarsana_dasa_pvr31(self.chart_dishant.asc_sign, self.chart_dishant.planets)
+        self.assertIn("verdict", sd31)
+        ff34 = self.chart_dishant.fasting_finger_remedies_pvr34
+        self.assertIn("recommended_weekday", ff34["marriage_fasting_day"])
+        self.assertIn("recommended_weekday", ff34["career_fasting_day"])
+        self.assertEqual(len(MUNDANE_HOUSE_SIGNIFICATIONS_PVR35), 12)
+        self.assertEqual(len(MUHURTA_TASK_GUIDELINES_PVR36), 8)
+        self.assertIn("all_36_sahams", TOOLTIPS)
+        self.assertIn("all_16_tajaka_yogas", TOOLTIPS)
 
 
 if __name__ == "__main__":

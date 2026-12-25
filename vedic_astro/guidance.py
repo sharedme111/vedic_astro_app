@@ -75,6 +75,10 @@ TOOLTIPS = {
     "niryaana_shoola": "Niryaana Shoola Dasa (PVR Ch. 22): Classical Ayur Dasa seeded from stronger of 2nd/8th house with Sthira (7/8/9y) durations and Trishoola killer flags.",
     "sarvatobhadra": "Sarvatobhadra Chakra (PVR Ch. 26.8): 9x9 transit Vedha grid across 28 Nakshatras (incl. Abhijit), 12 Rasis, Tithi groups, weekdays, and sounds.",
     "special_taras": "11 Special Taras (PVR Ch. 26.4.2): Janma (1), Jaati (4), Naidhana (7), Karma (10), Desa (12), Abhisheka (13), Sanghaatika (16), Saamudaayika (18), Aadhaana (19), Vainaasika (22), Maanasa (25).",
+    "all_36_sahams": "36 Tajaka Sahams (PVR Ch. 28.8): Sensitive annual/natal zodiac points (Punya, Vidya, Yasas, Rajya, Vivaha, Paradesa, Artha, Labha, etc.) with exact day/night and 30-deg arc rules.",
+    "all_16_tajaka_yogas": "16 Tajaka Yogas (PVR Ch. 29): Full annual-chart yoga suite including Ishkavala, Induvara, Poorna/Vartamaana/Bhavishya Ithasala, Eesarpha, Nakta, Yamaya, Manahoo, Kamboola, Radda, Duttota, Thambira, Kutta & Durupha.",
+    "varsha_narayana": "Varsha Narayana Dasa (PVR Ch. 30.4): Compressed 1-year Narayana Dasa (3 solar days per year) seeded from Muntha for Rasi or Divisional annual charts.",
+    "upapada_fasting": "Upapada & Rajyapada Fasting (PVR Ch. 34.3): Fasting on the weekday of your Upapada (UL) lord supports marriage; fasting on your Rajyapada (A10) lord's weekday supports career.",
 }
 
 
@@ -318,6 +322,8 @@ GLOSSARY = [
     {"term": "Varga Narayana & Lagna Kendradi Rasi Dasa", "category": "Dasas", "meaning": "Divisional Narayana Dasas (D-4/D-9/D-10) and Lakshmi-ruled Lagna Kendradi Rasi Dasa for timing domain-specific breakthroughs.", "source": "PVR Ch. 18.5 & 19"},
     {"term": "Niryaana Shoola & Relative Shoola Dasas", "category": "Dasas", "meaning": "Praana-motion Niryaana Shoola Dasa (2nd/8th, 7/8/9y) and Pitri/Matri/Bhratri/Putra/Dara Shoola Dasas for longevity & family timing.", "source": "PVR Ch. 22 & 23.5"},
     {"term": "Sarvatobhadra Chakra & Murthi Nirnaya", "category": "Special Points", "meaning": "9x9 28-star Vedha grid (with Karma/Dhana Tithis), Swarna/Rajata/Taamra/Loha ingress Murthis, 11 Special Taras, and Nakshatra aspects.", "source": "PVR Ch. 26"},
+    {"term": "36 Tajaka Sahams & 16 Tajaka Yogas", "category": "Yogas", "meaning": "Complete Varshaphal toolkit: Dwadasavargeeya Bala, all 36 Sahams, all 16 Tajaka Yogas (Ithasala..Durupha), Maasa/60h returns, and Varsha Narayana Dasa.", "source": "PVR Ch. 27-30"},
+    {"term": "Upapada Fasting & Ceremony Muhurtas", "category": "Basics", "meaning": "Weekday fasting by UL/A10 lords, Purushartha finger mapping, Mundane house meanings, and Table 79 electional ceremony guidelines.", "source": "PVR Ch. 34-36"},
 ]
 
 
