@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.8.0")
+        self.assertEqual(__version__, "2.9.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.8.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.9.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.8.0")
+                self.assertEqual(health["version"], "2.9.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.8.0", body)
+                self.assertIn("v2.9.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.8.0", body)
+                self.assertIn("v2.9.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.8.0", body)
+                self.assertIn("v2.9.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1999,6 +1999,87 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("by_planet", self.chart_dishant.sayanadi_avasthas_bphs45)
         self.assertEqual(len(self.chart_dishant.sayanadi_avasthas_bphs45["by_planet"]), 9)
         self.assertIsInstance(self.chart_dishant.lajjitadi_house_warnings_bphs45, list)
+
+
+
+    # --- v2.9.0 BPHS Vol. 2 (Ch. 46-51) Audit & Worked-Example Tests ---
+
+    def test_v290_bphs_vol2_ch46_51_dasas_revati_fix_and_worked_examples(self):
+        from vedic_astro.advanced_dasas import compute_kalachakra_dasa
+        from vedic_astro.bphs_dasas_v2 import (
+            compute_kala_dasa_bphs46,
+            compute_brahma_graha_and_sthira_dasa_bphs46,
+            compute_karaka_dasa_bphs46,
+            compute_mandooka_dasa_bphs46,
+            compute_sandhya_and_pachaka_dasa_bphs46,
+            compute_rasi_antardasa_order_bphs51,
+            compute_pinda_pachaka_antardasas_bphs51,
+        )
+
+        # 1. Ch. 46 v.57-58 Kalachakra Revati (26) Savya-1 fix check!
+        kcd_rev = compute_kalachakra_dasa(datetime.datetime(2000, 1, 1), 350.0)
+        self.assertIn("Savya-1", kcd_rev["group"])
+        self.assertEqual(kcd_rev["deha"], "Aries")
+        self.assertEqual(kcd_rev["jeeva"], "Sagittarius")
+
+        # 2. Ch. 46 v.44-49 Kala Dasa worked example (p. 528: Ishta 3gh 25vi = 82 min after sunrise -> past_gh=8.4167 -> Sun=2.2444y = 2y 2m 28d!)
+        sr = datetime.datetime(2000, 1, 1, 6, 0)
+        ss = datetime.datetime(2000, 1, 1, 18, 0)
+        nsr = datetime.datetime(2000, 1, 2, 6, 0)
+        bt_k = sr + datetime.timedelta(minutes=3 * 24 + 25 * 0.4)  # 3gh 25vi
+        kd = compute_kala_dasa_bphs46(bt_k, sr, ss, nsr, year_days=360.0)
+        self.assertAlmostEqual(kd["periods"][0]["years"], 2.2444, places=3)  # 2y 2m 28d
+        self.assertAlmostEqual(kd["periods"][8]["years"], 20.2, places=1)    # 20y 1m 12d (20.1167..20.2)
+
+        # 3. Ch. 46 v.168-173 & v.178-180 Worked Example (pp. 558-565 Aquarius Asc chart)
+        ex_pl = {
+            "Sun":     {"sign_index": 9,  "longitude": 299.615},
+            "Moon":    {"sign_index": 2,  "longitude": 82.116},
+            "Mars":    {"sign_index": 1,  "longitude": 30.940},
+            "Mercury": {"sign_index": 10, "longitude": 313.107},
+            "Jupiter": {"sign_index": 10, "longitude": 313.700},
+            "Venus":   {"sign_index": 10, "longitude": 320.067},
+            "Saturn":  {"sign_index": 7,  "longitude": 223.408},
+            "Rahu":    {"sign_index": 2,  "longitude": 73.926},
+            "Ketu":    {"sign_index": 8,  "longitude": 253.926},
+        }
+        sth = compute_brahma_graha_and_sthira_dasa_bphs46(sr, 10, ex_pl)
+        self.assertEqual(sth["brahma_graha"], "Mercury")
+        self.assertEqual([p["sign"] for p in sth["periods"][:4]], ["Aquarius", "Pisces", "Aries", "Taurus"])
+        self.assertEqual([p["years"] for p in sth["periods"][:4]], [8, 9, 7, 8])
+
+        ex_ck = [
+            {"code": "AK", "planet": "Sun"}, {"code": "AmK", "planet": "Venus"}, {"code": "BK", "planet": "Rahu"},
+            {"code": "MK", "planet": "Jupiter"}, {"code": "PiK", "planet": "Saturn"}, {"code": "PK", "planet": "Mercury"},
+            {"code": "GK", "planet": "Moon"}, {"code": "DK", "planet": "Mars"},
+        ]
+        krd = compute_karaka_dasa_bphs46(sr, 10, ex_pl, ex_ck)
+        self.assertEqual([p["years"] for p in krd["periods"]], [11, 12, 4, 12, 9, 12, 4, 3])  # Exact match p. 564!
+
+        mnd = compute_mandooka_dasa_bphs46(sr, 10, ex_pl)
+        self.assertEqual([p["sign"] for p in mnd["periods"][:6]], ["Aquarius", "Taurus", "Leo", "Scorpio", "Pisces", "Gemini"])
+
+        # 4. Ch. 46 v.204-206 Sandhya & Pachaka Dasa (p. 574: 10y -> 60/31 = 1.9355y = 1y 11m 6d!)
+        sp = compute_sandhya_and_pachaka_dasa_bphs46(sr, 10)
+        self.assertAlmostEqual(sp["periods"][0]["pachakas"][0]["years"], 60.0 / 31.0, places=4)
+        self.assertAlmostEqual(sum(x["years"] for x in sp["periods"][0]["pachakas"]), 10.0, places=2)
+
+        # 5. Ch. 51 v.7-12 Rasi Antardasa order & Paka/Bhoga (p. 624 Aquarius Fixed+Odd & Pisces Dual+Even!)
+        ad_aq = compute_rasi_antardasa_order_bphs51(10, 10)
+        self.assertEqual(ad_aq["antardasa_order"][:5], ["Aquarius", "Cancer", "Sagittarius", "Taurus", "Libra"])
+        self.assertEqual(ad_aq["paka_dwara_rasi"], "Aquarius")
+        self.assertEqual(ad_aq["bhoga_bahya_rasi"], "Aquarius")
+        ad_pi = compute_rasi_antardasa_order_bphs51(11, 10)
+        self.assertEqual(ad_pi["antardasa_order"][:6], ["Pisces", "Sagittarius", "Virgo", "Gemini", "Scorpio", "Leo"])
+        self.assertEqual(ad_pi["paka_dwara_rasi"], "Pisces")
+        self.assertEqual(ad_pi["bhoga_bahya_rasi"], "Aries")
+
+        # 6. Ch. 51 v.13-16 Pinda Pachaka fractions sum to md_years & Dishant integration checks
+        pp_ad = compute_pinda_pachaka_antardasas_bphs51("Sun", 12.0, self.chart_dishant.planets)
+        self.assertAlmostEqual(sum(x["years"] for x in pp_ad), 12.0, places=2)
+        self.assertEqual(len(self.chart_dishant.bphs_extended_dasas), 10)
+        self.assertIn("deha_jeeva_verdict", self.chart_dishant.kalachakra_effects_bphs46_49)
+        self.assertIn("Mars", self.chart_dishant.dasa_timing_quality_bphs47_50["by_planet"])
 
 
 if __name__ == "__main__":

@@ -56,6 +56,20 @@ from .bphs_yogas_avasthas import (
     evaluate_longevity_and_marakas_bphs43_44,
     compute_sayanadi_avasthas_bphs45,
 )
+from .bphs_dasas_v2 import (
+    compute_kala_dasa_bphs46,
+    compute_chakra_dasa_bphs46,
+    compute_brahma_graha_and_sthira_dasa_bphs46,
+    compute_yogardha_dasa_bphs46,
+    compute_karaka_dasa_bphs46,
+    compute_mandooka_dasa_bphs46,
+    compute_trikona_dasa_bphs46,
+    compute_lagnadi_rasi_dasa_bphs46,
+    compute_sandhya_and_pachaka_dasa_bphs46,
+    compute_tara_dasa_bphs46,
+    evaluate_kalachakra_effects_bphs46_49,
+    evaluate_dasa_timing_and_quality_bphs47_50,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -69,7 +83,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.8.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.9.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -401,6 +415,45 @@ class VedicHoroscope:
         self.sayanadi_avasthas_bphs45 = compute_sayanadi_avasthas_bphs45(
             self.asc_sign, self.planets, self.birth_dt, self.vedic_sunrise_dt, name=self.name,
         )
+        self.bphs_extended_dasas = {
+            "kala_dasa": compute_kala_dasa_bphs46(
+                self.birth_dt, self.vedic_sunrise_dt, self.vedic_sunset_dt, self.next_sunrise_dt,
+                year_days=self.dasa_year_days,
+            ),
+            "chakra_dasa": compute_chakra_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, self.panchanga["is_day_birth"],
+                year_days=self.dasa_year_days,
+            ),
+            "sthira_dasa": compute_brahma_graha_and_sthira_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+            ),
+            "yogardha_dasa": compute_yogardha_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+            ),
+            "karaka_dasa": compute_karaka_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, self.chara_karakas, year_days=self.dasa_year_days,
+            ),
+            "mandooka_dasa": compute_mandooka_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+            ),
+            "trikona_dasa": compute_trikona_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+            ),
+            "lagnadi_rasi_dasa": compute_lagnadi_rasi_dasa_bphs46(
+                self.birth_dt, self.ascendant["longitude"], self.planets["Moon"]["longitude"],
+                year_days=self.dasa_year_days,
+            ),
+            "sandhya_pachaka_dasa": compute_sandhya_and_pachaka_dasa_bphs46(
+                self.birth_dt, self.asc_sign, year_days=self.dasa_year_days,
+            ),
+            "tara_dasa": compute_tara_dasa_bphs46(
+                self.birth_dt, self.asc_sign, self.planets, shadbala=self.shadbala, year_days=self.dasa_year_days,
+            ),
+        }
+        self.kalachakra_effects_bphs46_49 = evaluate_kalachakra_effects_bphs46_49(self.kalachakra_dasa, self.planets)
+        self.dasa_timing_quality_bphs47_50 = evaluate_dasa_timing_and_quality_bphs47_50(
+            self.asc_sign, self.planets, self.vargas, self.shadbala,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -537,6 +590,9 @@ class VedicHoroscope:
             "longevity_marakas_bphs43_44": self.longevity_marakas_bphs43_44,
             "lajjitadi_house_warnings_bphs45": self.lajjitadi_house_warnings_bphs45,
             "sayanadi_avasthas_bphs45": self.sayanadi_avasthas_bphs45,
+            "bphs_extended_dasas": self.bphs_extended_dasas,
+            "kalachakra_effects_bphs46_49": self.kalachakra_effects_bphs46_49,
+            "dasa_timing_quality_bphs47_50": self.dasa_timing_quality_bphs47_50,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

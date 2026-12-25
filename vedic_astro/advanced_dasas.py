@@ -43,8 +43,8 @@ _KCD_APASAVYA_2 = [
     [2, 4, 3, 5, 6, 7, 11, 10, 9],    # Pada 3 (85y)
     [8, 7, 6, 5, 4, 3, 2, 1, 0],      # Pada 4 (100y)
 ]
-_SAVYA_1_NAKS = {0, 2, 6, 8, 12, 14, 18, 20, 24}       # Table 44
-_SAVYA_2_NAKS = {1, 7, 13, 19, 25, 26}                  # Table 45
+_SAVYA_1_NAKS = {0, 2, 6, 8, 12, 14, 18, 20, 24, 26}   # BPHS Vol. 2 Ch. 46 v.57-58 (10 Savya-1 stars incl. Revati)
+_SAVYA_2_NAKS = {1, 7, 13, 19, 25}                      # BPHS Vol. 2 Ch. 46 v.65 (5 Savya-2 stars)
 _APASAVYA_1_NAKS = {3, 9, 15, 21}                       # Table 46
 _APASAVYA_2_NAKS = {4, 5, 10, 11, 16, 17, 22, 23}       # Table 47
 
