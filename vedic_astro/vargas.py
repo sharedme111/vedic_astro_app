@@ -235,5 +235,154 @@ def compute_vimsopaka_bala(vargas: dict, planets: dict = None) -> dict:
             p_scores[scheme] = round(total, 2)
         # Vargottama check (D-1 sign == D-9 sign)
         p_scores["vargottama"] = (vargas["D-1"]["planets"][p] == vargas["D-9"]["planets"][p])
+        p_scores["shodasavarga_grade"] = vimsopaka_grade(p_scores["shodasavarga"])
+        p_scores["shadvarga_grade"] = vimsopaka_grade(p_scores["shadvarga"])
         out[p] = p_scores
+    return out
+
+# Presiding Deities of Divisional Charts (BPHS Vol. 1 Ch. 6 v.6-32, pp. 68-82)
+_D3_DEITIES = ("Narada", "Agastya", "Durvasa")
+_D4_DEITIES = ("Sanaka", "Sananda", "Kumara", "Sanatana")
+_D7_DEITIES = ("Kshaara", "Ksheera", "Dadhi", "Ghritha", "Ikshu Rasa", "Madhya", "Suddha Jala")
+_D9_GANAS = ("Deva", "Manushya", "Rakshasa")
+_D10_DEITIES = ("Indra", "Agni", "Yama", "Rakshasa", "Varuna", "Vayu", "Kubera", "Isana", "Brahma", "Ananta")
+_D12_DEITIES = ("Ganesa", "Aswini Kumara", "Yama", "Sarpa")
+_D16_DEITIES = ("Brahma", "Vishnu", "Siva", "Sun")
+_D20_DEITIES_ODD = (
+    "Kaali", "Gauri", "Jaya", "Lakshmi", "Vijaya", "Vimala", "Sati", "Tara", "Jvala-Mukhi", "Sveta",
+    "Lalita", "Bagala-mukhi", "Pratyangira", "Sachi", "Raudri", "Bhavani", "Varada", "Jaya", "Tripura", "Sumukhi",
+)
+_D20_DEITIES_EVEN = (
+    "Daya", "Megha", "Chinnasi", "Pisachini", "Dhoomavati", "Matangi", "Bala", "Bhadra", "Aruna", "Anala",
+    "Pingala", "Chuchchuka", "Ghora", "Vaarahi", "Vaishnavi", "Sita", "Bhuvanesvari", "Bhairavi", "Mangala", "Aparajita",
+)
+_D24_DEITIES = (
+    "Skanda", "Parsudhara", "Anala", "Viswakarma", "Bhaga", "Mitra",
+    "Maya", "Antaka", "Vrishadhwaja", "Govinda", "Madana", "Bhima",
+)
+_D30_DEITIES = ("Agni", "Vayu", "Indra", "Kubera", "Varuna")
+_D40_DEITIES = (
+    "Vishnu", "Chandra", "Marichi", "Tvashta", "Dhata", "Siva",
+    "Ravi", "Yama", "Yaksha", "Gandharva", "Kala", "Varuna",
+)
+
+
+def varga_deity(longitude: float, div: int) -> str:
+    """Return the classical presiding deity of a divisional placement (BPHS Vol. 1 Ch. 6 v.6-41)."""
+    lon = norm360(longitude)
+    s = int(lon // 30.0)
+    d = lon % 30.0
+    is_odd = (s % 2 == 0)
+    mod = s % 3
+    if div == 2:
+        if is_odd:
+            return "Devas (Sun Hora)" if d < 15.0 else "Pitris (Moon Hora)"
+        return "Pitris (Moon Hora)" if d < 15.0 else "Devas (Sun Hora)"
+    if div == 3:
+        return _D3_DEITIES[min(2, int(d // 10.0))]
+    if div == 4:
+        return _D4_DEITIES[min(3, int(d // 7.5))]
+    if div == 7:
+        p = min(6, int(d / (30.0 / 7.0)))
+        return _D7_DEITIES[p] if is_odd else _D7_DEITIES[6 - p]
+    if div == 9:
+        p = min(8, int(d / (30.0 / 9.0)))
+        if mod == 0:
+            return _D9_GANAS[p % 3]
+        if mod == 1:
+            return _D9_GANAS[(p + 1) % 3]
+        return ("Rakshasa", "Manushya", "Deva")[p % 3]
+    if div == 10:
+        p = min(9, int(d // 3.0))
+        return _D10_DEITIES[p] if is_odd else _D10_DEITIES[9 - p]
+    if div == 12:
+        return _D12_DEITIES[min(11, int(d // 2.5)) % 4]
+    if div == 16:
+        p = min(15, int(d / (30.0 / 16.0)))
+        return _D16_DEITIES[p % 4] if is_odd else _D16_DEITIES[3 - (p % 4)]
+    if div == 20:
+        p = min(19, int(d // 1.5))
+        return _D20_DEITIES_ODD[p] if is_odd else _D20_DEITIES_EVEN[p]
+    if div == 24:
+        p = min(23, int(d // 1.25)) % 12
+        return _D24_DEITIES[p] if is_odd else _D24_DEITIES[11 - p]
+    if div == 27:
+        p = min(26, int(d / (30.0 / 27.0)))
+        return NAKSHATRA_DEITIES[p] if is_odd else NAKSHATRA_DEITIES[26 - p]
+    if div == 30:
+        if is_odd:
+            idx = 0 if d < 5 else (1 if d < 10 else (2 if d < 18 else (3 if d < 25 else 4)))
+            return _D30_DEITIES[idx]
+        idx = 4 if d < 5 else (3 if d < 12 else (2 if d < 20 else (1 if d < 25 else 0)))
+        return _D30_DEITIES[idx]
+    if div == 40:
+        p = min(39, int(d // 0.75))
+        return _D40_DEITIES[p % 12]
+    if div == 45:
+        p = min(44, int(d / (30.0 / 45.0))) % 3
+        if mod == 0:
+            return ("Brahma", "Siva", "Vishnu")[p]
+        if mod == 1:
+            return ("Siva", "Vishnu", "Brahma")[p]
+        return ("Vishnu", "Brahma", "Siva")[p]
+    if div == 60:
+        return shashtiamsa_info(lon)["deity"]
+    return SIGN_LORDS[s]
+
+
+def vimsopaka_grade(score: float) -> dict:
+    """8 Classical Vimsopaka Strength Grades (BPHS Vol. 1 Ch. 7 v.30-32 & Notes p. 101)."""
+    s = float(score)
+    if s >= 17.5: return {"grade": "Atipoorna", "effect_pct": "87.5-100%", "tier": "Wholly Favorable"}
+    if s >= 15.0: return {"grade": "Poorna",    "effect_pct": "75.0-87.5%", "tier": "Wholly Favorable"}
+    if s >= 12.5: return {"grade": "Atimadhya", "effect_pct": "62.5-75.0%", "tier": "Mediocre"}
+    if s >= 10.0: return {"grade": "Madhya",    "effect_pct": "50.0-62.5%", "tier": "Mediocre"}
+    if s >= 7.5:  return {"grade": "Swalpa",    "effect_pct": "37.5-50.0%", "tier": "Some Good"}
+    if s >= 5.0:  return {"grade": "Atiswalpa", "effect_pct": "25.0-37.5%", "tier": "Some Good"}
+    if s >= 2.5:  return {"grade": "Heena",     "effect_pct": "12.5-25.0%", "tier": "Inauspicious / Weak"}
+    return {"grade": "Atiheena", "effect_pct": "0-12.5%", "tier": "Inauspicious / Weak"}
+
+
+def compute_hora_strength_bphs7(planets: dict) -> dict:
+    """Hora Positional Strength & Segment Yield (BPHS Vol. 1 Ch. 7 v.13-16, pp. 94-95)."""
+    out = {}
+    for p in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+        lon = norm360(planets[p]["longitude"])
+        s = int(lon // 30.0)
+        d = lon % 30.0
+        is_odd = (s % 2 == 0)
+        in_sun_hora = (d < 15.0) if is_odd else (d >= 15.0)
+        hora_lord = "Sun" if in_sun_hora else "Moon"
+        pos_in_hora = d % 15.0
+        seg = "Full (1st third)" if pos_in_hora < 5.0 else ("Medium (2nd third)" if pos_in_hora < 10.0 else "Nil (3rd third)")
+        if p == "Mercury":
+            fav, peak = True, True
+        elif p in ("Sun", "Mars", "Jupiter"):
+            fav, peak = in_sun_hora, (in_sun_hora and is_odd)
+        else:
+            fav, peak = (not in_sun_hora), ((not in_sun_hora) and (not is_odd))
+        out[p] = {"hora_lord": hora_lord, "favorable_hora": fav, "peak_hora": peak, "segment_effect": seg}
+    return out
+
+
+def compute_bhava_d60_d16_check(asc_sign: int, planets: dict, vargas: dict) -> list:
+    """BPHS Vol. 1 Ch. 7 v.6-7 (pp. 91-92): D-60 diminishing vs D-16 Kalamsa flourishing."""
+    nat_benefics = {"Jupiter", "Venus", "Mercury", "Moon"}
+    out = []
+    for h in range(1, 13):
+        s_idx = (asc_sign + h - 1) % 12
+        lord = SIGN_LORDS[s_idx]
+        d60 = shashtiamsa_info(planets[lord]["longitude"])
+        d16_s = vargas["D-16"]["planets"][lord]
+        d16_lord = SIGN_LORDS[d16_s]
+        out.append({
+            "house": h,
+            "lord": lord,
+            "d60_deity": d60["deity"],
+            "d60_benefic": (d60["nature"] == "Benefic"),
+            "diminishes_by_d60": (d60["nature"] != "Benefic"),
+            "d16_sign": SIGNS[d16_s],
+            "d16_lord": d16_lord,
+            "flourishes_by_d16": (d16_lord in nat_benefics),
+        })
     return out

@@ -187,7 +187,7 @@ def render_north_indian_svg(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="width:100%;max-width:{S}px;height:auto;display:block;margin:0 auto;font-family:system-ui,-apple-system,sans-serif;">',
         f'<text x="{M}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="{pal["title"]}">{safe_title} (North Indian)</text>',
         '<g transform="translate(0,24)">',
-        f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="{pal["bg"]}" stroke="{pal["outer_stroke"]}" stroke-width="2" rx="6"/>',
+        f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="{pal["bg"]}" stroke="{pal["outer_stroke"]}" stroke-width="2" rx="8" ry="8"/>',
         # Highlight House 1 (top center diamond) subtly so beginners spot Lagna immediately
         f'<polygon points="{M},2 {Q3},{Q1} {M},{M} {Q1},{Q1}" fill="{pal["lagna_bg"]}" stroke="none"/>',
         f'<line x1="2" y1="2" x2="{S-2}" y2="{S-2}" stroke="{pal["inner_stroke"]}" stroke-width="1.3"/>',
@@ -249,7 +249,7 @@ def render_south_indian_svg(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {S} {S + 26}" width="{S}" height="{S + 26}" style="width:100%;max-width:{S}px;height:auto;display:block;margin:0 auto;font-family:system-ui,-apple-system,sans-serif;">',
         f'<text x="{S/2}" y="17" text-anchor="middle" font-size="13" font-weight="700" fill="{pal["title"]}">{safe_title} (South Indian)</text>',
         '<g transform="translate(0,24)">',
-        f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="{pal["bg"]}" stroke="{pal["outer_stroke"]}" stroke-width="2" rx="6"/>',
+        f'<rect x="2" y="2" width="{S-4}" height="{S-4}" fill="{pal["bg"]}" stroke="{pal["outer_stroke"]}" stroke-width="2" rx="8" ry="8"/>',
     ]
 
     for s_idx, (col, row) in grid_pos.items():

@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.3.2")
+        self.assertEqual(__version__, "2.5.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.3.2")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.5.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.3.2")
+                self.assertEqual(health["version"], "2.5.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.3.2", body)
+                self.assertIn("v2.5.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.3.2", body)
+                self.assertIn("v2.5.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.3.2", body)
+                self.assertIn("v2.5.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1698,6 +1698,100 @@ class TestVedicAstroApp(unittest.TestCase):
         page = render_html_report(self.chart_dishant, chart_style="north", embed_form=False)
         self.assertIn("Synthesized Longevity:", page)
         self.assertIn("(C2)", page)
+
+
+
+    # --- v2.4.0 UI Refinement Tests ---
+
+    def test_v240_ui_refinements_modal_filters_dark_badges_and_controls(self):
+        for th in ("celestial", "midnight", "classic"):
+            page = render_html_report(self.chart_dishant, chart_style="north", embed_form=True, theme=th)
+            # 1. Chart zoom lightbox modal, back-to-top, collapsible form toggle, footer
+            self.assertIn('id="chartModal"', page)
+            self.assertIn('id="backToTop"', page)
+            self.assertIn('id="formToggleBtn"', page)
+            self.assertIn('class="app-footer"', page)
+            # 2. Yogas filter bar & Vimshottari accordion controls
+            self.assertIn('id="yogaSearch"', page)
+            self.assertIn("jumpRunningVim()", page)
+            self.assertIn("setVimDetails(true)", page)
+            # 3. Dark-native badge & SAV CSS tokens defined across all 3 themes
+            self.assertIn("--b-ok-bg:", page)
+            self.assertIn("--sav-hi-bg:", page)
+            self.assertIn("backdrop-filter:blur(12px)", page)
+            # 4. Rounded SVG frame
+            self.assertIn('rx="8" ry="8"', page)
+
+
+
+    # --- v2.5.0 BPHS Vol. 1 (Ch. 1-8) Verification & Worked Examples Tests ---
+
+    def test_v250_bphs_vol1_ch1_8_rules_tables_and_worked_examples(self):
+        from vedic_astro.constants import PLANET_INFO, NAKSHATRA_DEITIES, CHATURASRA_HOUSES, BPHS_KARAKA_HOUSE_REFS
+        from vedic_astro.strengths import dignity_effect_ratio, rasi_drishti_signs
+        from vedic_astro.vargas import varga_deity, vimsopaka_grade, varga_sign
+        from vedic_astro.special_points import compute_upagrahas, compute_special_lagnas, compute_extended_special_lagnas
+
+        # Ch. 2 v.5-7 Avatars & Ch. 3 attributes + 27 Nakshatra Deities
+        self.assertEqual(PLANET_INFO["Sun"]["avatar"], "Rama")
+        self.assertEqual(PLANET_INFO["Moon"]["avatar"], "Krishna")
+        self.assertEqual(PLANET_INFO["Mars"]["avatar"], "Narasimha")
+        self.assertEqual(PLANET_INFO["Jupiter"]["taste"], "Sweet")
+        self.assertEqual(PLANET_INFO["Venus"]["season_ritu"], "Vasanta")
+        self.assertEqual(len(NAKSHATRA_DEITIES), 27)
+        self.assertEqual(NAKSHATRA_DEITIES[0], "Aswini Kumara")
+        self.assertEqual(NAKSHATRA_DEITIES[26], "Pusha")
+
+        # Ch. 3 v.59-60 Dignity Effect Ratios on Dishant (Mars Exalted=100%, Venus Own=50%, Saturn Debil=0%, Sun Neutral=12.5%)
+        self.assertEqual(dignity_effect_ratio("Mars", self.chart_dishant.planets)["benefic_ratio"], 1.0)
+        self.assertEqual(dignity_effect_ratio("Venus", self.chart_dishant.planets)["benefic_ratio"], 0.5)
+        self.assertEqual(dignity_effect_ratio("Saturn", self.chart_dishant.planets)["benefic_ratio"], 0.0)
+        self.assertEqual(dignity_effect_ratio("Sun", self.chart_dishant.planets)["benefic_ratio"], 0.125)
+        self.assertIn("bphs_effect_ratio", self.chart_dishant.planets["Mars"])
+
+        # Ch. 3 v.61-65 Upagrahas closure + afflictions + Pranapada worked examples (p. 47: 16gh 25vi = 985 vighatis)
+        up40 = compute_upagrahas(40.0)
+        self.assertAlmostEqual((up40["Upaketu"]["longitude"] + 30.0) % 360.0, 40.0, places=5)
+        self.assertIsInstance(self.chart_dishant.upagraha_afflictions, list)
+        sr = datetime.datetime(2000, 1, 1, 6, 0, 0)
+        bt_pp = sr + datetime.timedelta(minutes=985.0 / 2.5)
+        self.assertAlmostEqual(compute_extended_special_lagnas(bt_pp, sr, 0.0, 15.0, 0.0, {"Sun": {"longitude": 15.0}})["Pranapada"]["longitude"], 185.0, places=3)
+        self.assertAlmostEqual(compute_extended_special_lagnas(bt_pp, sr, 0.0, 45.0, 0.0, {"Sun": {"longitude": 45.0}})["Pranapada"]["longitude"], 95.0, places=3)
+        self.assertAlmostEqual(compute_extended_special_lagnas(bt_pp, sr, 0.0, 75.0, 0.0, {"Sun": {"longitude": 75.0}})["Pranapada"]["longitude"], 5.0, places=3)
+        self.assertIn("auspicious_birth", self.chart_dishant.special_lagnas["Pranapada"])
+
+        # Ch. 5 pp. 62-64 Worked Examples (12gh 30vi = 300 min, Sun = Le 12 = 132 deg)
+        sl5 = compute_special_lagnas(sr + datetime.timedelta(minutes=300.0), sr, 0.0, 132.0, 0.0)
+        self.assertAlmostEqual(sl5["Bhava Lagna"]["longitude"], 207.0, places=3)
+        self.assertAlmostEqual(sl5["Hora Lagna"]["longitude"], 282.0, places=3)
+        self.assertAlmostEqual(sl5["Ghati Lagna"]["longitude"], 147.0, places=3)
+
+        # Ch. 6 v.6-41 Varga Deities & D-60 worked example (p. 83: Cp 13°25' -> Pisces)
+        self.assertEqual(varga_sign(270.0 + 13.0 + 25.0 / 60.0, 60), 11)
+        self.assertEqual(varga_deity(5.0, 3), "Narada")
+        self.assertEqual(varga_deity(1.0, 4), "Sanaka")
+        self.assertEqual(varga_deity(1.0, 10), "Indra")
+        self.assertEqual(varga_deity(31.0, 10), "Ananta")
+        self.assertEqual(varga_deity(1.0, 20), "Kaali")
+        self.assertEqual(varga_deity(31.0, 20), "Daya")
+
+        # Ch. 7 Worked Example (pp. 98-99: 1984-02-17 22:35 IST New Delhi -> Venus Shadvarga = 16.8 -> Poorna!)
+        c_84 = VedicHoroscope(
+            birth_dt=datetime.datetime(1984, 2, 17, 22, 35, 0),
+            tz_offset=5.5, latitude=28.6139, longitude=77.2090,
+            name="BPHS Ch.7 Ex", place="New Delhi, India", ayanamsa="lahiri",
+        )
+        self.assertAlmostEqual(c_84.vimsopaka["Venus"]["shadvarga"], 16.8, places=1)
+        self.assertEqual(c_84.vimsopaka["Venus"]["shadvarga_grade"]["grade"], "Poorna")
+        self.assertEqual(vimsopaka_grade(18.0)["grade"], "Atipoorna")
+        self.assertEqual(CHATURASRA_HOUSES, {4, 8})
+        self.assertEqual(BPHS_KARAKA_HOUSE_REFS[5][0], "Jupiter")
+        self.assertEqual(len(self.chart_dishant.bhava_d60_d16), 12)
+        self.assertIn("Sun", self.chart_dishant.hora_strength_bphs7)
+
+        # Ch. 8 p. 106 Rasi Drishti check
+        self.assertEqual(set(rasi_drishti_signs(0)), {4, 7, 10})
+        self.assertEqual(set(rasi_drishti_signs(1)), {3, 6, 9})
 
 
 if __name__ == "__main__":

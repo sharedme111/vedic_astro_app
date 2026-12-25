@@ -29,6 +29,32 @@ def compute_upagrahas(sun_lon: float) -> dict:
     }
 
 
+def compute_upagraha_afflictions(upagrahas: dict, asc_sign: int, planets: dict) -> list:
+    """
+    Non-Luminous Upagraha Afflictions (BPHS Vol. 1 Ch. 3 v.65, p. 44):
+      - Conjunction of Dhooma..Upaketu with Sun -> dynasty decline;
+      - With Moon -> wisdom/mind affliction;
+      - With Ascendant -> longevity affliction.
+    """
+    hits = []
+    sun_s = planets["Sun"]["sign_index"]
+    moon_s = planets["Moon"]["sign_index"]
+    for uname in ("Dhooma", "Vyatipata", "Parivesha", "Indrachapa", "Upaketu"):
+        if uname not in upagrahas:
+            continue
+        us = upagrahas[uname]["sign_index"]
+        if us == sun_s:
+            hits.append({"upagraha": uname, "target": "Sun", "sign": SIGNS[us],
+                         "effect": "Dynasty/progeny strain (BPHS Ch. 3 v.65)"})
+        if us == moon_s:
+            hits.append({"upagraha": uname, "target": "Moon", "sign": SIGNS[us],
+                         "effect": "Wisdom/mind affliction (BPHS Ch. 3 v.65)"})
+        if us == asc_sign:
+            hits.append({"upagraha": uname, "target": "Ascendant", "sign": SIGNS[us],
+                         "effect": "Longevity/vitality affliction (BPHS Ch. 3 v.65)"})
+    return hits
+
+
 def compute_gulika_mandi(
     dt_local: datetime.datetime,
     sunrise_dt: datetime.datetime,
@@ -323,7 +349,7 @@ def compute_extended_special_lagnas(
     pp_h = ((pp_s - int(norm360(asc_lon) // 30)) % 12) + 1
     pp_ausp = pp_h in (2, 4, 5, 9, 10, 11)
     base["Pranapada"] = {
-        "longitude": pp_lon, "sign_index": pp_s, "sign": SIGNS[pp_s], "house": pp_h,
+        "longitude": pp_lon, "sign_index": pp_s, "sign": SIGNS[pp_s], "house": pp_h, "auspicious_birth": pp_ausp,
         "verdict": "Auspicious (H2/4/5/9/10/11 — BPHS Ch. 3 v.74)" if pp_ausp else "Challenging / Karmic (H1/3/6/7/8/12 — BPHS Ch. 3 v.74)",
     }
 

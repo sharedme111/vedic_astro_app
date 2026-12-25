@@ -488,18 +488,23 @@ def render_html_report(
     # Yogas list
     yoga_cards = []
     for y in d["yogas"]:
-        cls = "ok" if y["nature"] == "Benefic" else ("danger" if y["nature"] == "Challenging" else "info")
+        nat_key = y["nature"] if y["nature"] in ("Benefic", "Challenging") else "Mixed"
+        cls = "ok" if nat_key == "Benefic" else ("danger" if nat_key == "Challenging" else "info")
+        search_txt = f"{y['name']} {y['category']} {' '.join(y['planets'])} {y['description']}".lower()
         yoga_cards.append(
-            f'<div class="item-card"><div class="item-head"><b>{_esc(y["name"])}</b> '
+            f'<div class="item-card yoga-card" data-nature="{nat_key}" data-text="{_esc(search_txt)}">'
+            f'<div class="item-head"><b>{_esc(y["name"])}</b> '
             f'<span class="badge {cls}">{_esc(y["category"])}</span></div>'
             f'<div class="muted" style="font-size:12px;margin-top:2px">Planets: {_esc(", ".join(y["planets"]))}</div>'
             f'<p style="margin:6px 0 0;font-size:13.5px">{_esc(y["description"])}</p></div>'
         )
     kd = d["kuja_dosha"]
-    kd_cls = "ok" if "No " in kd["verdict"] else ("warn" if "Cancelled" in kd["verdict"] else "danger")
+    kd_nat = "Benefic" if "No " in kd["verdict"] else ("Mixed" if "Cancelled" in kd["verdict"] else "Challenging")
+    kd_cls = "ok" if kd_nat == "Benefic" else ("warn" if kd_nat == "Mixed" else "danger")
     kd_canc = f"<div class='muted' style='font-size:12px;margin-top:4px'>Cancellations: {_esc('; '.join(kd['cancellations']))}</div>" if kd["cancellations"] else ""
     yoga_cards.append(
-        f'<div class="item-card"><div class="item-head"><b>Kuja Dosha (Manglik Check)</b> '
+        f'<div class="item-card yoga-card" data-nature="{kd_nat}" data-text="kuja dosha manglik mars {_esc(kd["verdict"].lower())}">'
+        f'<div class="item-head"><b>Kuja Dosha (Manglik Check)</b> '
         f'<span class="badge {kd_cls}">{_esc(kd["verdict"])}</span></div>'
         f'<p style="margin:6px 0 0;font-size:13.5px">Mars is in House {kd["mars_house_from_lagna"]} from Lagna, '
         f'House {kd["mars_house_from_moon"]} from Moon, House {kd["mars_house_from_venus"]} from Venus.</p>{kd_canc}</div>'
@@ -532,7 +537,7 @@ def render_html_report(
                 f"<td class='mono'>{ad['end']}</td><td class='mono'>{ad['years']:.2f} yrs</td></tr>"
             )
         vim_blocks.append(
-            f'<details{open_attr}><summary><b>{md["lord"]} Mahadasa</b> '
+            f'<details class="vim-md{" vim-current" if is_curr else ""}"{open_attr}><summary><b>{md["lord"]} Mahadasa</b> '
             f'<span class="mono muted">({md["start"]} to {md["end"]}, {md.get("effective_years", md["full_years"]):.2f}y)</span>'
             f'{curr_tag}{rem_tag}</summary>'
             f'<table><thead><tr><th>Sub-Period (Antardasa)</th><th>Start</th><th>End</th><th>Duration</th></tr></thead>'
@@ -675,6 +680,7 @@ def render_html_report(
 
         header_actions = (
             '<div class="hdr-actions">'
+            '<button type="button" id="formToggleBtn" class="hdr-btn" onclick="toggleBirthForm()" title="Toggle birth input form">Hide Inputs</button>'
             '<button type="button" id="guideToggleBtn" class="hdr-btn guide-on" onclick="toggleGuideMode()">Guide: ON</button>'
             '<div class="theme-switch" role="group" aria-label="Theme switcher">'
             f'<a class="ts-opt{" active" if active_theme == "celestial" else ""}" href="/?{t_cel}" title="Celestial Indigo &amp; Gold">Celestial</a>'
@@ -911,7 +917,7 @@ def render_html_report(
         f'<title>Vedic Astrology (Jyotish) — {_esc(chart.name)}</title>'
         f'<style>{css}</style></head><body data-theme="{_esc(active_theme)}">'
         '<header><div class="hdr-inner">'
-        f'<div><h1>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span> <span class="eng-pill{" sw" if ep_used == "swisseph_wasm" else ""}">{_esc(ephem_badge_label)}</span></h1>'
+        f'<div><h1><span class="brand-mark" aria-hidden="true">&#9733;</span>Vedic Astrology (Jyotish) Workstation <span class="ver-tag">v{__version__}</span> <span class="eng-pill{" sw" if ep_used == "swisseph_wasm" else ""}">{_esc(ephem_badge_label)}</span></h1>'
         f'<p>Active Chart: <b>{_esc(meta["name"])} ({_esc(meta["gender"])})</b> &bull; {_esc(meta["birth_datetime"])} &bull; {_esc(meta["place"])} &bull; {_esc(tz_disp)}</p></div>'
         f'{header_actions}'
         '</div></header>'
@@ -924,24 +930,24 @@ def render_html_report(
         f'<div class="stat"><div class="k">{_tip("Panchanga", "panchanga")}</div><div class="v">{_esc(panch["tithi"]["name"])}</div><div class="s">{_esc(panch["vara"]["name"])} &bull; {_esc(panch["yoga"]["name"])} &bull; SR {panch["sunrise"]}</div></div>'
         '</div>'
         f'{walkthrough_html}'
-        '<div class="tabs">'
-        '<button type="button" class="tab-btn active" data-tab="t-overview" onclick="openTab(event,\'t-overview\')">Charts &amp; Planets</button>'
+        '<div class="tabs" role="tablist" aria-label="Horoscope sections">'
+        '<button type="button" class="tab-btn active" data-tab="t-overview" onclick="openTab(event,\'t-overview\')">&#10022; Charts &amp; Planets</button>'
         '<button type="button" class="tab-btn" data-tab="t-candid" onclick="openTab(event,\'t-candid\')">&#9878; Unfiltered Audit</button>'
-        '<button type="button" class="tab-btn" data-tab="t-vargas" onclick="openTab(event,\'t-vargas\')">16 Divisional Charts</button>'
-        '<button type="button" class="tab-btn" data-tab="t-strength" onclick="openTab(event,\'t-strength\')">Shadbala &amp; Strengths</button>'
-        '<button type="button" class="tab-btn" data-tab="t-ashtaka" onclick="openTab(event,\'t-ashtaka\')">Ashtakavarga (SAV)</button>'
-        '<button type="button" class="tab-btn" data-tab="t-dasas" onclick="openTab(event,\'t-dasas\')">Dasas &amp; Sudarshana</button>'
-        f'<button type="button" class="tab-btn" data-tab="t-yogas" onclick="openTab(event,\'t-yogas\')">Yogas &amp; Doshas ({len(d["yogas"])})</button>'
-        '<button type="button" class="tab-btn" data-tab="t-special" onclick="openTab(event,\'t-special\')">Special Points &amp; Arudhas</button>'
-        '<button type="button" class="tab-btn" data-tab="t-interp" onclick="openTab(event,\'t-interp\')">12-House Judgment</button>'
-        '<button type="button" class="tab-btn" data-tab="t-transits" onclick="openTab(event,\'t-transits\')">Transits &amp; Sade Sati</button>'
-        '<button type="button" class="tab-btn" data-tab="t-varshaphal" onclick="openTab(event,\'t-varshaphal\')">Varshaphal (Annual)</button>'
-        '<button type="button" class="tab-btn" data-tab="t-compat" onclick="openTab(event,\'t-compat\')">Compatibility</button>'
-        '<button type="button" class="tab-btn" data-tab="t-remedies" onclick="openTab(event,\'t-remedies\')">Remedies &amp; Muhurta</button>'
+        '<button type="button" class="tab-btn" data-tab="t-vargas" onclick="openTab(event,\'t-vargas\')">&#8862; 16 Divisional Charts</button>'
+        '<button type="button" class="tab-btn" data-tab="t-strength" onclick="openTab(event,\'t-strength\')">&#9672; Shadbala &amp; Strengths</button>'
+        '<button type="button" class="tab-btn" data-tab="t-ashtaka" onclick="openTab(event,\'t-ashtaka\')">&#9638; Ashtakavarga (SAV)</button>'
+        '<button type="button" class="tab-btn" data-tab="t-dasas" onclick="openTab(event,\'t-dasas\')">&#9719; Dasas &amp; Sudarshana</button>'
+        f'<button type="button" class="tab-btn" data-tab="t-yogas" onclick="openTab(event,\'t-yogas\')">&#9733; Yogas &amp; Doshas ({len(d["yogas"])})</button>'
+        '<button type="button" class="tab-btn" data-tab="t-special" onclick="openTab(event,\'t-special\')">&#9678; Special Points &amp; Arudhas</button>'
+        '<button type="button" class="tab-btn" data-tab="t-interp" onclick="openTab(event,\'t-interp\')">&#8962; 12-House Judgment</button>'
+        '<button type="button" class="tab-btn" data-tab="t-transits" onclick="openTab(event,\'t-transits\')">&#8635; Transits &amp; Sade Sati</button>'
+        '<button type="button" class="tab-btn" data-tab="t-varshaphal" onclick="openTab(event,\'t-varshaphal\')">&#9728; Varshaphal (Annual)</button>'
+        '<button type="button" class="tab-btn" data-tab="t-compat" onclick="openTab(event,\'t-compat\')">&#9825; Compatibility</button>'
+        '<button type="button" class="tab-btn" data-tab="t-remedies" onclick="openTab(event,\'t-remedies\')">&#9784; Remedies &amp; Muhurta</button>'
         '<button type="button" class="tab-btn guide-tab" data-tab="t-guide" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
         '</div>'
         f'<div id="t-overview" class="tab-pane active"><div class="card">{_guide_banner("overview")}'
-        f'<div class="charts-grid"><div class="chart-box">{svg_d1}<div class="muted" style="font-size:11.5px;margin-top:4px">D-1 Rasi &bull; Overall Life &amp; Body</div></div><div class="chart-box">{svg_d9}<div class="muted" style="font-size:11.5px;margin-top:4px">D-9 Navamsa &bull; Marriage, Dharma &amp; Inner Strength</div></div><div class="chart-box">{svg_d10}<div class="muted" style="font-size:11.5px;margin-top:4px">D-10 Dasamsa &bull; Career, Authority &amp; Status</div></div></div>'
+        f'<div class="charts-grid"><div class="chart-box">{svg_d1}<div class="muted" style="font-size:11.5px;margin-top:4px">D-1 Rasi &bull; Overall Life &amp; Body</div></div><div class="chart-box">{svg_d9}<div class="muted" style="font-size:11.5px;margin-top:4px">D-9 Navamsa &bull; Marriage, Dharma &amp; Inner Strength</div></div><div class="chart-box">{svg_d10}<div class="muted" style="font-size:11.5px;margin-top:4px">D-10 Dasamsa &bull; Career, Authority &amp; Status</div></div></div><div class="zoom-hint" style="text-align:right;margin:-12px 0 10px">Tip: Click any SVG chart to open full-size inspector &bull; Alt+&larr;/&rarr; switches tabs</div>'
         '<h3>Planetary Positions (Sidereal / Nirayana)</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>Longitude</th><th>House</th><th>{_tip("Nakshatra", "nakshatra")}</th><th>{_tip("Dignity", "dignity")}</th><th>{_tip("Baladi", "baladi")}</th><th>{_tip("Deeptadi", "deeptadi")}</th><th>{_tip("D-60 Deity", "d60")}</th><th>Flags</th></tr></thead>'
         f'<tbody>{"".join(planet_rows)}</tbody></table></div>'
@@ -963,13 +969,27 @@ def render_html_report(
         f'<thead><tr><th>Planet</th>{av_hdr}<th>Total</th><th>Sodhya Pinda</th></tr></thead><tbody>{"".join(av_rows)}</tbody></table></div></div></div>'
         f'<div id="t-dasas" class="tab-pane"><div class="card">{_guide_banner("dasas")}'
         f'<div class="dasa-banner"><h3 style="margin-bottom:4px">Running Period Analysis</h3><p style="margin:0;font-size:13.5px">{_esc(d["interpretations"]["dasa_reading"])}</p></div>'
-        f'<h3>{_tip("Vimshottari Mahadasa & Antardasa (120 Years)", "vimshottari")}</h3><p class="muted" style="margin-top:0">Birth Balance: <b>{_esc(d["vimshottari"]["birth_balance_lord"])}</b> ({d["vimshottari"]["birth_balance_years"]:.2f} years) &bull; Span: {d["vimshottari"]["span_start"]} to {d["vimshottari"]["span_end"]}</p>{"".join(vim_blocks)}</div>'
+        f'<div class="sec-bar"><h3 style="margin:0">{_tip("Vimshottari Mahadasa & Antardasa (120 Years)", "vimshottari")}</h3>'
+        '<div class="toolbar">'
+        '<button type="button" class="btn-sm" onclick="jumpRunningVim()">Jump to Running</button>'
+        '<button type="button" class="btn-sm" onclick="setVimDetails(true)">Expand All</button>'
+        '<button type="button" class="btn-sm" onclick="setVimDetails(false)">Collapse All</button>'
+        '</div></div>'
+        f'<p class="muted" style="margin-top:0">Birth Balance: <b>{_esc(d["vimshottari"]["birth_balance_lord"])}</b> ({d["vimshottari"]["birth_balance_years"]:.2f} years) &bull; Span: {d["vimshottari"]["span_start"]} to {d["vimshottari"]["span_end"]}</p>{"".join(vim_blocks)}</div>'
         f'<div class="card"><h3>{_tip("Ashtottari Dasa (108-Year Cycle)", "ashtottari")} {asht_badge}</h3>'
         f'<p class="muted" style="margin-top:0;font-size:12.5px">{_esc(asht_note)} &bull; Running: <b>{_esc(run_ash_label)}</b></p>'
         f'<table><thead><tr><th>Mahadasa Lord</th><th>Duration</th><th>Start</th><th>End</th></tr></thead><tbody>{asht_rows}</tbody></table></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Yogini Dasa (36-Year Cycle)", "yogini")}</h3><table><thead><tr><th>Yogini</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{yogini_rows}</tbody></table></div>'
         f'<div class="card"><h3>{_tip("Chara Dasa", "chara_dasa")} ({_esc(d["chara_dasa"]["direction"])})</h3><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{chara_rows}</tbody></table></div></div>{adv_dasas_html}</div>'
-        f'<div id="t-yogas" class="tab-pane"><div class="card">{_guide_banner("yogas")}<h3>Classical Yogas &amp; Doshas Detected ({len(d["yogas"])})</h3>{"".join(yoga_cards)}</div></div>'
+        f'<div id="t-yogas" class="tab-pane"><div class="card">{_guide_banner("yogas")}'
+        f'<div class="sec-bar"><h3 style="margin:0">Classical Yogas &amp; Doshas Detected ({len(d["yogas"])})</h3>'
+        '<div class="toolbar">'
+        '<button type="button" class="btn-sm yoga-filter-btn active" onclick="setYogaNat(this,\'All\')">All</button>'
+        '<button type="button" class="btn-sm yoga-filter-btn" onclick="setYogaNat(this,\'Benefic\')">Benefic</button>'
+        '<button type="button" class="btn-sm yoga-filter-btn" onclick="setYogaNat(this,\'Challenging\')">Challenging</button>'
+        '<button type="button" class="btn-sm yoga-filter-btn" onclick="setYogaNat(this,\'Mixed\')">Mixed</button>'
+        '<input id="yogaSearch" type="search" placeholder="Filter yogas..." oninput="filterYogas()" style="width:170px;padding:5px 9px;font-size:12px">'
+        f'</div></div>{"".join(yoga_cards)}</div></div>'
         f'<div id="t-special" class="tab-pane"><div class="card">{_guide_banner("special")}<h3>{_tip("Chara Karakas (8-Karaka Parasari Scheme)", "karaka")}</h3><div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Karaka</th><th>Planet</th><th>Sign</th><th>Advancement</th><th>Signification</th></tr></thead><tbody>{karaka_rows}</tbody></table></div></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Arudha Padas (AL, UL, A2-A11)", "arudha")}</h3><table><thead><tr><th>Pada</th><th>Source</th><th>Lord</th><th>Sign</th><th>House</th></tr></thead><tbody>{arudha_rows}</tbody></table></div>'
         f'<div class="card"><h3>Special Lagnas</h3><table><thead><tr><th>Point</th><th>Sign</th><th>Longitude</th></tr></thead><tbody>{sl_rows}</tbody></table>'
@@ -1002,7 +1022,12 @@ def render_html_report(
         f'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">{gloss_cat_btns}</div>'
         f'<div class="two-col">{glossary_cards}</div>'
         '</div></div>'
-        f'</div><div id="floatingTip" role="tooltip"></div><script>{js}</script></body></html>'
+        '</div>'
+        f'<footer class="app-footer"><div><b>Vedic Astrology (Jyotish) Workstation v{__version__}</b> &bull; Classical Sources: BPHS Vols. 1&ndash;2, Phaladeepika, Brihat Jataka, P.V.R. Narasimha Rao &amp; B.V. Raman</div>'
+        f'<div>Engine: {_esc(ephem_badge_label)} &bull; Ayanamsa: {_esc(meta["ayanamsa_mode"].title())} ({_esc(meta["ayanamsa_dms"])}) &bull; Dasa Year: {_esc(meta.get("dasa_year_type", "gregorian").title())} ({meta.get("dasa_year_days", 365.2425)}d)</div></footer>'
+        '<div id="chartModal" role="dialog" aria-modal="true" aria-labelledby="chartModalTitle"><div class="modal-card"><div class="modal-hdr"><b id="chartModalTitle">Chart Inspector</b><button type="button" class="btn-sm" onclick="closeChartModal()">&times; Close (Esc)</button></div><div id="chartModalBody" class="modal-body"></div></div></div>'
+        '<button type="button" id="backToTop" onclick="window.scrollTo({top:0,behavior:\'smooth\'})">&uarr; Top</button>'
+        f'<div id="floatingTip" role="tooltip"></div><script>{js}</script></body></html>'
     )
 
 

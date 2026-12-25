@@ -73,6 +73,43 @@ def planet_dignity(planet: str, planets: dict) -> str:
     return compound_relationship(planet, lord, planets)
 
 
+def dignity_effect_ratio(planet: str, planets: dict) -> dict:
+    """
+    Ratio of Benefic vs. Malefic Effects by Dignity (BPHS Vol. 1 Ch. 3 v.59-60, p. 42):
+      - Exalted = 1.0 (100%), Moolatrikona = 0.75 (75%), Own Sign = 0.50 (50%),
+        Friendly = 0.25 (25%), Equal/Neutral = 0.125 (12.5%),
+        Debilitated / Combust / Enemy = 0.0 (0%).
+      - Malefic effect ratio is the exact reverse (1.0 - benefic_ratio).
+    """
+    dig = planet_dignity(planet, planets)
+    comb = check_combustion(planet, planets)["combust"]
+    if comb or "Debilitated" in dig or "Enemy" in dig:
+        ben = 0.0
+        basis = "Combust / Debilitated / Enemy Sign (BPHS Ch. 3 v.60)"
+    elif "Exalted" in dig:
+        ben = 1.0
+        basis = "Exalted (Full — BPHS Ch. 3 v.59)"
+    elif "Moolatrikona" in dig:
+        ben = 0.75
+        basis = "Moolatrikona (3/4 — BPHS Ch. 3 v.59)"
+    elif "Own Sign" in dig:
+        ben = 0.50
+        basis = "Own Sign (1/2 — BPHS Ch. 3 v.59)"
+    elif "Friend" in dig:
+        ben = 0.25
+        basis = "Friendly Sign (1/4 — BPHS Ch. 3 v.59)"
+    else:
+        ben = 0.125
+        basis = "Neutral/Equal Sign (1/8 — BPHS Ch. 3 v.60)"
+    return {
+        "benefic_ratio": ben,
+        "malefic_ratio": round(1.0 - ben, 4),
+        "benefic_pct": round(ben * 100.0, 1),
+        "malefic_pct": round((1.0 - ben) * 100.0, 1),
+        "basis": basis,
+    }
+
+
 def check_combustion(planet: str, planets: dict) -> dict:
     """Check Astangata (combustion) relative to Sun."""
     if planet not in COMBUSTION_ORBS:

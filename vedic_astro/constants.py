@@ -196,15 +196,87 @@ DIGBALA_HOUSES = {
 
 # Planetary details (BPHS Ch. 3 & Phaladeepika Ch. 2)
 PLANET_INFO = {
-    "Sun":     {"nature": "Malefic", "sex": "Male", "guna": "Sattwa", "element": "Fire", "varna": "Kshatriya", "gem": "Ruby", "deity": "Agni / Shiva", "governance": "Soul, Father, Authority, Vitality"},
-    "Moon":    {"nature": "Benefic", "sex": "Female", "guna": "Sattwa", "element": "Water", "varna": "Vaisya", "gem": "Pearl", "deity": "Varuna / Parvati", "governance": "Mind, Mother, Emotions, Comforts"},
-    "Mars":    {"nature": "Malefic", "sex": "Male", "guna": "Tamas", "element": "Fire", "varna": "Kshatriya", "gem": "Red Coral", "deity": "Subrahmanya", "governance": "Strength, Courage, Siblings, Land"},
-    "Mercury": {"nature": "Benefic", "sex": "Neuter", "guna": "Rajas", "element": "Earth", "varna": "Vaisya", "gem": "Emerald", "deity": "Maha Vishnu", "governance": "Speech, Intellect, Commerce, Learning"},
-    "Jupiter": {"nature": "Benefic", "sex": "Male", "guna": "Sattwa", "element": "Ether", "varna": "Brahmana", "gem": "Yellow Sapphire", "deity": "Indra / Dakshinamurthy", "governance": "Wisdom, Children, Wealth, Dharma"},
-    "Venus":   {"nature": "Benefic", "sex": "Female", "guna": "Rajas", "element": "Water", "varna": "Brahmana", "gem": "Diamond", "deity": "Sachi / Lakshmi", "governance": "Spouse, Love, Luxury, Arts, Vehicles"},
-    "Saturn":  {"nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Air", "varna": "Sudra", "gem": "Blue Sapphire", "deity": "Brahma / Yama", "governance": "Longevity, Discipline, Service, Sorrow"},
-    "Rahu":    {"nature": "Malefic", "sex": "Female", "guna": "Tamas", "element": "Air", "varna": "Outcaste", "gem": "Hessonite (Gomedha)", "deity": "Durga / Adishesha", "governance": "Foreign lands, Innovation, Illusion, Obsession"},
-    "Ketu":    {"nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Fire", "varna": "Mixed", "gem": "Cat's Eye", "deity": "Ganesha / Chitragupta", "governance": "Moksha, Spirituality, Detachment, Occult"},
+    "Sun": {
+        "nature": "Malefic", "sex": "Male", "guna": "Sattwa", "element": "Fire",
+        "varna": "Kshatriya", "gem": "Ruby", "deity": "Agni / Shiva",
+        "avatar": "Rama", "complexion": "Blood-red", "abode": "Temple",
+        "period": "Ayana (6 months)", "taste": "Pungent", "direction": "East",
+        "season_ritu": "Greeshma (co-ruler)", "dhatu_moola_jeeva": "Moola",
+        "robe": "Red silken", "tree": "Stout-trunked",
+        "governance": "Soul, Father, Authority, Vitality",
+    },
+    "Moon": {
+        "nature": "Benefic", "sex": "Female", "guna": "Sattwa", "element": "Water",
+        "varna": "Vaisya", "gem": "Pearl", "deity": "Varuna / Parvati",
+        "avatar": "Krishna", "complexion": "Tawny", "abode": "Watery place",
+        "period": "Muhurta (48 minutes)", "taste": "Saline", "direction": "North-West",
+        "season_ritu": "Varsha", "dhatu_moola_jeeva": "Dhatu",
+        "robe": "White silken", "tree": "Milky",
+        "governance": "Mind, Mother, Emotions, Comforts",
+    },
+    "Mars": {
+        "nature": "Malefic", "sex": "Male", "guna": "Tamas", "element": "Fire",
+        "varna": "Kshatriya", "gem": "Red Coral", "deity": "Subrahmanya",
+        "avatar": "Narasimha", "complexion": "Blood-red", "abode": "Place of fire",
+        "period": "Day (1 day)", "taste": "Bitter", "direction": "South",
+        "season_ritu": "Greeshma", "dhatu_moola_jeeva": "Dhatu",
+        "robe": "Red", "tree": "Bitter",
+        "governance": "Strength, Courage, Siblings, Land",
+    },
+    "Mercury": {
+        "nature": "Benefic", "sex": "Neuter", "guna": "Rajas", "element": "Earth",
+        "varna": "Vaisya", "gem": "Emerald", "deity": "Maha Vishnu",
+        "avatar": "Buddha", "complexion": "Green grass", "abode": "Sport-ground",
+        "period": "Ritu (2 months)", "taste": "Mixed", "direction": "North",
+        "season_ritu": "Sarad", "dhatu_moola_jeeva": "Jeeva",
+        "robe": "Black silken", "tree": "Fruitless",
+        "governance": "Speech, Intellect, Commerce, Learning",
+    },
+    "Jupiter": {
+        "nature": "Benefic", "sex": "Male", "guna": "Sattwa", "element": "Ether",
+        "varna": "Brahmana", "gem": "Yellow Sapphire", "deity": "Indra / Dakshinamurthy",
+        "avatar": "Vamana", "complexion": "Tawny", "abode": "Treasure-house",
+        "period": "Month (1 month)", "taste": "Sweet", "direction": "North-East",
+        "season_ritu": "Hemanta", "dhatu_moola_jeeva": "Jeeva",
+        "robe": "Saffron", "tree": "Fruitful",
+        "governance": "Wisdom, Children, Wealth, Dharma",
+    },
+    "Venus": {
+        "nature": "Benefic", "sex": "Female", "guna": "Rajas", "element": "Water",
+        "varna": "Brahmana", "gem": "Diamond", "deity": "Sachi / Lakshmi",
+        "avatar": "Parasurama", "complexion": "Variegated", "abode": "Bed-room",
+        "period": "Fortnight (15 days)", "taste": "Acidulous (Sour)", "direction": "South-East",
+        "season_ritu": "Vasanta", "dhatu_moola_jeeva": "Moola",
+        "robe": "Silken", "tree": "Floral",
+        "governance": "Spouse, Love, Luxury, Arts, Vehicles",
+    },
+    "Saturn": {
+        "nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Air",
+        "varna": "Sudra", "gem": "Blue Sapphire", "deity": "Brahma / Yama",
+        "avatar": "Koorma (Tortoise)", "complexion": "Dark", "abode": "Filthy ground / Anthill",
+        "period": "Year (1 year)", "taste": "Astringent", "direction": "West",
+        "season_ritu": "Sisira", "dhatu_moola_jeeva": "Dhatu",
+        "robe": "Multi-coloured", "tree": "Useless / sapless",
+        "governance": "Longevity, Discipline, Service, Sorrow",
+    },
+    "Rahu": {
+        "nature": "Malefic", "sex": "Female", "guna": "Tamas", "element": "Air",
+        "varna": "Outcaste", "gem": "Hessonite (Gomedha)", "deity": "Durga / Adishesha",
+        "avatar": "Varaha (Boar)", "complexion": "Smoky / Blue-mix", "abode": "Anthill / Forest",
+        "period": "8 months", "taste": "Astringent", "direction": "South-West",
+        "season_ritu": "—", "dhatu_moola_jeeva": "Dhatu",
+        "robe": "Multi-coloured", "tree": "—",
+        "governance": "Foreign lands, Innovation, Illusion, Obsession",
+    },
+    "Ketu": {
+        "nature": "Malefic", "sex": "Neuter", "guna": "Tamas", "element": "Fire",
+        "varna": "Mixed", "gem": "Cat's Eye", "deity": "Ganesha / Chitragupta",
+        "avatar": "Meena (Fish)", "complexion": "Smoky / Blue-mix", "abode": "Anthill / Forest",
+        "period": "3 months", "taste": "Pungent", "direction": "—",
+        "season_ritu": "—", "dhatu_moola_jeeva": "Jeeva",
+        "robe": "Rags", "tree": "—",
+        "governance": "Moksha, Spirituality, Detachment, Occult",
+    },
 }
 
 # 27 Nakshatras: (name, vimshottari_lord, deity, guna)
@@ -352,3 +424,34 @@ SHASHTIAMSA_DEITIES = [
 
 # Built-in world cities database (181 cities with aliases & IANA timezones)
 from .cities import WORLD_CITIES, DEFAULT_CHART, CITY_PRESETS, find_city, search_cities, resolve_tz_offset
+
+
+# Presiding Deities of the 27 Nakshatras (BPHS Vol. 1 Ch. 3 Notes p. 30 & Ch. 6 v.24-26 pp. 78-79)
+NAKSHATRA_DEITIES = [
+    "Aswini Kumara", "Yama", "Agni", "Brahma", "Moon (Chandra)", "Siva (Isa)",
+    "Aditi", "Jupiter (Jiva)", "Rahu (Ahi/Sarpa)", "Pitara", "Aryama", "Bhaga",
+    "Sun (Surya)", "Tvashta (Viswakarma)", "Vayu (Marut)", "Indragni (Sakragni)", "Mitra", "Indra (Vasava)",
+    "Niruti (Rakshasa)", "Varuna (Apas)", "Viswadeva", "Vishnu (Govinda)", "Vasu", "Varuna",
+    "Ajapada (Ajacharana)", "Ahirbudhanya", "Pusha",
+]
+
+# Complete Bhava Groupings (BPHS Vol. 1 Ch. 7 v.33-36, pp. 101-102)
+PANAPHARA_HOUSES = {2, 5, 8, 11}
+APOKLIMA_HOUSES = {3, 6, 9, 12}
+CHATURASRA_HOUSES = {4, 8}
+
+# Secondary Karaka-to-House Reference Map (BPHS Vol. 1 Ch. 7 v.39-43, pp. 103-105)
+BPHS_KARAKA_HOUSE_REFS = {
+    1:  ("Moon", "Physique & general strength from Lagna and Moon"),
+    2:  ("Moon", "Wealth, speech & sight from Lagna and Moon"),
+    3:  ("Mars", "Co-born, courage & initiative from Lagna and Mars"),
+    4:  ("Moon", "Mother, home & comforts from Lagna and Moon"),
+    5:  ("Jupiter", "Progeny, learning & Poorva Punya from Lagna and Jupiter"),
+    6:  ("Mercury", "Enemies, diseases, debts & cousins from Lagna and Mercury"),
+    7:  ("Venus", "Marriage, spouse & partnerships from Lagna and Venus"),
+    8:  ("Saturn", "Longevity & death from Lagna and Saturn"),
+    9:  ("Sun", "Father & fortune from Lagna, Sun, and Moon"),
+    10: ("Sun", "Career, authority & patrimony from Lagna and Sun"),
+    11: ("Sun", "Gains & fulfillment from Lagna, Sun, and Moon"),
+    12: ("Saturn", "Expenses & final end from Lagna and Saturn"),
+}

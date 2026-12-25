@@ -13,13 +13,13 @@ from .ephemeris import (
 )
 from .swisseph_bridge import resolve_ephemeris, SWISSEPH_WASM_SPEC
 from .panchanga import compute_panchanga
-from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info
+from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info, compute_hora_strength_bphs7, compute_bhava_d60_d16_check
 from .special_points import (
-    compute_upagrahas, compute_all_kalavelas, compute_extended_special_lagnas,
+    compute_upagrahas, compute_upagraha_afflictions, compute_all_kalavelas, compute_extended_special_lagnas,
     compute_chara_karakas, compute_arudha_padas, compute_karakamsa_analysis,
 )
 from .strengths import (
-    planet_dignity, check_combustion, compute_aspects_summary,
+    planet_dignity, dignity_effect_ratio, check_combustion, compute_aspects_summary,
     compute_argala, compute_shadbala, compute_avasthas, detect_planetary_wars,
     compute_ishta_kashta, compute_vaiseshikamsa, compute_lajjitadi_avasthas,
 )
@@ -50,7 +50,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.3.2) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.5.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -206,6 +206,7 @@ class VedicHoroscope:
                 "nakshatra_lord": n_lord,
                 "pada": pada,
                 "dignity": planet_dignity(p, self.planets),
+                "bphs_effect_ratio": dignity_effect_ratio(p, self.planets),
                 "combustion": check_combustion(p, self.planets),
                 "shashtiamsa": shashtiamsa_info(lon),
                 "motion_state": classify_planetary_motion(p, self.planets[p]["speed"], self.planets[p]["degree_in_sign"], self.planets[p]["retrograde"]),
@@ -236,10 +237,13 @@ class VedicHoroscope:
         # 3. 16 Divisional Charts, Vimsopaka Bala & Vaiseshikamsa
         self.vargas = compute_all_vargas(self.ascendant["longitude"], self.planets)
         self.vimsopaka = compute_vimsopaka_bala(self.vargas, planets=self.planets)
+        self.hora_strength_bphs7 = compute_hora_strength_bphs7(self.planets)
+        self.bhava_d60_d16 = compute_bhava_d60_d16_check(self.asc_sign, self.planets, self.vargas)
         self.vaiseshikamsa = compute_vaiseshikamsa(self.vargas, self.planets)
 
         # 4. Special Points: Upagrahas, All 5 Kalavelas, Extended Special Lagnas, Chara Karakas, Arudhas, Karakamsa
         self.upagrahas = compute_upagrahas(self.planets["Sun"]["longitude"])
+        self.upagraha_afflictions = compute_upagraha_afflictions(self.upagrahas, self.asc_sign, self.planets)
         self.kalavelas = compute_all_kalavelas(
             self.birth_dt, self.sunrise_dt, self.sunset_dt,
             self.latitude, self.longitude, self.tz_offset, self.ayanamsa_mode,
@@ -458,6 +462,9 @@ class VedicHoroscope:
             "vaiseshikamsa": self.vaiseshikamsa,
             "special_lagnas": self.special_lagnas,
             "upagrahas": self.upagrahas,
+            "upagraha_afflictions": self.upagraha_afflictions,
+            "hora_strength_bphs7": self.hora_strength_bphs7,
+            "bhava_d60_d16": self.bhava_d60_d16,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
