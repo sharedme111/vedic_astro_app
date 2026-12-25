@@ -325,8 +325,24 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
         2: ("Yuga Yoga", "7 planets in 2 signs: unconventional, intense focus, non-traditional path."),
         1: ("Gola Yoga", "7 planets in 1 sign: extreme concentration of karma in a single house of life."),
     }
+    # Unanimous 4-classic rule (BPHS Ch. 35 v.16-17, Brihat Jataka Ch. 12 v.10, Saravali, Jataka Parijata):
+    # Sankhya Yogas do not operate independently when an earlier Asraya/Dala Nabhasa Yoga applies (except Gola).
+    mods_7 = {s[p] % 3 for p in PLANETS_7}
+    earlier_nabhasa = []
+    if len(mods_7) == 1:
+        m_only = next(iter(mods_7))
+        earlier_nabhasa.append({0: "Rajju (Movable Asraya)", 1: "Musala (Fixed Asraya)", 2: "Nala (Dual Asraya)"}[m_only])
+    kendra_occ_7 = [p for p in PLANETS_7 if h[p] in (1, 4, 7, 10)]
+    if len(kendra_occ_7) >= 3 and len({h[p] for p in kendra_occ_7}) >= 3:
+        if all(p in ("Jupiter", "Venus", "Mercury") for p in kendra_occ_7):
+            earlier_nabhasa.append("Mala (Benefic Dala)")
+        elif all(p in ("Sun", "Mars", "Saturn") for p in kendra_occ_7):
+            earlier_nabhasa.append("Sarpa (Malefic Dala)")
+
     if unique_signs_7 in sankhya_map:
         sname, sdesc = sankhya_map[unique_signs_7]
+        if earlier_nabhasa and unique_signs_7 != 1:
+            sdesc += f" [Classical Nabhasa Note (BPHS Ch. 35 v.16 / Brihat Jataka Ch. 12): superseded by earlier Nabhasa Yoga: {', '.join(earlier_nabhasa)}.]"
         add(sname, "Nabhasa (Sankhya) Yoga", PLANETS_7, sdesc, nature="Neutral")
 
     # 16. SUBHAKARTARI / PAPAKARTARI ON LAGNA (includes all 9 grahas + lunar Paksha beneficence)

@@ -151,7 +151,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.21.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.23.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -177,6 +177,9 @@ class VedicHoroscope:
         include_pratyantardasa: bool = True,
         ephemeris_backend: str = "auto",
         external_ephemeris: dict = None,
+        kalavela_school: str = "standard",
+        ashtottari_mode: str = "27_star",
+        rahu_latta_offset: int = 8,
     ):
         from .cities import resolve_tz_offset
         self.name = name
@@ -206,6 +209,9 @@ class VedicHoroscope:
         self.chara_mode = (chara_mode or "parasara").strip().lower()
         self.drig_school = (drig_school or "bphs").strip().lower()
         self.bhava_system = (bhava_system or "sripati").strip().lower()
+        self.kalavela_school = (kalavela_school or "standard").strip().lower()
+        self.ashtottari_mode = (ashtottari_mode or "27_star").strip().lower()
+        self.rahu_latta_offset = 9 if int(rahu_latta_offset or 8) == 9 else 8
         self.include_pratyantardasa = bool(include_pratyantardasa)
         self.ephemeris_backend = (ephemeris_backend or 'auto').strip().lower()
         self.external_ephemeris = external_ephemeris
@@ -352,6 +358,7 @@ class VedicHoroscope:
             vedic_sunset_dt=self.vedic_sunset_dt,
             next_sunrise_dt=self.next_sunrise_dt,
             ephemeris_backend=self.ephemeris_meta['backend_used'],
+                    kalavela_school=self.kalavela_school,
         )
         self.special_lagnas = compute_extended_special_lagnas(
             self.birth_dt, self.vedic_sunrise_dt, self.ascendant["longitude"],
@@ -408,6 +415,7 @@ class VedicHoroscope:
         self.ashtottari = compute_ashtottari_dasa(
             self.birth_dt, self.planets["Moon"]["longitude"],
             year_days=self.dasa_year_days, applicability=asht_app,
+                    ashtottari_mode=self.ashtottari_mode,
         )
         self.running_ashtottari = find_running_dasa(self.ashtottari, tz_offset=self.tz_offset)
         self.narayana_dasa = compute_narayana_dasa(
@@ -694,6 +702,7 @@ class VedicHoroscope:
             transit_dt=transit_dt, tz_offset=self.tz_offset,
             ayanamsa_mode=self.ayanamsa_mode, true_node=self.true_node,
             ephemeris_backend=self.ephemeris_backend,
+                    rahu_latta_offset=self.rahu_latta_offset,
         )
 
     def get_sade_sati_timeline(self, years_span: int = 100) -> list:
@@ -766,6 +775,9 @@ class VedicHoroscope:
                 "bhava_system": self.bhava_system,
                 "dasa_year_type": self.dasa_year_type,
                 "dasa_year_days": self.dasa_year_days,
+                "kalavela_school": self.kalavela_school,
+                "ashtottari_mode": self.ashtottari_mode,
+                "rahu_latta_offset": self.rahu_latta_offset,
                 "ephemeris_backend_requested": self.ephemeris_meta["backend_requested"],
                 "ephemeris_backend_used": self.ephemeris_meta["backend_used"],
                 "ephemeris_fallback_reason": self.ephemeris_meta["fallback_reason"],
@@ -994,22 +1006,36 @@ class VedicHoroscope:
         return "\n".join(lines)
 
     def classical_text_report(self, book: str = "all") -> str:
-        """Detailed plain-text classical library report across all 7 audited books (filterable by book)."""
+        """Full, untruncated plain-English classical library report across all 7 audited books (filterable by book)."""
         bk = (book or "all").strip().lower()
-        lines = ["=" * 78, f"  7-BOOK CLASSICAL JYOTISH AUDIT REPORT — {self.name.upper()} [filter={bk}]", "=" * 78]
+        lines = [
+            "=" * 78,
+            f"  7-BOOK CLASSICAL JYOTISH FULL REPORT — {self.name.upper()} [filter={bk}]",
+            "=" * 78,
+        ]
 
         if bk in ("all", "bphs"):
             v5 = self.vimshottari_5level
             rad = self.running_antardasa_bphs52_60
             lines.append("")
-            lines.append("[BOOKS 1 & 2] BRIHAT PARASHARA HORA SHASTRA (BPHS Vols. 1 & 2)")
-            lines.append(f"  5-Level Vimshottari : MD={v5['mahadasa']['lord']} > AD={v5['antardasa']['lord']} > PD={v5['pratyantar']['lord']} > SD={v5['sookshma']['lord']} > Prana={v5['prana']['lord']}")
+            lines.append("[BOOKS 1 & 2] BRIHAT PARASHARA HORA SHASTRA (BPHS Vols. 1 & 2 — 97 Chapters)")
+            lines.append("  What this covers: Foundational rays, planetary moods (Sayanadi), 5-level timing, 12-house")
+            lines.append("  prosperity/verses, Arudha/Upapada, Upagrahas, extended Dasas, Shodhya Pinda & Shanti.")
+            lines.append(f"  5-Level Vimshottari : MD={v5['mahadasa']['lord']} ({v5['mahadasa']['start']}->{v5['mahadasa']['end']}) > AD={v5['antardasa']['lord']} > PD={v5['pratyantar']['lord']} > SD={v5['sookshma']['lord']} > Prana={v5['prana']['lord']}")
             lines.append(f"  Running AD (Ch.52)  : {rad['verdict']} | Remedy: {rad.get('remedial_measure','')}")
             lines.append(f"  Planetary Rays (73) : Total={self.planetary_rays_bphs73['total_rays']:.2f} ({self.planetary_rays_bphs73['tier_interpretation']})")
             lines.append(f"  Elements & Gunas    : {self.elements_gunas_bphs76_77['dominant_element']} ({self.elements_gunas_bphs76_77['dominant_planet']}) | Guna={self.elements_gunas_bphs76_77['dominant_guna']}")
-            lines.append(f"  Sayanadi Avasthas   : " + ", ".join(f"{p}={self.sayanadi_avasthas_bphs45['by_planet'][p]['avastha']}({self.sayanadi_avasthas_bphs45['by_planet'][p]['sub_state']})" for p in PLANETS_7))
-            lines.append(f"  BPHS Ch.34-42 Yogas : " + (", ".join(y["name"] for y in self.bphs_yogas_ch34_42["yogas"]) or "None"))
-            lines.append(f"  Kalachakra (46-49)  : Deha={self.kalachakra_effects_bphs46_49['deha_sign']} | Jeeva={self.kalachakra_effects_bphs46_49['jeeva_sign']} | {self.kalachakra_effects_bphs46_49['birth_amsa_trait']}")
+            lines.append("  Sayanadi Avasthas   :")
+            for p in PLANETS_7:
+                sa = self.sayanadi_avasthas_bphs45["by_planet"][p]
+                lines.append(f"    - {p:<8}: {sa['avastha']} [{sa['sub_state']} / {sa['effect_intensity']}] — {sa['effect']}")
+            lines.append("  Planetary Aspects   : " + "; ".join(f"{p}(H{v['house']})->H{v['aspects_houses']}" for p, v in self.aspects.items()))
+            lines.append("  Lagna Argala        : " + "; ".join(f"{k}={v['status']}({','.join(v['argala']) or 'none'})" for k, v in self.lagna_argala.items() if isinstance(v, dict)))
+            lines.append("  BPHS Ch.34-42 Yogas : " + (", ".join(f"{y['name']} ({y['effect']})" for y in self.bphs_yogas_ch34_42["yogas"]) or "None"))
+            lines.append("  AL / UL Findings    : " + ("; ".join(f"{x['title']}: {x['effect']}" for x in (self.arudha_upapada_bphs29_30.get("al_findings", []) + self.arudha_upapada_bphs29_30.get("ul_findings", []))) or "Standard"))
+            lines.append("  Upagraha Ch. 25     : " + "; ".join(f"{u['point']}(H{u['house']} {u['sign']}): {u['effect']}" for u in self.upagraha_effects_bphs25))
+            lines.append(f"  Kalachakra (46-65)  : Deha={self.kalachakra_effects_bphs46_49['deha_sign']} | Jeeva={self.kalachakra_effects_bphs46_49['jeeva_sign']} | {self.kalachakra_amsa_bphs64_65['ad_friendship_modifier_ch64']}")
+            lines.append(f"  Sudarshana (Ch.74)  : {self.sudarshana_bphs74['applicability_note']}")
             lines.append(f"  AV Longevity (Ch.71): {self.ashtakavarga_longevity_bphs71['total_years']:.2f}y | Curses(83)={len(self.curses_bphs83.get('curses',[]))} | Birth Doshas(85-94)={len(self.inauspicious_births_bphs85_94.get('doshas',[]))}")
             if self.female_horoscopy_bphs80:
                 lines.append(f"  Female Ch. 80       : {self.female_horoscopy_bphs80.get('lagna_moon_polarity_v5_7','')} | {self.female_horoscopy_bphs80.get('trimsamsa_reading_v8_16','')}")
@@ -1019,13 +1045,16 @@ class VedicHoroscope:
             rm = self.rudra_maheswara_pvr14
             ff = self.fasting_finger_remedies_pvr34
             lines.append("")
-            lines.append("[BOOK 3] P.V.R. NARASIMHA RAO — INTEGRATED APPROACH")
-            lines.append(f"  Extended Vargas (6) : " + ", ".join(f"{k}={SIGNS[v['asc_sign']]}" for k, v in self.extended_vargas_pvr6.items()))
+            lines.append("[BOOK 3] P.V.R. NARASIMHA RAO — INTEGRATED APPROACH (37 Chapters)")
+            lines.append("  What this covers: Extended D-5/6/8/11 Vargas, Paaka Lagna, Rudra/Maheswara, Varga Narayana")
+            lines.append("  Dasas, Shoola Dasas, 11 Special Taras, Sarvatobhadra anchors & weekday fasting remedies.")
+            lines.append(f"  Extended Vargas (6) : " + ", ".join(f"{k}({v['name']})={SIGNS[v['asc_sign']]}" for k, v in self.extended_vargas_pvr6.items()))
             lines.append(f"  Paaka Lagna (13)    : {pf['paaka_lagna']['sign']} (H{pf['paaka_lagna']['house']}, Lord {pf['paaka_lagna']['lord']})")
-            lines.append(f"  Rudra / Maheswara   : Rudra={rm['rudra']} ({rm['rudra_sign']}, Trishoola={','.join(rm['trishoola_rasis'])}) | Maheswara={rm['maheswara']} | Table32={rm['table32_three_pairs']['category']} ({rm['table32_three_pairs']['paramaayush_years_table34']}y)")
-            lines.append(f"  PVR Yogas (11-13)   : " + (", ".join(y["name"] for y in self.pvr_yogas_ch11_13) or "None"))
-            lines.append(f"  Lagna Kendradi (19) : Seed={self.lagna_kendradi_rasi_dasa_pvr19['seed']} ({self.lagna_kendradi_rasi_dasa_pvr19['direction']}) -> " + ", ".join(f"{x['sign']}({x['years']}y)" for x in self.lagna_kendradi_rasi_dasa_pvr19["periods"][:4]))
-            lines.append(f"  Niryaana Shoola (22): Seed={self.niryaana_shoola_dasa_pvr22['seed']} -> " + ", ".join(f"{x['sign']}({x['years']}y)" for x in self.niryaana_shoola_dasa_pvr22["periods"][:4]))
+            lines.append(f"  Rudra / Maheswara   : Rudra={rm['rudra']} ({rm['rudra_sign']}, Trishoola={','.join(rm['trishoola_rasis'])}) | Maheswara={rm['maheswara']} ({rm['maheswara_basis']}) | Table32={rm['table32_three_pairs']['category']} ({rm['table32_three_pairs']['paramaayush_years_table34']}y)")
+            lines.append(f"  PVR Yogas (11-13)   : " + (", ".join(f"{y['name']}: {y['effect']}" for y in self.pvr_yogas_ch11_13) or "None"))
+            lines.append("  Lagna Kendradi (19) : " + ", ".join(f"{x['sign']}({x['years']}y)" for x in self.lagna_kendradi_rasi_dasa_pvr19["periods"]))
+            lines.append("  Niryaana Shoola (22): " + ", ".join(f"{x['sign']}({x['years']}y{'*' if x.get('is_trishoola') else ''})" for x in self.niryaana_shoola_dasa_pvr22["periods"]))
+            lines.append("  Special Taras (26)  : " + ", ".join(f"{k}={v['nakshatra']}" for k, v in self.special_taras_pvr26["special_taras"].items()))
             lines.append(f"  Fasting Remedies(34): Marriage={ff['marriage_fasting_day']['recommended_weekday']} (UL {ff['marriage_fasting_day']['upapada_sign']}) | Career={ff['career_fasting_day']['recommended_weekday']} (A10 {ff['career_fasting_day']['rajyapada_sign']})")
 
         if bk in ("all", "phaladeepika"):
@@ -1034,12 +1063,16 @@ class VedicHoroscope:
             lc = self.longevity_checks_pd13
             av = self.ashtakavarga_formulas_pd24
             lines.append("")
-            lines.append("[BOOK 4] MANTRESWARA'S PHALADEEPIKA (Ch. 1–28)")
-            lines.append(f"  Pradeepta Avasthas  : " + ", ".join(f"{p}={self.phaladeepika_avasthas_pd3[p]['avastha'].split(' ')[0]}({self.phaladeepika_avasthas_pd3[p]['effect_pct']:+d}%)" for p in PLANETS_7))
-            lines.append(f"  Chandrakriya (Ch.4) : Kriya=#{ck['chandrakriya']['number']} ({ck['chandrakriya']['effect']}) | Avastha=#{ck['chandra_avastha']['number']} | Vela=#{ck['chandravela']['number']}")
-            lines.append(f"  Livelihood (Ch.5)   : Lagna H10 D-9 Lord={self.livelihood_pd5['by_reference']['Lagna']['tenth_lord_d9_lord']} -> {self.livelihood_pd5['by_reference']['Lagna']['livelihood_indication']}")
-            lines.append(f"  Yogas (Ch.6-7, 27)  : " + (", ".join(y["name"] for y in (self.phaladeepika_yogas_pd6_7 + self.pravrajya_yogas_pd27)) or "None"))
-            lines.append(f"  Progeny Sphutas(12) : Beeja={pr['beeja_sphuta_male']['formatted']} ({pr['beeja_sphuta_male']['fecundity']}) | Kshetra={pr['kshetra_sphuta_female']['formatted']} | Santhana Tithi=#{pr['santhana_tithi']['tithi_number']} ({pr['santhana_tithi']['verdict']})")
+            lines.append("[BOOK 4] MANTRESWARA'S PHALADEEPIKA (28 Chapters)")
+            lines.append("  What this covers: Pradeepta % planetary yields, Moon micro-divisions, 10th-lord D-9 career,")
+            lines.append("  all 5 Neechabhanga rules, Beeja/Kshetra fertility points, Vishaghatika & Horasara AV ages.")
+            lines.append(f"  Pradeepta Avasthas  : " + ", ".join(f"{p}={self.phaladeepika_avasthas_pd3[p]['avastha']}({self.phaladeepika_avasthas_pd3[p]['effect_pct']:+d}%)" for p in PLANETS_7))
+            lines.append(f"  Chandrakriya (Ch.4) : Kriya=#{ck['chandrakriya']['number']} ({ck['chandrakriya']['effect']}) | Avastha=#{ck['chandra_avastha']['number']} ({ck['chandra_avastha']['effect']}) | Vela=#{ck['chandravela']['number']} ({ck['chandravela']['effect']})")
+            for rn, rv in self.livelihood_pd5["by_reference"].items():
+                lines.append(f"  Livelihood ({rn:<5}) : H10 {rv['tenth_sign']} -> D-9 Lord {rv['tenth_lord_d9_lord']}: {rv['livelihood_indication']}")
+            lines.append(f"  Yogas (Ch.6-7, 27)  : " + (", ".join(f"{y['name']} ({y['source']})" for y in (self.phaladeepika_yogas_pd6_7 + self.pravrajya_yogas_pd27)) or "None"))
+            lines.append(f"  Conjunctions (18)   : " + ("; ".join(f"{'+'.join(c['planets'])}(H{c['house']}): {c['effect']}" for c in self.conjunctions_pd18) or "None"))
+            lines.append(f"  Progeny Sphutas(12) : Beeja={pr['beeja_sphuta_male']['formatted']} ({pr['beeja_sphuta_male']['fecundity']}) | Kshetra={pr['kshetra_sphuta_female']['formatted']} ({pr['kshetra_sphuta_female']['fecundity']}) | Santhana Tithi=#{pr['santhana_tithi']['tithi_number']} ({pr['santhana_tithi']['verdict']}: {pr['santhana_tithi']['remedy']})")
             lines.append(f"  Longevity/AV (13,24): Vishaghatika={'ACTIVE' if lc['vishaghatika']['in_vishaghatika'] else 'Clear'} | 22nd Drek={self.transit_vulnerabilities_pd17['khar_22nd_drekkana_sign']}({self.transit_vulnerabilities_pd17['khar_22nd_drekkana_lord']}) | AV Ayurdaya={av['ashtakavarga_ayurdaya_v27_32']['total_years']}y | Ausp SAV Age={av['sav_event_ages_v41_43']['benefic_auspicious_age']}y")
 
         if bk in ("all", "brihat_jataka"):
@@ -1049,12 +1082,15 @@ class VedicHoroscope:
             ds = self.rising_drekkana_swarupa_bj27
             vk = self.varga_karaka_bj15_22
             lines.append("")
-            lines.append("[BOOK 5] VARAHAMIHIRA'S BRIHAT JATAKA (Ch. 1–28)")
+            lines.append("[BOOK 5] VARAHAMIHIRA'S BRIHAT JATAKA (28 Chapters)")
+            lines.append("  What this covers: Rising Drekkana archetype, Nakshatra character, 3 classic Ayurdaya formulas,")
+            lines.append("  Varahamihira Dasa (1:1/2:1/3:1/7:1/4 ratios), SAV life thirds & Vastu compass directions.")
             lines.append(f"  Drekkana Swarupa(27): #{ds['index_1_to_36']} {ds['label']} (Lord {ds['lord']}, {', '.join(ds['tags'])}) — {ds['iconography']}")
             lines.append(f"  Janma Nakshatra (16): {vk['janma_nakshatra_bj16']['nakshatra']} — {vk['janma_nakshatra_bj16']['delineation']}")
             lines.append(f"  Ch. 7 Ayurdaya      : Pindayu={ay['pindayurdaya_bj7']['total_years_navamsa_lagna']:.2f}y | Satyacharya Amsayu={ay['satyacharya_amsayurdaya_bj7']['total_years']:.2f}y | Jeevasarma={ay['jeevasarma_ayurdaya_bj7']['total_years']:.2f}y")
-            lines.append(f"  Ch. 8 Ayurdaya Dasa : Initiator={vd['strongest_initiator']} (Lagna Dasa={vd['lagna_dasa_quality_v8']}) -> " + ", ".join(f"{x['lord']}({x['years']:.1f}y)" for x in vd["dasas"][:4]))
-            lines.append(f"  Ch. 9 SAV & Vastu   : Strongest={sv['three_life_sections']['strongest_section']} | Pooja={sv['vastu_room_directions']['Sun']['best_direction']} | Kitchen={sv['vastu_room_directions']['Mars']['best_direction']} | Bedroom={sv['vastu_room_directions']['Venus']['best_direction']}")
+            lines.append("  Ch. 8 Ayurdaya Dasa : " + ", ".join(f"{x['lord']}({x['years']:.2f}y)" for x in vd["dasas"]))
+            lines.append("  Ch. 9 Vastu Rooms   : " + ", ".join(f"{v['room']}={v['best_direction']}({v['trikona_bindus']})" for v in sv["vastu_room_directions"].values()))
+            lines.append(f"  Ch. 9 SAV Life 3rds : Early(Pi-Ge)={sv['three_life_sections']['early_Pi_Ge']} | Middle(Cn-Li)={sv['three_life_sections']['middle_Cn_Li']} | Late(Sc-Aq)={sv['three_life_sections']['late_Sc_Aq']} -> Best: {sv['three_life_sections']['strongest_section']}")
             lines.append(f"  Ch. 6 Balarishta    : {self.balarishta_cancellations_bj6['cancellation_count']} cancellation(s) active")
 
         if bk in ("all", "raman"):
@@ -1065,15 +1101,19 @@ class VedicHoroscope:
             ft = self.foreign_travel_father_raman2
             pr = self.profession_raman2
             ge = self.gains_expenses_moksha_raman2
-            top_mk = ", ".join(f"{m['planet']}({m['units']}u)" for m in cm["maraka_power_units_chart35_method"][:4])
             lines.append("")
             lines.append("[BOOKS 6 & 7] DR. B.V. RAMAN & G.D. VASUDEV — HOW TO JUDGE A HOROSCOPE (Vols. 1 & 2)")
-            lines.append(f"  Indu Lagna Wealth   : {indu['indu_sign']} ({indu['grade']}) | Turning Ages(Drek #{fy['drekkana_1_to_3']}): {', '.join(str(x) for x in fy['important_years'])}")
+            lines.append("  What this covers: Practical all-12-house judgment, Indu Lagna wealth, 3-case career selection,")
+            lines.append("  Kuja Dosha units, 7 Chidra Grahas, Chart 35 Marakas, foreign travel Sahams & Ayurveda.")
+            lines.append(f"  Indu Lagna Wealth   : {indu['indu_sign']} ({indu['grade']}) | Wealth Dasas: {', '.join(indu['wealth_giving_dasas'])} | Turning Ages(Drek #{fy['drekkana_1_to_3']}): {', '.join(str(x) for x in fy['important_years'])}")
             lines.append(f"  Profession (Ch.14)  : {pr['primary_vocational_planet']} ({pr['career_category']}) via {pr['strongest_reference_anchor']} H10 {pr['tenth_sign_from_anchor']} — {pr['vocational_profile']}")
-            lines.append(f"  Dosha Units (Ch.11) : Total={du['total_dosha_units']}u (Lagna={du['lagna_dosha_units']}u) | Marriage Jupiter Pts: L1+L7={self.marriage_timing_raman2['jupiter_transit_points_p19']['L1_plus_L7']['formatted']}, Moon+L7={self.marriage_timing_raman2['jupiter_transit_points_p19']['Moon_plus_L7']['formatted']}")
-            lines.append(f"  Chidra & Marakas(12): 64th Navamsa(Mo)={cm['seven_chidra_grahas_p111']['6_64th_navamsa_from_moon_lord']} | 22nd Drek={cm['seven_chidra_grahas_p111']['4_22nd_drekkana_lord']} | Top Maraka Units: {top_mk}")
+            lines.append(f"  Dosha Units (Ch.11) : Total={du['total_dosha_units']}u (Lagna={du['lagna_dosha_units']}u, Moon={du['by_reference']['Moon']['subtotal_units']}u, Venus={du['by_reference']['Venus']['subtotal_units']}u)")
+            lines.append(f"  Marriage Jupiter Pts: L1+L7={self.marriage_timing_raman2['jupiter_transit_points_p19']['L1_plus_L7']['formatted']} | Moon+L7={self.marriage_timing_raman2['jupiter_transit_points_p19']['Moon_plus_L7']['formatted']}")
+            lines.append(f"  Chidra & Marakas(12): 64th Navamsa(Mo)={cm['seven_chidra_grahas_p111']['6_64th_navamsa_from_moon_lord']} | 22nd Drek={cm['seven_chidra_grahas_p111']['4_22nd_drekkana_lord']} | Maraka Units: " + ", ".join(f"{m['planet']}({m['units']}u)" for m in cm["maraka_power_units_chart35_method"]))
             lines.append(f"  Foreign Travel (13) : {ft['homeland_vs_abroad_p218']['verdict']} | Paradesa={ft['paradesa_saham_p229']['formatted']} | Jalapathana={ft['jalapathana_saham_p230']['formatted']}")
-            lines.append(f"  Ayurveda & Moksha   : {self.medical_ayurveda_raman1['dominant_planet_constitution']['strongest_planet']} ({self.medical_ayurveda_raman1['dominant_planet_constitution']['tridosha']}) | H12 Karaka Fortune: {'; '.join(ge['bhavartha_ratnakara_h12_fortunes_p422']) or 'None'} | Moksha Yogas: {len(ge['moksha_spiritual_yogas_p422'])}")
+            lines.append(f"  Ayurveda & Moksha   : {self.medical_ayurveda_raman1['dominant_planet_constitution']['strongest_planet']} ({self.medical_ayurveda_raman1['dominant_planet_constitution']['tridosha']}) | H12 Karaka Fortune: {'; '.join(ge['bhavartha_ratnakara_h12_fortunes_p422']) or 'None'} | Moksha Yogas: {'; '.join(ge['moksha_spiritual_yogas_p422']) or 'None'}")
+            h12_all = {**self.timing_marakas_raman1["house_timing_influencers_H1_H6"], **ge["house_timing_influencers_H7_H12"]}
+            lines.append("  12-House Activators : " + " | ".join(f"H{h}:{','.join(h12_all[f'H{h}']['primary_timing_planets'])}" for h in range(1, 13)))
 
         lines.append("=" * 78)
         return "\n".join(lines)

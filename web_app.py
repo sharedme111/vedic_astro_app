@@ -657,6 +657,9 @@ def render_html_report(
             "bhavaSys": chart.bhava_system,
             "ephemeris": chart.ephemeris_backend,
             "dasaYear": chart.dasa_year_type,
+            "kalavelaSchool": chart.kalavela_school,
+            "ashtottariMode": chart.ashtottari_mode,
+            "rahuLatta": str(chart.rahu_latta_offset),
             "style": chart_style,
             "theme": active_theme,
         }
@@ -791,6 +794,16 @@ def render_html_report(
             f'<option value="gregorian"{" selected" if chart.dasa_year_type=="gregorian" else ""}>Gregorian (365.2425d)</option>'
             f'<option value="sidereal"{" selected" if chart.dasa_year_type=="sidereal" else ""}>Sidereal Solar (365.2564d)</option>'
             f'<option value="savana"{" selected" if chart.dasa_year_type=="savana" else ""}>Savana (360d)</option></select></div>'
+            f'<div><label>Gulika / Mandi</label><select name="kalavelaSchool">'
+            f'<option value="standard"{" selected" if chart.kalavela_school=="standard" else ""}>Standard (Gul Start / Man Mid)</option>'
+            f'<option value="bphs_equated"{" selected" if chart.kalavela_school=="bphs_equated" else ""}>BPHS Equated (Both Start)</option>'
+            f'<option value="pvr"{" selected" if chart.kalavela_school=="pvr" else ""}>PVR (Man Start / Gul Mid)</option></select></div>'
+            f'<div><label>Ashtottari Mode</label><select name="ashtottariMode">'
+            f'<option value="27_star"{" selected" if chart.ashtottari_mode=="27_star" else ""}>27 Stars (PVR / Modern)</option>'
+            f'<option value="28_abhijit"{" selected" if chart.ashtottari_mode=="28_abhijit" else ""}>28 Stars (+Abhijit, BPHS)</option></select></div>'
+            f'<div><label>Rahu Latta</label><select name="rahuLatta">'
+            f'<option value="8"{" selected" if chart.rahu_latta_offset==8 else ""}>8th Back (Phaladeepika)</option>'
+            f'<option value="9"{" selected" if chart.rahu_latta_offset==9 else ""}>9th Back (PVR)</option></select></div>'
             '</div></details>'
             '</form>'
         )
@@ -835,7 +848,7 @@ def render_html_report(
             "ayanamsa": chart.ayanamsa_mode, "trueNode": "1" if chart.true_node else "0",
             "avSchool": chart.ashtakavarga_school, "charaMode": chart.chara_mode,
             "drigSchool": chart.drig_school, "bhavaSys": chart.bhava_system,
-            "ephemeris": chart.ephemeris_backend, "dasaYear": chart.dasa_year_type, "style": chart_style, "theme": active_theme,
+            "ephemeris": chart.ephemeris_backend, "dasaYear": chart.dasa_year_type, "kalavelaSchool": chart.kalavela_school, "ashtottariMode": chart.ashtottari_mode, "rahuLatta": str(chart.rahu_latta_offset), "style": chart_style, "theme": active_theme,
         }
         if transit_dt is not None:
             base_hidden_map["trDate"] = transit_dt.strftime("%Y-%m-%d")
@@ -1025,7 +1038,20 @@ def render_html_report(
         '</div>'
         f'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">{gloss_cat_btns}</div>'
         f'<div class="two-col">{glossary_cards}</div>'
-        '</div></div>'
+        '</div>'
+        '<div class="card"><h3>Cross-Book Classical Consensus &amp; Resolved School Differences (All 90 Audit Conflicts Resolved)</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12.5px">When classics differ (BPHS, Brihat Jataka, Phaladeepika, Jataka Parijata, Saravali, Jataka Chandrika, Uttara Kalamrita, Sripati, PVR &amp; B.V. Raman), this app applies the verified multi-classic consensus by default and provides live switches for major school choices:</p>'
+        '<div class="tbl-wrap"><table><thead><tr><th>Topic</th><th>Classical Schools Compared</th><th>Canonical App Resolution</th></tr></thead><tbody>'
+        '<tr><td><b>Ashtakavarga BAV</b></td><td>Parasara (BPHS) vs. Varahamihira (Brihat Jataka / Phaladeepika — 4-cell Moon/Venus diff)</td><td>Selectable <b>AV School</b> switch (verified 56/56 cells against Brihat Jataka Ch. 9).</td></tr>'
+        '<tr><td><b>Gulika &amp; Mandi</b></td><td>Uttara Kalamrita/Kerala (Gulika start, Mandi mid) vs. BPHS/Phaladeepika (equated at start) vs. PVR (swapped)</td><td>Selectable <b>Gulika / Mandi</b> switch (<code>standard</code>, <code>bphs_equated</code>, <code>pvr</code>).</td></tr>'
+        '<tr><td><b>Ashtottari Dasa</b></td><td>27-Star arcs (PVR/Modern) vs. 28-Star +Abhijit (BPHS Vol. 2 p. 514 / Jataka Parijata)</td><td>Selectable <b>Ashtottari Mode</b> switch (<code>27_star</code> or <code>28_abhijit</code>).</td></tr>'
+        '<tr><td><b>Rahu Latta</b></td><td>8th star backward (Phaladeepika Ch. 26 v.44) vs. 9th star backward (PVR Ch. 26.7)</td><td>Selectable <b>Rahu Latta</b> switch (<code>8</code> or <code>9</code>).</td></tr>'
+        '<tr><td><b>Virgo Rasi Multiplier &amp; Ekadhipatya</b></td><td>Brihat Jataka Ch. 26 + Phaladeepika Ch. 24 + Jataka Parijata + PVR Ex. 22 vs. BPHS Kapoor slip</td><td><b>Virgo = 5</b> &amp; 4-classic Ekadhipatya rule (occupied &lt; empty &rarr; replace empty with occupied).</td></tr>'
+        '<tr><td><b>Yogas vs. Bhava Chalit</b></td><td>P.S. Sastri / Sripati / B.V. Raman vs. Whole-Sign-only</td><td>All Yogas judged strictly in <b>Rasi</b>; <b>Bhava Chalit</b> (Sripati/Equal switch) refines house delivery.</td></tr>'
+        '<tr><td><b>Sankhya Nabhasa Yogas</b></td><td>Unanimous 4-classic rule (BPHS Ch. 35, Brihat Jataka Ch. 12, Saravali, Jataka Parijata)</td><td>Flags when earlier Asraya/Dala Nabhasa Yogas supersede Sankhya Yogas.</td></tr>'
+        '<tr><td><b>Kalachakra Revati Group</b></td><td>BPHS Vol. 2 Ch. 46 + Phaladeepika Ch. 22 vs. PVR Table 45 print typo</td><td><b>Revati = Savya-1 (Aswini group)</b>; Uttarabhadrapada = Savya-2 (Bharani group).</td></tr>'
+        '</tbody></table></div></div>'
+        '</div>'
         '</div>'
         f'<footer class="app-footer"><div><b>Vedic Astrology (Jyotish) Workstation v{__version__}</b> &bull; Classical Sources: BPHS Vols. 1&ndash;2, Phaladeepika, Brihat Jataka, P.V.R. Narasimha Rao &amp; B.V. Raman</div>'
         f'<div>Engine: {_esc(ephem_badge_label)} &bull; Ayanamsa: {_esc(meta["ayanamsa_mode"].title())} ({_esc(meta["ayanamsa_dms"])}) &bull; Dasa Year: {_esc(meta.get("dasa_year_type", "gregorian").title())} ({meta.get("dasa_year_days", 365.2425)}d)</div></footer>'
@@ -1080,6 +1106,14 @@ def _build_chart_from_params(params: dict):
     ephem_backend = raw_ep if raw_ep in ("auto", "swisseph_wasm", "builtin") else "auto"
     raw_dy = (params.get("dasaYear", ["gregorian"])[0] or "gregorian").strip().lower()
     dasa_year_type = raw_dy if raw_dy in ("gregorian", "sidereal", "savana") else "gregorian"
+    raw_ks = (params.get("kalavelaSchool", ["standard"])[0] or "standard").strip().lower()
+    kalavela_school = raw_ks if raw_ks in ("standard", "bphs_equated", "pvr") else "standard"
+    raw_am = (params.get("ashtottariMode", ["27_star"])[0] or "27_star").strip().lower()
+    ashtottari_mode = raw_am if raw_am in ("27_star", "28_abhijit") else "27_star"
+    try:
+        rahu_latta_offset = 9 if int(params.get("rahuLatta", ["8"])[0] or 8) == 9 else 8
+    except Exception:
+        rahu_latta_offset = 8
 
     chart = VedicHoroscope(
         birth_dt=bdt,
@@ -1099,6 +1133,9 @@ def _build_chart_from_params(params: dict):
         bhava_system=bhava_sys,
         ephemeris_backend=ephem_backend,
         dasa_year_type=dasa_year_type,
+        kalavela_school=kalavela_school,
+        ashtottari_mode=ashtottari_mode,
+        rahu_latta_offset=rahu_latta_offset,
     )
     return chart, style
 
@@ -1163,6 +1200,9 @@ class VedicHandler(BaseHTTPRequestHandler):
                     drig_school=str(body.get("drigSchool", "bphs")).strip().lower(),
                     bhava_system=str(body.get("bhavaSys", "sripati")).strip().lower(),
                     dasa_year_type=str(body.get("dasaYear", "gregorian")).strip().lower(),
+                    kalavela_school=str(body.get("kalavelaSchool", "standard")).strip().lower(),
+                    ashtottari_mode=str(body.get("ashtottariMode", "27_star")).strip().lower(),
+                    rahu_latta_offset=int(body.get("rahuLatta", 8) or 8),
                     external_ephemeris=ext_eph,
                 )
                 payload = chart.to_json().encode("utf-8")

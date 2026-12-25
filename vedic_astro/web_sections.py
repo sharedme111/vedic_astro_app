@@ -250,7 +250,7 @@ def build_transits_tab_html(chart, tr: dict, ss_timeline: list, base_hidden_inpu
 
 
 def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidden_inputs: str, guide_html: str, tip_fn) -> str:
-    """Complete Tajaka Varshaphal (Annual Solar Return) tab."""
+    """Complete Tajaka Varshaphal (Annual Solar Return) tab — PVR Ch. 27–30 (Full 36 Sahams, 16 Yogas, Dwadasavargeeya & Varsha Narayana Dasa)."""
     vp_psigns = {p: vp["planets"][p]["sign_index"] for p in PLANETS_9}
     vp_retro = {p: vp["planets"][p]["retrograde"] for p in PLANETS_9}
     v_title = f"Varshaphal {vp['target_year']}"
@@ -260,23 +260,32 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
         render_north_indian_svg(v_title, vp["varsha_lagna"]["sign_index"], vp_psigns, vp_retro, size=340, theme=theme)
     )
 
+    dvb = vp.get("dwadasavargeeya_bala_pvr28", {})
     pvb_rows = "".join(
         f"<tr><td><b>{p}</b></td><td class='mono'>{vp['panchavargeeya_bala'][p]['kshetra']}</td>"
         f"<td class='mono'>{vp['panchavargeeya_bala'][p]['uchcha']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['hadda']}</td>"
         f"<td class='mono'>{vp['panchavargeeya_bala'][p]['drekkana']}</td><td class='mono'>{vp['panchavargeeya_bala'][p]['navamsa']}</td>"
         f"<td class='mono'><b>{vp['panchavargeeya_bala'][p]['total']}</b></td>"
         f"<td class='mono'>{vp.get('harsha_bala', {}).get(p, {}).get('total', 0)}/20</td>"
+        f"<td class='mono'>{dvb.get(p, {}).get('net_score', 0):+d} <span class='muted'>({dvb.get(p, {}).get('strong_vargas', 0)}S/{dvb.get(p, {}).get('weak_vargas', 0)}W)</span></td>"
         f"<td><span class='badge {'ok' if vp['panchavargeeya_bala'][p]['total']>=10 else 'warn'}'>{_esc(vp['panchavargeeya_bala'][p]['status'])}</span></td></tr>"
         for p in PLANETS_7
     )
+
+    sahams_36 = vp.get("all_36_sahams_pvr28") or vp["sahams"]
     saham_rows = "".join(
-        f"<tr><td><b>{_esc(s['name'])}</b></td><td class='mono'>{_esc(s['formatted'])}</td><td><span class='house-pill'>H{s['house']}</span></td><td>{_esc(s['lord'])}</td></tr>"
-        for s in vp["sahams"]
+        f"<tr><td class='mono'>{s.get('index', idx)}</td><td><b>{_esc(s['name'])}</b></td>"
+        f"<td style='font-size:12px'>{_esc(s.get('meaning', ''))}</td>"
+        f"<td class='mono'>{_esc(s['formatted'])}</td><td><span class='house-pill'>H{s['house']}</span></td><td>{_esc(s['lord'])}</td></tr>"
+        for idx, s in enumerate(sahams_36, 1)
     )
+
+    ty_list = vp.get("all_16_tajaka_yogas_pvr29") or vp["tajaka_yogas"]
     ty_cards = "".join(
-        f"<div class='item-card'><div class='item-head'><b>{_esc(y['name'])}</b> <span class='badge {'ok' if 'Ithasala' in y['name'] else 'warn'}'>{_esc(', '.join(y['planets']))}</span></div>"
-        f"<p style='margin:5px 0 0;font-size:13px'>{_esc(y['description'])}</p></div>"
-        for y in vp["tajaka_yogas"]
+        f"<div class='item-card'><div class='item-head'><b>{_esc(y['name'])}</b> "
+        f"<span class='badge {'ok' if y.get('nature','Benefic')=='Benefic' or 'Ithasala' in y['name'] or 'Kamboola' in y['name'] or 'Ishkavala' in y['name'] else 'warn'}'>{_esc(', '.join(y['planets']))}</span></div>"
+        f"<p style='margin:5px 0 0;font-size:12.5px'>{_esc(y['description'])}</p></div>"
+        for y in ty_list
     ) or "<p class='muted'>No close-orb Tajaka yogas detected in this solar return.</p>"
 
     mudda_rows = "".join(
@@ -287,6 +296,14 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
         f"<tr><td><b>{_esc(m['lord'])}</b></td><td class='mono'>{m['degree']}&deg;</td><td class='mono'>{m['days']}d</td><td class='mono'>{m['start']}</td><td class='mono'>{m['end']}</td></tr>"
         for m in vp["patyayini_dasa"]
     )
+    vnd_rows = "".join(
+        f"<tr><td><b>{_esc(m['sign'])}</b> <span class='muted'>(Lord {_esc(m['lord'])})</span></td>"
+        f"<td class='mono'>{m['days']}d</td><td class='mono'>{m['start']}</td><td class='mono'>{m['end']}</td></tr>"
+        for m in vp.get("varsha_narayana_dasa_pvr30", [])
+    )
+
+    me_eff = vp.get("muntha_effect_pvr28", ("Neutral", "Annual focus house"))
+    me_cls = "ok" if me_eff[0] in ("Good", "Excellent") else ("warn" if me_eff[0] == "Challenging" else "info")
 
     yr_form = (
         '<form method="GET" action="/#t-varshaphal" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:12px">'
@@ -298,24 +315,37 @@ def build_varshaphal_tab_html(vp: dict, chart_style: str, theme: str, base_hidde
 
     return (
         f'<div class="card">{guide_html}{yr_form}'
+        '<div class="item-card" style="margin:0 0 12px;border-left:4px solid var(--accent,#6c63ff);font-size:12.5px;line-height:1.5">'
+        '<b>&#128161; How to Read Your Annual Solar Return (Tajaka Varshaphal):</b> '
+        'Every year when the Sun returns to the exact degree it held at your birth, a new 1-year horoscope begins. '
+        '<b>Muntha</b> is your progressed Ascendant for the year (shows the main theme); <b>Varsheshwara</b> is the Year Lord steering results; '
+        '<b>Panchavargeeya (PVB / 20)</b>, <b>Harsha (/20)</b> &amp; <b>Dwadasavargeeya (D-1..D-12)</b> measure each planet\'s yearly strength; '
+        '<b>Ithasala Yogas</b> show plans coming together smoothly while <b>Eesarpha</b> shows delays; and the 3 Annual Dasas time events week by week.</div>'
         '<div class="summary-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">'
         f'<div class="stat"><div class="k">{tip_fn("Solar Return Moment", "varshaphal")}</div><div class="v" style="font-size:14px">{_esc(vp["solar_return_datetime"])}</div><div class="s">Running Age Year #{vp["running_age_year"]} &bull; Ayan {_esc(vp["ayanamsa_dms"])}</div></div>'
         f'<div class="stat"><div class="k">Varsha Lagna</div><div class="v">{_esc(vp["varsha_lagna"]["formatted"])}</div><div class="s">{_esc(vp["varsha_lagna"]["sign"])} (Lord: {_esc(vp["varsha_lagna"]["lord"])})</div></div>'
-        f'<div class="stat"><div class="k">{tip_fn("Muntha", "muntha")}</div><div class="v">{_esc(vp["muntha"]["sign"])} (H{vp["muntha"]["house"]})</div><div class="s">Muntha Lord: {_esc(vp["muntha"]["lord"])}</div></div>'
+        f'<div class="stat"><div class="k">{tip_fn("Muntha & Annual Theme", "muntha")}</div><div class="v">{_esc(vp["muntha"]["sign"])} (H{vp["muntha"]["house"]}) <span class="badge {me_cls}">{_esc(me_eff[0])}</span></div><div class="s">Lord: {_esc(vp["muntha"]["lord"])} &bull; {_esc(me_eff[1])}</div></div>'
         f'<div class="stat"><div class="k">Varsheshwara (Year Lord)</div><div class="v">{_esc(vp["varsheshwara"])}</div><div class="s">Strongest Panchadhikari by PVB</div></div>'
         '</div>'
         '<div class="two-col">'
         f'<div class="chart-box">{vp_svg}</div>'
-        f'<div><h3>Panchavargeeya Bala (PVB / 20)</h3><div class="tbl-wrap"><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>PVB</th><th>Harsha</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div></div>'
+        f'<div><h3>Panchavargeeya (PVB), Harsha &amp; Dwadasavargeeya Bala (PVR Ch. 28)</h3><div class="tbl-wrap"><table><thead><tr><th>Planet</th><th>Ksh</th><th>Uch</th><th>Had</th><th>D3</th><th>D9</th><th>PVB</th><th>Harsha</th><th>D-1..12 Net</th><th>Status</th></tr></thead><tbody>{pvb_rows}</tbody></table></div></div>'
         '</div></div>'
         '<div class="two-col">'
-        f'<div class="card"><h3>10 Key Tajaka Sahams</h3><div class="tbl-wrap"><table><thead><tr><th>Saham</th><th>Position</th><th>House</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div></div>'
-        f'<div class="card"><h3>Tajaka Yogas (Ithasala / Eesarpha)</h3>{ty_cards}</div>'
+        f'<div class="card"><h3>{tip_fn(f"All {len(sahams_36)} Tajaka Sahams (PVR Ch. 28 Table 74)", "all_36_sahams")}</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12px">Sensitive zodiac points for fortune, career, marriage, foreign travel, health &amp; gains. When a Saham\'s lord connects with the Year Lord or Lagna Lord, that life area activates.</p>'
+        f'<div class="tbl-wrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>#</th><th>Saham</th><th>Life Area</th><th>Position</th><th>H</th><th>Lord</th></tr></thead><tbody>{saham_rows}</tbody></table></div></div>'
+        f'<div class="card"><h3>{tip_fn(f"All 16 Classical Tajaka Yogas Detected ({len(ty_list)} — PVR Ch. 29)", "all_16_tajaka_yogas")}</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12px">Applying aspects (<b>Ithasala / Kamboola / Nakta / Yamaya</b>) favor fruition; separating aspects (<b>Eesarpha / Radda / Manahoo</b>) signal obstacles or past timing.</p>'
+        f'{ty_cards}</div>'
         '</div>'
         '<div class="two-col">'
         f'<div class="card"><h3>Mudda Dasa (Compressed 1-Yr Vimshottari)</h3><div class="tbl-wrap"><table><thead><tr><th>Lord</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{mudda_rows}</tbody></table></div></div>'
         f'<div class="card"><h3>Patyayini Dasa (Advancement Order)</h3><div class="tbl-wrap"><table><thead><tr><th>Body</th><th>Deg</th><th>Days</th><th>Start</th><th>End</th></tr></thead><tbody>{pat_rows}</tbody></table></div></div>'
         '</div>'
+        f'<div class="card"><h3>{tip_fn("Varsha Narayana Dasa (PVR Ch. 30.4 — Muntha-Seeded Annual Sign Periods)", "varsha_narayana")}</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12.5px">Compresses the 120-year Narayana Dasa into 1 solar year seeded from your annual Muntha, showing which zodiac sign &amp; house dominates each month of the year.</p>'
+        f'<div class="tbl-wrap"><table><thead><tr><th>Sign &amp; Lord</th><th>Duration</th><th>Start</th><th>End</th></tr></thead><tbody>{vnd_rows}</tbody></table></div></div>'
     )
 
 

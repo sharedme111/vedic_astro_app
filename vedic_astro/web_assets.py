@@ -380,6 +380,7 @@ def build_js(cities_js_blob: str = "[]") -> str:
     "var bOk=(clsBook==='all'||el.getAttribute('data-book')===clsBook);"
     "var tOk=(!q||el.textContent.toLowerCase().indexOf(q)>=0);"
     "el.style.display=(bOk&&tOk)?'':'none';});}"
+    "function toggleClassicalDetails(st){document.querySelectorAll('#t-classical details').forEach(function(d){d.open=!!st;});}"
     "function setClassicalBook(btn,bk){clsBook=bk;"
     "document.querySelectorAll('.cls-bk-btn').forEach(function(b){b.classList.remove('active');});"
     "btn.classList.add('active');filterClassical();}"

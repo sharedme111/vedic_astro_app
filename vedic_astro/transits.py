@@ -52,11 +52,12 @@ def compute_tara_bala(natal_moon_lon: float, transit_moon_lon: float) -> dict:
     }
 
 
-def compute_latta(transit_planets: dict, natal_moon_lon: float) -> list:
+def compute_latta(transit_planets: dict, natal_moon_lon: float, rahu_latta_offset: int = 8) -> list:
     nak_span = 360.0 / 27.0
     janma_nak = min(26, max(0, int(norm360(natal_moon_lon) // nak_span)))
+    r_off = 9 if int(rahu_latta_offset) == 9 else 8
     rules = [("Sun", 12, 1), ("Mars", 3, 1), ("Jupiter", 6, 1), ("Saturn", 8, 1),
-             ("Mercury", 7, -1), ("Venus", 5, -1), ("Moon", 22, -1), ("Rahu", 8, -1)]
+             ("Mercury", 7, -1), ("Venus", 5, -1), ("Moon", 22, -1), ("Rahu", r_off, -1)]
     out = []
     for p, offset, direction in rules:
         p_nak = min(26, max(0, int(norm360(transit_planets[p]["longitude"]) // nak_span)))
@@ -69,7 +70,7 @@ def compute_transits(
     natal_asc_sign: int, natal_planets: dict, ashtakavarga: dict,
     transit_dt: datetime.datetime = None, tz_offset: float = 5.5,
     ayanamsa_mode: str = "lahiri", true_node: bool = False,
-    ephemeris_backend: str = "builtin",
+    ephemeris_backend: str = "builtin", rahu_latta_offset: int = 8,
 ) -> dict:
     if transit_dt is None:
         transit_dt = datetime.datetime.now()
@@ -134,7 +135,7 @@ def compute_transits(
         "saturn_house_from_moon": sat_hm,
         "jupiter_house_from_moon": tr_hm["Jupiter"],
         "planets": rows,
-        "latta": compute_latta(tr_planets, natal_moon_lon),
+        "latta": compute_latta(tr_planets, natal_moon_lon, rahu_latta_offset=rahu_latta_offset),
     }
 
 

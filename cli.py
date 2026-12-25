@@ -38,6 +38,9 @@ def main():
     parser.add_argument("--drig-school", default="bphs", choices=["bphs", "standard"], help="Shadbala Drig Bala convention")
     parser.add_argument("--bhava-system", default="sripati", choices=["sripati", "equal"], help="Bhava Chalit cusp system")
     parser.add_argument("--dasa-year", default="gregorian", choices=["gregorian", "sidereal", "savana"], help="Dasa year length (365.2425 / 365.2564 / 360 days)")
+    parser.add_argument("--kalavela-school", default="standard", choices=["standard", "bphs_equated", "pvr"], help="Gulika/Mandi calculation school (standard / bphs_equated / pvr)")
+    parser.add_argument("--ashtottari-mode", default="27_star", choices=["27_star", "28_abhijit"], help="Ashtottari Dasa nakshatra scheme (27_star / 28_abhijit)")
+    parser.add_argument("--rahu-latta", type=int, default=8, choices=[8, 9], help="Rahu backward Latta offset (8=Phaladeepika / 9=PVR)")
     parser.add_argument("--transits", action="store_true", help="Also print today's Gochara transits & Sade Sati status")
     parser.add_argument("--varshaphal", type=int, default=None, metavar="YEAR", help="Also print Tajaka Varshaphal summary for YEAR")
     parser.add_argument("--style", default="north", choices=["north", "south"], help="SVG chart style for HTML export")
@@ -134,6 +137,9 @@ def main():
             ephemeris_backend=args.ephemeris,
             external_ephemeris=ext_ephem,
             dasa_year_type=args.dasa_year,
+            kalavela_school=args.kalavela_school,
+            ashtottari_mode=args.ashtottari_mode,
+            rahu_latta_offset=args.rahu_latta,
         )
 
     if args.guide:
@@ -169,6 +175,13 @@ def main():
         vp = chart.get_varshaphal(args.varshaphal)
         print(f"\n--- TAJAKA VARSHAPHAL ({vp['target_year']}) ---")
         print(f"  Solar Return: {vp['solar_return_datetime']} | Varsha Lagna: {vp['varsha_lagna']['formatted']} | Muntha: {vp['muntha']['sign']} (H{vp['muntha']['house']}) | Varsheshwara: {vp['varsheshwara']}")
+        me = vp.get("muntha_effect_pvr28", ("Neutral", ""))
+        print(f"  Muntha Theme: [{me[0]}] {me[1]}")
+        ty16 = vp.get("all_16_tajaka_yogas_pvr29") or vp.get("tajaka_yogas", [])
+        print("  Tajaka Yogas: " + (", ".join(f"{y['name']}({'/'.join(y['planets'])})" for y in ty16) or "None"))
+        vnd = vp.get("varsha_narayana_dasa_pvr30", [])
+        if vnd:
+            print("  Varsha ND   : " + ", ".join(f"{x['sign']}({x['days']}d: {x['start']}->{x['end']})" for x in vnd))
 
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8") as f:

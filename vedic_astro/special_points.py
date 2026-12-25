@@ -279,6 +279,7 @@ def compute_all_kalavelas(
     vedic_sunrise_dt: datetime.datetime = None, vedic_sunset_dt: datetime.datetime = None,
     next_sunrise_dt: datetime.datetime = None,
     ephemeris_backend: str = "builtin",
+    kalavela_school: str = "standard",
 ) -> dict:
     """
     Compute all 5 BPHS Ch. 3 v.66-69 Kalavelas (Kala [Sun], Mrityu [Mars], Ardhaprahara [Mercury],
@@ -312,15 +313,30 @@ def compute_all_kalavelas(
             return resolve_ephemeris(jd_k, lat_deg, lon_deg, ayanamsa_mode=ayanamsa_mode, include_asc=True, backend="auto")["ascendant"]
         return compute_ascendant_and_mc(jd_k, lat_deg, lon_deg, ayanamsa_mode)
 
+    ksch = (kalavela_school or "standard").strip().lower()
     for kname, target_idx in kalavela_targets:
         portion = ((target_idx - start_pl) % 7) + 1
-        kdt = start_base + datetime.timedelta(seconds=(portion - 1) * seg_sec)
-        kasc = _asc_at(kdt)
-        out[kname] = {"longitude": kasc["longitude"], "sign_index": kasc["sign_index"], "sign": SIGNS[kasc["sign_index"]], "time": kdt.strftime("%H:%M:%S")}
-        if kname == "Gulika":
-            mdt = start_base + datetime.timedelta(seconds=(portion - 0.5) * seg_sec)
-            masc = _asc_at(mdt)
-            out["Mandi"] = {"longitude": masc["longitude"], "sign_index": masc["sign_index"], "sign": SIGNS[masc["sign_index"]], "time": mdt.strftime("%H:%M:%S")}
+        if ksch == "pvr":
+            # PVR Ch. 4.3: Kala/Mrityu/Ardhaprahara/Yamaghantaka/Gulika at middle of segment; Mandi at beginning
+            kdt = start_base + datetime.timedelta(seconds=(portion - 0.5) * seg_sec)
+            kasc = _asc_at(kdt)
+            out[kname] = {"longitude": kasc["longitude"], "sign_index": kasc["sign_index"], "sign": SIGNS[kasc["sign_index"]], "time": kdt.strftime("%H:%M:%S")}
+            if kname == "Gulika":
+                mdt = start_base + datetime.timedelta(seconds=(portion - 1.0) * seg_sec)
+                masc = _asc_at(mdt)
+                out["Mandi"] = {"longitude": masc["longitude"], "sign_index": masc["sign_index"], "sign": SIGNS[masc["sign_index"]], "time": mdt.strftime("%H:%M:%S")}
+        else:
+            # 'standard' (Uttara Kalamrita/Kerala: Gulika=start, Mandi=mid) or 'bphs_equated' (BPHS Ch.3 v.66-70 & Phaladeepika Ch.25: Gulika=Mandi=start)
+            kdt = start_base + datetime.timedelta(seconds=(portion - 1.0) * seg_sec)
+            kasc = _asc_at(kdt)
+            out[kname] = {"longitude": kasc["longitude"], "sign_index": kasc["sign_index"], "sign": SIGNS[kasc["sign_index"]], "time": kdt.strftime("%H:%M:%S")}
+            if kname == "Gulika":
+                if ksch == "bphs_equated":
+                    out["Mandi"] = dict(out["Gulika"])
+                else:
+                    mdt = start_base + datetime.timedelta(seconds=(portion - 0.5) * seg_sec)
+                    masc = _asc_at(mdt)
+                    out["Mandi"] = {"longitude": masc["longitude"], "sign_index": masc["sign_index"], "sign": SIGNS[masc["sign_index"]], "time": mdt.strftime("%H:%M:%S")}
     return out
 
 

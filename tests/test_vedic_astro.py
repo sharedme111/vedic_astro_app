@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.21.0")
+        self.assertEqual(__version__, "2.23.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.21.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.23.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.21.0")
+                self.assertEqual(health["version"], "2.23.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.21.0", body)
+                self.assertIn("v2.23.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.21.0", body)
+                self.assertIn("v2.23.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.21.0", body)
+                self.assertIn("v2.23.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2879,8 +2879,114 @@ class TestVedicAstroApp(unittest.TestCase):
             cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             capture_output=True, text=True, check=True,
         )
-        self.assertIn("7-BOOK CLASSICAL JYOTISH AUDIT REPORT", cli_run.stdout)
+        self.assertIn("7-BOOK CLASSICAL JYOTISH FULL REPORT", cli_run.stdout)
         self.assertIn("[BOOKS 6 & 7]", cli_run.stdout)
+
+
+
+    # --- v2.22.0 Zero-Truncation Full Details & 100% Engine Key Coverage Tests ---
+
+    def test_v2220_full_details_zero_missing_keys_varshaphal_36_sahams_and_plain_english(self):
+        import os
+        from web_app import render_html_report
+
+        # 1. Verify EVERY SINGLE key in engine.to_dict() is actively referenced across Web UI builders!
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        ui_code = ""
+        for rel in ("web_app.py", "vedic_astro/web_sections.py", "vedic_astro/web_classical.py"):
+            with open(os.path.join(base_dir, rel), encoding="utf-8") as f:
+                ui_code += "\n" + f.read()
+        d = self.chart_dishant.to_dict()
+        missing = [k for k in d.keys() if k not in ui_code]
+        self.assertEqual(missing, [], f"Engine keys missing from Web UI: {missing}")
+
+        # 2. Verify Plain-English Summary, Expand/Collapse All, Core Mechanics, full BPHS/PVR/PD/BJ/Raman & all 5 Varshaphal upgrades!
+        html_out = render_html_report(self.chart_dishant, embed_form=False)
+        for token in (
+            "Plain-English Summary of Dishant",
+            "How to Understand:",
+            "toggleClassicalDetails(true)",
+            "Core Chart Mechanics: Planetary Aspects (Graha Drishti), Argala",
+            "House 12 — BPHS Ch. 23 Findings",
+            "Drekkana Body Marks",
+            "Kalachakra Birth Navamsa",
+            "Sudarshana Applicability (Ch. 74)",
+            "PVR Ch. 9.5 Graha Arudhas",
+            "7-Tier Marriage-Timing Dasa/Bhukti Selector",
+            "All 36 Tajaka Sahams (PVR Ch. 28 Table 74)",
+            "All 16 Classical Tajaka Yogas Detected",
+            "Varsha Narayana Dasa (PVR Ch. 30.4",
+            "Dwadasavargeeya Bala",
+            "Muntha &amp; Annual Theme",
+        ):
+            self.assertIn(token, html_out, f"Missing v2.22.0 full-detail UI token: {token}")
+
+        # 3. Verify full untruncated classical_text_report includes new sections
+        cr = self.chart_dishant.classical_text_report("all")
+        for marker in ("Planetary Aspects", "Lagna Argala", "Upagraha Ch. 25", "Sudarshana (Ch.74)", "Ch. 9 Vastu Rooms", "12-House Activators"):
+            self.assertIn(marker, cr)
+
+
+
+    # --- v2.23.0 Cross-Book Conflict Resolution Toggles & Nabhasa Exclusion Tests ---
+
+    def test_v2230_cross_book_conflict_toggles_kalavela_ashtottari_latta_and_nabhasa(self):
+        import os, subprocess, sys
+        from vedic_astro.dasas import compute_ashtottari_dasa
+        from vedic_astro.transits import compute_latta
+        from vedic_astro.yogas import detect_all_yogas
+        from web_app import render_html_report
+
+        # 1. kalavela_school=('standard'|'bphs_equated'|'pvr')
+        c_std = VedicHoroscope.from_default()
+        c_eq = VedicHoroscope(
+            birth_dt=c_std.birth_dt, tz_offset=c_std.tz_offset, latitude=c_std.latitude, longitude=c_std.longitude,
+            name="Eq", kalavela_school="bphs_equated",
+        )
+        c_pvr = VedicHoroscope(
+            birth_dt=c_std.birth_dt, tz_offset=c_std.tz_offset, latitude=c_std.latitude, longitude=c_std.longitude,
+            name="PVR", kalavela_school="pvr",
+        )
+        self.assertAlmostEqual(c_eq.kalavelas["Gulika"]["longitude"], c_eq.kalavelas["Mandi"]["longitude"], places=6)
+        self.assertAlmostEqual(c_pvr.kalavelas["Mandi"]["longitude"], c_std.kalavelas["Gulika"]["longitude"], places=6)
+        self.assertAlmostEqual(c_pvr.kalavelas["Gulika"]["longitude"], c_std.kalavelas["Mandi"]["longitude"], places=6)
+
+        # 2. ashtottari_mode=('27_star'|'28_abhijit') at Moon inside Abhijit (278°00' Cp)
+        bt = datetime.datetime(2000, 1, 1, 12, 0)
+        a27 = compute_ashtottari_dasa(bt, 278.0, ashtottari_mode="27_star")
+        a28 = compute_ashtottari_dasa(bt, 278.0, ashtottari_mode="28_abhijit")
+        self.assertEqual(a27["mahadasas"][0]["lord"], "Saturn")
+        self.assertEqual(a28["mahadasas"][0]["lord"], "Saturn")
+        self.assertEqual(a28["mode"], "28_abhijit")
+        self.assertGreater(a28["birth_balance_years"], a27["birth_balance_years"])
+
+        # 3. rahu_latta_offset=(8|9) — PVR Ex. 113 Rahu in Hasta (165°) -> 9th back = Mrigashira, 8th back = Ardra
+        pl_h = {p: dict(v) for p, v in c_std.planets.items()}
+        pl_h["Rahu"]["longitude"] = 165.0
+        lat8 = {x["planet"]: x["latta_nakshatra"] for x in compute_latta(pl_h, 5.0, rahu_latta_offset=8)}
+        lat9 = {x["planet"]: x["latta_nakshatra"] for x in compute_latta(pl_h, 5.0, rahu_latta_offset=9)}
+        self.assertEqual(lat8["Rahu"], "Ardra")
+        self.assertEqual(lat9["Rahu"], "Mrigashira")
+
+        # 4. 4-classic Sankhya Nabhasa exclusion note when all 7 planets occupy Movable signs (Rajju Asraya)
+        pl_raj = {p: dict(v) for p, v in c_std.planets.items()}
+        for idx_p, p in enumerate(["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]):
+            ms = [0, 3, 6, 9][idx_p % 4]
+            pl_raj[p]["sign_index"] = ms; pl_raj[p]["longitude"] = ms * 30.0 + 10.0
+        y_raj = detect_all_yogas(0, pl_raj)
+        ked = [y for y in y_raj if y["name"] == "Kedara Yoga"]
+        self.assertTrue(ked and "superseded by earlier Nabhasa Yoga: Rajju" in ked[0]["description"], ked)
+
+        # 5. Web UI renders all 3 school dropdowns & Cross-Book Consensus reference table + CLI flags execute cleanly
+        html_ui = render_html_report(c_std, embed_form=True)
+        for tok in ('name="kalavelaSchool"', 'name="ashtottariMode"', 'name="rahuLatta"', 'Cross-Book Classical Consensus'):
+            self.assertIn(tok, html_ui)
+        cli_run = subprocess.run(
+            [sys.executable, "cli.py", "--default", "--kalavela-school", "bphs_equated", "--ashtottari-mode", "28_abhijit", "--rahu-latta", "9"],
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("VEDIC HOROSCOPE REPORT", cli_run.stdout)
 
 
 if __name__ == "__main__":

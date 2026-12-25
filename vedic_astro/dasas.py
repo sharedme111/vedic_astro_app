@@ -362,23 +362,41 @@ def compute_ashtottari_dasa(
     moon_lon: float,
     year_days: float = 365.2425,
     applicability: dict = None,
+    ashtottari_mode: str = "27_star",
 ) -> dict:
     """
     Compute full 108-year Ashtottari Mahadasa & Antardasa timeline from birth
     (BPHS Vol. 2 Ch. 46 & P.V.R. Narasimha Rao Ch. 17 Table 39).
     """
+    amode = (ashtottari_mode or "27_star").strip().lower()
     ardra_start = 66.0 + 2.0 / 3.0  # 66°40'
     offset_from_ardra = norm360(moon_lon - ardra_start)
 
-    acc = 0.0
-    start_idx = 0
-    traversed_frac = 0.0
-    for idx, (lord, yrs, span) in enumerate(ASHTOTTARI_ORDER):
-        if offset_from_ardra < acc + span or idx == len(ASHTOTTARI_ORDER) - 1:
-            start_idx = idx
-            traversed_frac = max(0.0, min(1.0 - 1e-12, (offset_from_ardra - acc) / span))
-            break
-        acc += span
+    if amode == "28_abhijit" and (253.3333333 <= norm360(moon_lon) < 293.3333333):
+        # BPHS Vol. 2 Ch. 46 Note p. 514 & Jataka Parijata 28-star Abhijit scheme (4/3/4/3/4/3/4/3 = 28 stars):
+        # Saturn's 4-star segment [253°20'–293°20'] splits equally by star across P.Ashadha (1/4), U.Ashadha 3 padas (1/4),
+        # Abhijit [276°40'–280°53'20"] (1/4), and Shravana remainder [280°53'20"–293°20'] (1/4).
+        start_idx = 4  # Saturn
+        ml = norm360(moon_lon)
+        if ml < 266.6666667:
+            traversed_frac = ((ml - 253.3333333) / 13.3333333) * 0.25
+        elif ml < 276.6666667:
+            traversed_frac = 0.25 + ((ml - 266.6666667) / 10.0) * 0.25
+        elif ml < 280.8888889:
+            traversed_frac = 0.50 + ((ml - 276.6666667) / 4.2222222) * 0.25
+        else:
+            traversed_frac = 0.75 + ((ml - 280.8888889) / 12.4444444) * 0.25
+        traversed_frac = max(0.0, min(1.0 - 1e-12, traversed_frac))
+    else:
+        acc = 0.0
+        start_idx = 0
+        traversed_frac = 0.0
+        for idx, (lord, yrs, span) in enumerate(ASHTOTTARI_ORDER):
+            if offset_from_ardra < acc + span or idx == len(ASHTOTTARI_ORDER) - 1:
+                start_idx = idx
+                traversed_frac = max(0.0, min(1.0 - 1e-12, (offset_from_ardra - acc) / span))
+                break
+            acc += span
 
     first_lord, first_yrs, _ = ASHTOTTARI_ORDER[start_idx]
     balance_years = first_yrs * (1.0 - traversed_frac)
@@ -433,6 +451,7 @@ def compute_ashtottari_dasa(
 
     return {
         "system": "Ashtottari Dasa (108 years)",
+        "mode": amode,
         "birth_balance_lord": first_lord,
         "birth_balance_years": round(balance_years, 4),
         "span_start": birth_dt.strftime("%Y-%m-%d"),
