@@ -209,12 +209,21 @@ def compute_argala(target_sign: int, planets: dict) -> dict:
                 else ("Balanced" if (a_planets and net == 0)
                       else ("Obstructed" if a_planets else "None"))
             )
+        # BPHS Ch. 31 v.8: 1 planet = Limited, 2 = Medium, 3+ = Excellent
+        n_arg = len(a_planets)
+        arg_tier = "None" if n_arg == 0 else ("Limited (1 planet)" if n_arg == 1 else ("Medium (2 planets)" if n_arg == 2 else f"Excellent ({n_arg} planets)"))
+        # BPHS Ch. 31 v.10: Quarter-sign obstruction (Q1<->Q4, Q2<->Q3)
+        a_qs = {min(4, int(planets[p].get("degree_in_sign", 0.0) // 7.5) + 1) for p in a_planets}
+        v_qs = {min(4, int(planets[p].get("degree_in_sign", 0.0) // 7.5) + 1) for p in v_planets}
+        q_obstructed = bool(((1 in a_qs and 4 in v_qs) or (4 in a_qs and 1 in v_qs) or (2 in a_qs and 3 in v_qs) or (3 in a_qs and 2 in v_qs)))
         res[label] = {
             "argala_sign": SIGNS[a_sign],
             "virodha_sign": SIGNS[v_sign],
             "argala": a_planets,
             "virodha": v_planets,
             "status": status,
+            "argala_strength_tier": arg_tier,
+            "quarter_obstruction_bphs31_v10": q_obstructed,
         }
     return res
 
@@ -770,4 +779,93 @@ def compute_lajjitadi_avasthas(asc_sign: int, planets: dict) -> dict:
         if p != "Sun" and ("Sun" in companions) and any(q in nat_mals or q in NATURAL_ENEMIES.get(p, set()) for q in companions + aspectors if q != "Sun"):
             states.append("Kshobhita (Agitated)")
         out[p] = states if states else ["Sama (Balanced)"]
+    return out
+
+# Constituent Shadbala Minimums (BPHS Vol. 1 Ch. 27 v.34-36, pp. 287-288)
+# Note: Book states Cheshta minimums 112/100/67V even though max Cheshta Bala is 60V (flagged in book_audit_conflicts.csv).
+BPHS_CONSTITUENT_SHADBALA_MIN = {
+    "Sun":     {"group": "A", "sthana": 165.0, "dig": 35.0, "kala": 50.0, "chesta_book": 112.0, "ayana": 30.0},
+    "Jupiter": {"group": "A", "sthana": 165.0, "dig": 35.0, "kala": 50.0, "chesta_book": 112.0, "ayana": 30.0},
+    "Mercury": {"group": "A", "sthana": 165.0, "dig": 35.0, "kala": 50.0, "chesta_book": 112.0, "ayana": 30.0},
+    "Moon":    {"group": "B", "sthana": 133.0, "dig": 50.0, "kala": 30.0, "chesta_book": 100.0, "ayana": 40.0},
+    "Venus":   {"group": "B", "sthana": 133.0, "dig": 50.0, "kala": 30.0, "chesta_book": 100.0, "ayana": 40.0},
+    "Mars":    {"group": "C", "sthana": 96.0,  "dig": 30.0, "kala": 40.0, "chesta_book": 67.0,  "ayana": 20.0},
+    "Saturn":  {"group": "C", "sthana": 96.0,  "dig": 30.0, "kala": 40.0, "chesta_book": 67.0,  "ayana": 20.0},
+}
+
+
+def evaluate_shadbala_constituents_bphs27(shadbala: dict) -> dict:
+    """Check each planet against BPHS Vol. 1 Ch. 27 v.34-36 constituent Virupa minimums."""
+    out = {}
+    for p in PLANETS_7:
+        sb = shadbala[p]
+        req = BPHS_CONSTITUENT_SHADBALA_MIN[p]
+        ayana_v = sb.get("kala_breakdown", {}).get("ayana", 0.0)
+        kala_ex_ayana = round(sb["kala_bala"] - ayana_v, 2)
+        out[p] = {
+            "group": req["group"],
+            "meets_sthana": sb["sthana_bala"] >= req["sthana"],
+            "meets_dig": sb["dig_bala"] >= req["dig"],
+            "meets_kala_ex_ayana": kala_ex_ayana >= req["kala"],
+            "meets_ayana": ayana_v >= req["ayana"],
+            "chesta_book_threshold_note": f"Book states {req['chesta_book']}V (exceeds 60V max — classical anomaly logged).",
+            "source": "BPHS Vol. 1 Ch. 27 v.34-36",
+        }
+    return out
+
+
+def compute_saptavargaja_subhanka_bphs28(vargas: dict, planets: dict) -> dict:
+    """
+    Saptavargaja Subhanka & Asubhanka Pankthis (BPHS Vol. 1 Ch. 28 v.7-10, pp. 290):
+      - Rasi (D-1) Subhanka out of 60: Exalted=60, Moolatrikona=45, Own=30,
+        Great Friend=22, Friend=15, Neutral=8, Enemy=4, Great Enemy=2, Debilitated=0.
+      - Other 6 Vargas (D-2, D-3, D-7, D-9, D-12, D-30): halved (out of 30 each).
+      - Asubhanka = (60 - Subhanka) in D-1, (30 - Subhanka) in the other 6 Vargas.
+      - First 5 ranks = Auspicious, 6th (Neutral) = Equal, last 3 = Inauspicious (v.10).
+    """
+    sapt_keys = ("D-1", "D-2", "D-3", "D-7", "D-9", "D-12", "D-30")
+    out = {}
+    for p in PLANETS_7:
+        subha_tot = 0.0
+        asubha_tot = 0.0
+        by_varga = {}
+        for vk in sapt_keys:
+            vs = vargas[vk]["planets"][p]
+            if vk == "D-1":
+                dig = planet_dignity(p, planets)
+                if "Exalted" in dig:       pts = 60.0
+                elif "Moolatrikona" in dig: pts = 45.0
+                elif "Own Sign" in dig:    pts = 30.0
+                elif "Great Friend" in dig: pts = 22.0
+                elif "Friend" in dig:      pts = 15.0
+                elif "Neutral" in dig:     pts = 8.0
+                elif "Great Enemy" in dig: pts = 2.0
+                elif "Enemy" in dig:       pts = 4.0
+                else:                      pts = 0.0  # Debilitated
+                max_v = 60.0
+            else:
+                lord = SIGN_LORDS[vs]
+                if PLANET_EXALTATION[p][0] == vs:       raw = 60.0
+                elif PLANET_DEBILITATION[p][0] == vs:   raw = 0.0
+                elif vs in PLANET_OWN_SIGNS.get(p, []): raw = 30.0
+                else:
+                    cr = compound_relationship(p, lord, planets)
+                    raw = {"Great Friend (Adhimitra)": 22.0, "Friend (Mitra)": 15.0,
+                           "Neutral (Sama)": 8.0, "Enemy (Satru)": 4.0, "Great Enemy (Adhisatru)": 2.0}.get(cr, 8.0)
+                pts = raw / 2.0
+                max_v = 30.0
+            asub = max_v - pts
+            subha_tot += pts
+            asubha_tot += asub
+            by_varga[vk] = {"subhanka": pts, "asubhanka": asub}
+        rasi_s = by_varga["D-1"]["subhanka"]
+        cls_v10 = "Auspicious" if rasi_s >= 15.0 else ("Equal" if rasi_s == 8.0 else "Inauspicious")
+        out[p] = {
+            "rasi_class_v10": cls_v10,
+            "total_subhanka": round(subha_tot, 2),
+            "total_asubhanka": round(asubha_tot, 2),
+            "max_possible": 240.0,
+            "by_varga": by_varga,
+            "source": "BPHS Vol. 1 Ch. 28 v.7-10",
+        }
     return out

@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.6.0")
+        self.assertEqual(__version__, "2.7.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.6.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.7.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.6.0")
+                self.assertEqual(health["version"], "2.7.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.6.0", body)
+                self.assertIn("v2.7.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.6.0", body)
+                self.assertIn("v2.7.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.6.0", body)
+                self.assertIn("v2.7.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1851,6 +1851,78 @@ class TestVedicAstroApp(unittest.TestCase):
         # Dishant H8 has Own-sign Venus (8th lord) in H8, H12 has Saturn/etc.
         self.assertIn("Sun", bhe["hemisphere_manifestness"]["visible_explicit"])
         self.assertIn("Moon", bhe["hemisphere_manifestness"]["invisible_secret"])
+
+
+
+    # --- v2.7.0 BPHS Vol. 1 (Ch. 24-33) Audit & Worked-Example Verification Tests ---
+
+    def test_v270_bphs_vol1_ch24_33_rules_and_standard_nativity_examples(self):
+        from vedic_astro.constants import BPHS_STHIRA_KARAKAS, BPHS_BHAVA_KARAKAS
+        from vedic_astro.ephemeris import BPHS_MOTION_VIRUPAS, classify_planetary_motion
+        from vedic_astro.bphs_jaimini_strengths import (
+            compute_graha_arudhas_bphs29,
+            detect_paraspara_yogakarakas_bphs32,
+        )
+
+        # 1. Ch. 24 v.145-148: dual-lordship & yield tiers on Dishant
+        ble = self.chart_dishant.bhava_lord_effects
+        self.assertEqual(len(ble), 12)
+        self.assertIn("bphs_yield_tier", ble[0])
+        self.assertIn("Dual-lordship", ble[0]["dual_lordship_note"])  # Jupiter rules H1 & H10
+
+        # 2. Ch. 25: all 7 non-luminous points (Dhooma..Gulika + Pranapada) evaluated with v.86 dispositor note
+        u25 = self.chart_dishant.upagraha_effects_bphs25
+        self.assertEqual([x["point"] for x in u25], ["Dhooma", "Vyatipata", "Parivesha", "Indrachapa", "Upaketu", "Gulika", "Pranapada"])
+        self.assertTrue(all("v.86-87" in x["v86_caveat"] for x in u25))
+
+        # 3. Ch. 27 v.21-23 motion Virupas & v.34-36 constituent Shadbala check
+        self.assertEqual(BPHS_MOTION_VIRUPAS["Vakra"], 60.0)
+        self.assertEqual(BPHS_MOTION_VIRUPAS["Chara"], 45.0)
+        self.assertEqual(BPHS_MOTION_VIRUPAS["Sama"], 7.5)
+        self.assertEqual(classify_planetary_motion("Saturn", -0.04, 17.0, True)["bphs_motion_virupas"], 60.0)
+        self.assertEqual(self.chart_dishant.shadbala_constituents_bphs27["Sun"]["group"], "A")
+        self.assertEqual(self.chart_dishant.shadbala_constituents_bphs27["Moon"]["group"], "B")
+        self.assertEqual(self.chart_dishant.shadbala_constituents_bphs27["Saturn"]["group"], "C")
+
+        # 4. Ch. 28 v.7-10 Saptavargaja Subhanka & Asubhanka (Mars Exalted in D-1 -> 60/60 Auspicious; Saturn Debil -> 0/60 Inauspicious)
+        sub28 = self.chart_dishant.saptavargaja_subhanka_bphs28
+        self.assertEqual(sub28["Mars"]["by_varga"]["D-1"]["subhanka"], 60.0)
+        self.assertEqual(sub28["Mars"]["rasi_class_v10"], "Auspicious")
+        self.assertEqual(sub28["Saturn"]["by_varga"]["D-1"]["subhanka"], 0.0)
+        self.assertEqual(sub28["Saturn"]["rasi_class_v10"], "Inauspicious")
+        self.assertAlmostEqual(sub28["Mars"]["total_subhanka"] + sub28["Mars"]["total_asubhanka"], 240.0, places=2)
+
+        # 5. Ch. 29 v.6-7 Graha Arudha worked example (p. 297: Sun in Capricorn=9 -> Leo=4 -> Pisces=11!)
+        pl_ex29 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_ex29["Sun"]["sign_index"] = 9
+        ga_ex = compute_graha_arudhas_bphs29(pl_ex29)
+        self.assertEqual(ga_ex["Sun"]["graha_arudha_sign"], "Pisces")
+
+        # 6. Ch. 29 & 30 AL/UL findings + Ch. 31 v.8/v.10 Argala strength tier & quarter obstruction
+        au = self.chart_dishant.arudha_upapada_bphs29_30
+        self.assertIn("al_findings", au)
+        self.assertIn("ul_findings", au)
+        dhana_arg = self.chart_dishant.lagna_argala["Dhana Argala (2nd/12th)"]
+        self.assertIn("argala_strength_tier", dhana_arg)
+        self.assertIn("quarter_obstruction_bphs31_v10", dhana_arg)
+
+        # 7. Ch. 32 Sthira/Bhava Karakas & Paraspara Yogakarakas (Chart 1 p. 322: Scorpio Asc=7, Sun in Leo=4 H10, Saturn in Aq=10 H4 -> Supreme!)
+        self.assertEqual(len(BPHS_BHAVA_KARAKAS), 12)
+        self.assertEqual(BPHS_BHAVA_KARAKAS[10], "Mercury")
+        self.assertIn("Father", BPHS_STHIRA_KARAKAS)
+        pl_py = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_py["Sun"]["sign_index"] = 4; pl_py["Sun"]["degree_in_sign"] = 10.0     # Own/MT Leo (H10 for Scorpio=7)
+        pl_py["Saturn"]["sign_index"] = 10; pl_py["Saturn"]["degree_in_sign"] = 10.0  # Own/MT Aquarius (H4 for Scorpio=7)
+        py_pairs = detect_paraspara_yogakarakas_bphs32(7, pl_py)
+        su_sa = [x for x in py_pairs if set(x["planets"]) == {"Sun", "Saturn"}]
+        self.assertEqual(len(su_sa), 1)
+        self.assertIn("Supreme", su_sa[0]["tier"])
+
+        # 8. Ch. 33 Full Karakamsa analysis on Dishant (AK=Mars -> D-9 Cancer)
+        kk33 = self.chart_dishant.karakamsa_bphs33
+        self.assertEqual(kk33["karakamsa_sign"], "Cancer")
+        self.assertGreaterEqual(len(kk33["findings"]), 2)
+        self.assertIn("jaimini_kemadruma", kk33)
 
 
 if __name__ == "__main__":

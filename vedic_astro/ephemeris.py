@@ -635,6 +635,13 @@ _MEAN_DAILY_SPEED = {
 }
 
 
+# Exact BPHS Vol. 1 Ch. 27 v.21-23 (pp. 284-285) Virupa allotments for the 8 planetary motions
+BPHS_MOTION_VIRUPAS = {
+    "Vakra": 60.0, "Anuvakra": 30.0, "Vikala": 15.0, "Manda": 30.0,
+    "Mandatara": 15.0, "Sama": 7.5, "Chara": 45.0, "Atichara": 30.0,
+}
+
+
 def classify_planetary_motion(planet: str, speed: float, degree_in_sign: float, retrograde: bool = None) -> dict:
     """
     Classify planetary motion into the 8 classical BPHS Ch. 27 Gati (Cheshta) states:
@@ -651,21 +658,21 @@ def classify_planetary_motion(planet: str, speed: float, degree_in_sign: float, 
             st, lbl = "Manda", "Manda (Slow Direct)"
         else:
             st, lbl = "Sama", "Sama (Mean Direct)"
-        return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5)}
+        return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": BPHS_MOTION_VIRUPAS.get(st, 7.5)}
 
     if planet in ("Rahu", "Ketu"):
         if is_ret:
-            return {"state": "Vakra", "label": "Vakra (Retrograde Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5)}
-        return {"state": "Sama", "label": "Direct (True Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5)}
+            return {"state": "Vakra", "label": "Vakra (Retrograde Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": None}
+        return {"state": "Sama", "label": "Direct (True Node)", "is_stationary": abs(speed) < 0.002, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": None}
 
     avg = _MEAN_DAILY_SPEED.get(planet, 0.5)
     # Near-stationary band (Stambha / Vikala): |speed| <= 6% of mean daily motion
     if abs(speed) <= 0.06 * avg:
-        return {"state": "Vikala", "label": "Vikala / Stambha (Stationary)", "is_stationary": True, "speed_deg_day": round(speed, 5)}
+        return {"state": "Vikala", "label": "Vikala / Stambha (Stationary)", "is_stationary": True, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": 15.0}
     if is_ret or speed < 0.0:
         if degree_in_sign < 3.0:
-            return {"state": "Anuvakra", "label": "Anuvakra (Retro Near Border)", "is_stationary": False, "speed_deg_day": round(speed, 5)}
-        return {"state": "Vakra", "label": "Vakra (Retrograde)", "is_stationary": False, "speed_deg_day": round(speed, 5)}
+            return {"state": "Anuvakra", "label": "Anuvakra (Retro Near Border)", "is_stationary": False, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": 30.0}
+        return {"state": "Vakra", "label": "Vakra (Retrograde)", "is_stationary": False, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": 60.0}
     ratio = speed / avg
     if ratio < 0.50:
         st, lbl = "Mandatara", "Mandatara (Very Slow)"
@@ -677,7 +684,7 @@ def classify_planetary_motion(planet: str, speed: float, degree_in_sign: float, 
         st, lbl = "Chara", "Chara (Fast)"
     else:
         st, lbl = "Atichara", "Atichara (Very Fast)"
-    return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5)}
+    return {"state": st, "label": lbl, "is_stationary": False, "speed_deg_day": round(speed, 5), "bphs_motion_virupas": BPHS_MOTION_VIRUPAS.get(st, 7.5)}
 
 
 # ---------------------------------------------------------------------------

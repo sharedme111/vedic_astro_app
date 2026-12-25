@@ -472,3 +472,22 @@ BPHS_HOUSE_SIGNIFICATIONS = {
     11: ("Laabha",  "All articles, son's wife, income, prosperity, quadrupeds"),
     12: ("Vyaya",   "Expenses, history of enemies, one's own death"),
 }
+
+
+# Constant / Sthira Significators (BPHS Vol. 1 Ch. 32 v.18-21, pp. 319-320)
+BPHS_STHIRA_KARAKAS = {
+    "Father": ("Sun", "Venus", "Stronger of Sun and Venus indicates father"),
+    "Mother": ("Moon", "Mars", "Stronger of Moon and Mars indicates mother"),
+    "Siblings_InLaws": ("Mars", None, "Sister, brother-in-law, younger brother and mother"),
+    "Maternal_Relatives": ("Mercury", None, "Maternal relatives"),
+    "Paternal_Grandfather": ("Jupiter", None, "Paternal grandfather"),
+    "Husband": ("Venus", None, "Husband / spouse"),
+    "Sons": ("Saturn", None, "Sons (per Ch. 32 v.20; also Jupiter per v.23)"),
+    "Extended_Family": ("Ketu", None, "Wife, father, mother, parents-in-law, maternal grandfather"),
+}
+
+# Primary Significator of Each Bhava 1-12 (BPHS Vol. 1 Ch. 32 v.34, pp. 324-325)
+BPHS_BHAVA_KARAKAS = {
+    1: "Sun", 2: "Jupiter", 3: "Mars", 4: "Moon", 5: "Jupiter", 6: "Mars",
+    7: "Venus", 8: "Saturn", 9: "Jupiter", 10: "Mercury", 11: "Jupiter", 12: "Saturn",
+}

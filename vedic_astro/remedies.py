@@ -90,6 +90,17 @@ def compute_bhava_lord_effects(asc_sign: int, planets: dict, shadbala: dict) -> 
         else:
             mod = f"Balanced {lord} ({dig}, {sb_r:.2f}x Shadbala) yields steady results."
 
+        # BPHS Vol. 1 Ch. 24 v.145-148: strength yield tier (Full/Half/Quarter) & dual-lordship resolution
+        owned_houses = [hn for hn in range(1, 13) if SIGN_LORDS[(asc_sign + hn - 1) % 12] == lord]
+        yield_tier = (
+            "Full (100%)" if (sb_r >= 1.15 or "Exalted" in dig or "Own" in dig)
+            else ("Half (50%)" if sb_r >= 0.85 else "Quarter (25%)")
+        )
+        dual_note = (
+            f"Dual-lordship ({', '.join(f'H{x}' for x in owned_houses)}): synthesize both lordships; contrary results cancel and defer to Karaka/dispositor, while distinct spheres both manifest (BPHS Ch. 24 v.145-146)."
+            if len(owned_houses) > 1 else
+            "Single-sign luminary lordship: house-lord result applies directly subject to overall chart strength (BPHS Ch. 24 v.145)."
+        )
         out.append({
             "source_house": h,
             "source_sign": SIGNS[h_sign],
@@ -98,6 +109,8 @@ def compute_bhava_lord_effects(asc_sign: int, planets: dict, shadbala: dict) -> 
             "placed_sign": target_s,
             "dignity": dig,
             "quality": quality,
+            "bphs_yield_tier": yield_tier,
+            "dual_lordship_note": dual_note,
             "reading": f"House {h} lord ({lord}) in House {target_h} ({target_s}): {note} {mod}",
         })
     return out

@@ -22,6 +22,7 @@ from .strengths import (
     planet_dignity, dignity_effect_ratio, check_combustion, compute_aspects_summary,
     compute_argala, compute_shadbala, compute_avasthas, detect_planetary_wars,
     compute_ishta_kashta, compute_vaiseshikamsa, compute_lajjitadi_avasthas,
+    evaluate_shadbala_constituents_bphs27, compute_saptavargaja_subhanka_bphs28,
 )
 from .bhava import compute_bhava_chalit, compute_bhava_bala
 from .ashtakavarga import compute_ashtakavarga
@@ -42,6 +43,13 @@ from .bphs_houses import (
     compute_drekkana_body_marks_bphs12,
     evaluate_houses_1_to_12_bphs,
 )
+from .bphs_jaimini_strengths import (
+    evaluate_upagrahas_and_pranapada_bphs25,
+    compute_graha_arudhas_bphs29,
+    evaluate_arudha_and_upapada_bphs29_30,
+    detect_paraspara_yogakarakas_bphs32,
+    evaluate_karakamsa_bphs33,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -55,7 +63,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.6.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.7.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -358,6 +366,19 @@ class VedicHoroscope:
             self.asc_sign, self.ascendant["longitude"], self.planets,
             vargas=self.vargas, shadbala=self.shadbala, vaiseshikamsa=self.vaiseshikamsa,
         )
+        self.upagraha_effects_bphs25 = evaluate_upagrahas_and_pranapada_bphs25(
+            self.asc_sign, self.upagrahas, self.kalavelas, self.special_lagnas, self.planets,
+        )
+        self.shadbala_constituents_bphs27 = evaluate_shadbala_constituents_bphs27(self.shadbala)
+        self.saptavargaja_subhanka_bphs28 = compute_saptavargaja_subhanka_bphs28(self.vargas, self.planets)
+        self.graha_arudhas_bphs29 = compute_graha_arudhas_bphs29(self.planets)
+        self.arudha_upapada_bphs29_30 = evaluate_arudha_and_upapada_bphs29_30(
+            self.asc_sign, self.planets, self.arudha_padas, vargas=self.vargas,
+        )
+        self.paraspara_yogakarakas_bphs32 = detect_paraspara_yogakarakas_bphs32(self.asc_sign, self.planets)
+        self.karakamsa_bphs33 = evaluate_karakamsa_bphs33(
+            self.chara_karakas, self.vargas, self.planets, arudha_padas=self.arudha_padas,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -483,6 +504,13 @@ class VedicHoroscope:
             "bhava_prosperity_bphs11": self.bhava_prosperity_bphs11,
             "drekkana_body_marks": self.drekkana_body_marks,
             "bphs_house_effects": self.bphs_house_effects,
+            "upagraha_effects_bphs25": self.upagraha_effects_bphs25,
+            "shadbala_constituents_bphs27": self.shadbala_constituents_bphs27,
+            "saptavargaja_subhanka_bphs28": self.saptavargaja_subhanka_bphs28,
+            "graha_arudhas_bphs29": self.graha_arudhas_bphs29,
+            "arudha_upapada_bphs29_30": self.arudha_upapada_bphs29_30,
+            "paraspara_yogakarakas_bphs32": self.paraspara_yogakarakas_bphs32,
+            "karakamsa_bphs33": self.karakamsa_bphs33,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
