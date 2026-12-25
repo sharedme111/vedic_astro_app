@@ -85,6 +85,13 @@ TOOLTIPS = {
     "arohini_pd20": "Arohini & Avarohini Dasas (Phaladeepika Ch. 20 v.56): Planets moving from deep debilitation toward exaltation give ascending (Arohini) progress; planets moving away from exaltation give descending (Avarohini) Dasas.",
     "saptashalaka_pd26": "Saptashalaka Chakra & Decanate Transits (Phaladeepika Ch. 26): 28-star orthogonal Vedha pairs and exact sign-decanate activation windows (Sun/Mars 0–10°, Jup/Ven 10–20°, Moon/Sat 20–30°).",
     "pravrajya_pd27": "Pravrajya / Asceticism Yogas (Phaladeepika Ch. 27): Classical renunciation signatures (4+ planets in one sign led by strongest graha, Saturn-aspected Moon dispositor, etc.).",
+    "satyacharya_amsayurdaya": "Satyacharya Amsayurdaya (Brihat Jataka Ch. 7): Longevity from planetary Navamsas mod 12 (trebled if exalted/retrograde, doubled if own/Vargottama/own-D9/own-D3, max single multiplier, no Krurodaya Harana).",
+    "varahamihira_dasa": "Varahamihira Ayurdaya Dasa (Brihat Jataka Ch. 8): Starts from strongest of Lagna/Sun/Moon then Kendras->Panapharas->Apoklimas with exact 1 : 1/2 : 1/3 : 1/7 : 1/4 Antardasa shares.",
+    "drekkana_swarupa_bj27": "36 Drekkana Swarupas (Brihat Jataka Ch. 27): Varahamihira's 36 iconic decanate images (armed, serpent, quadruped, bird, fetters, fire) used for Lagna nature, Yatra & Prashna.",
+    "nashta_jataka_bj26": "Varahamihira Nashta Jataka (Brihat Jataka Ch. 26): Reconstructs unknown birth Ayana, Jupiter sign, Ritu, Tithi, Nakshatra & Lagna via Prasna Lagna and Rasi/Graha Gunakara multipliers.",
+    "indu_lagna_raman": "Indu Lagna / Special Dhana Lagna (B.V. Raman HTJ Vol. 1 Ch. 5): Sums Kalas of 9th lords from Lagna & Moon mod 12 counted from Moon; benefics/Kendras from Indu Lagna time wealth.",
+    "nakshatra_parivartana": "Subtle Nakshatra Parivartana (B.V. Raman HTJ Vol. 1 Ch. 6): Two planets occupying each other's lunar mansions (e.g., Jupiter in Pushya & Saturn in Vishakha) form a subtle wealth/fortune exchange.",
+    "house_timing_5factor": "5-Factor House Timing Map (B.V. Raman HTJ Vol. 1 Ch. 4–9): Identifies exact Dasa/Bhukti planets activating a house via lord, occupants, house aspects, lord aspects, lord conjunctions, Chandra-lord & Karaka.",
 }
 
 
@@ -334,6 +341,10 @@ GLOSSARY = [
     {"term": "Beeja & Kshetra Sphuta (Santhana Tithi)", "category": "Special Points", "meaning": "Progeny vitality longitudes (Sun+Venus+Jupiter for male; Moon+Mars+Jupiter for female) and 5*(Moon-Sun) Santhana Tithi with Chidra Tithi remedies.", "source": "Phaladeepika Ch. 12"},
     {"term": "Arohini / Avarohini Dasas & Ch. 24 AV Formulas", "category": "Dasas", "meaning": "Ascending vs. descending Dasa strength, 4th-Sat/5th-Mars-Rahu/6th-Jup sequence cautions, SAV prosperity ratio (H11>H10, H12<H11, H1>H12), and Ashtakavarga Ayurdaya.", "source": "Phaladeepika Ch. 20 & 24"},
     {"term": "Saptashalaka Chakra & Pravrajya Yogas", "category": "Yogas", "meaning": "28-star Saptashalaka orthogonal Vedha pairs, transit decanate windows, and Mantreswara's 7-planet renunciation/asceticism orders.", "source": "Phaladeepika Ch. 26 & 27"},
+    {"term": "Satyacharya Amsayurdaya & Varahamihira Dasa", "category": "Dasas", "meaning": "Navamsa-based longevity (max single 3x/2x multiplier) and Ayurdaya Dasa with 1:1/2:1/3:1/7:1/4 Antardasa house ratios.", "source": "Brihat Jataka Ch. 7 & 8"},
+    {"term": "36 Drekkana Swarupas & SAV Vastu Directions", "category": "Special Points", "meaning": "All 36 Varahamihira decanate images, 3-section life SAV sums (Pi-Ge / Cn-Li / Sc-Aq), and max-trikona BAV room directions.", "source": "Brihat Jataka Ch. 9 & 27"},
+    {"term": "Indu Lagna Wealth & Nakshatra Parivartana", "category": "Yogas", "meaning": "Special Dhana Lagna wealth grading (9th-lord Kalas from Lagna & Moon) and subtle constellation-lord exchange between two planets.", "source": "B.V. Raman HTJ Vol. 1 Ch. 5-6"},
+    {"term": "3-Tier Marakas & 5-Factor House Timing", "category": "Dasas", "meaning": "Dr. B.V. Raman's Primary/Secondary/Tertiary Maraka ranking and 5-factor house-activation Dasa/Bhukti selector plus Ayurvedic Tridosha screening.", "source": "B.V. Raman HTJ Vol. 1 Ch. 3-9"},
 ]
 
 

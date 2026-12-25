@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.17.0")
+        self.assertEqual(__version__, "2.19.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.17.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.19.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.17.0")
+                self.assertEqual(health["version"], "2.19.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.17.0", body)
+                self.assertIn("v2.19.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.17.0", body)
+                self.assertIn("v2.19.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.17.0", body)
+                self.assertIn("v2.19.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2641,6 +2641,121 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("arohini_pd20", TOOLTIPS)
         self.assertIn("saptashalaka_pd26", TOOLTIPS)
         self.assertIn("pravrajya_pd27", TOOLTIPS)
+
+
+
+    # --- v2.18.0 Book 5 Varahamihira's Brihat Jataka (Ch. 1-28) Worked Examples & Rules Tests ---
+
+    def test_v2180_brihat_jataka_ch1_28_ayurdaya_dasa_nashta_jataka_and_36_drekkanas(self):
+        from vedic_astro.brihat_jataka import (
+            compute_ayurdaya_systems_bj7,
+            compute_varahamihira_dasa_bj8,
+            reconstruct_lost_horoscope_bj26,
+            get_drekkana_swarupa_bj27,
+            DREKKANA_SWARUPAS_BJ27,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 7 v.6 Maximum-Life Worked Example (pp. 64-65): Pisces end rising, all exalted except Merc 0°25' Ta -> 120y 0m 5d = 120.0139y!
+        pl_max = {
+            "Sun":     {"sign_index": 0,  "longitude": 10.0,            "retrograde": False},
+            "Moon":    {"sign_index": 1,  "longitude": 33.0,            "retrograde": False},
+            "Mars":    {"sign_index": 9,  "longitude": 298.0,           "retrograde": False},
+            "Mercury": {"sign_index": 1,  "longitude": 30.0 + 25.0/60., "retrograde": False},
+            "Jupiter": {"sign_index": 3,  "longitude": 95.0,            "retrograde": False},
+            "Venus":   {"sign_index": 11, "longitude": 357.0,           "retrograde": False},
+            "Saturn":  {"sign_index": 6,  "longitude": 200.0,           "retrograde": False},
+        }
+        ay_max = compute_ayurdaya_systems_bj7(359.999, 11, pl_max)
+        self.assertAlmostEqual(ay_max["pindayurdaya_bj7"]["total_years_navamsa_lagna"], 120.0139, places=2)
+
+        # 2. Ch. 7 v.10 Satyacharya Amsayurdaya Worked Example (p. 69): Sun at 115°13' (6913') -> 34.565 mod 12 = 10.565y (10y 6m 23d)!
+        pl_sat = {p: dict(v) for p, v in pl_max.items()}
+        pl_sat["Sun"] = {"sign_index": 3, "longitude": 115.0 + 13.0/60.0, "retrograde": False}  # Cn (friendly, not own/exalt) in H5 from Pi
+        ay_sat = compute_ayurdaya_systems_bj7(10.0, 11, pl_sat)
+        self.assertAlmostEqual(ay_sat["satyacharya_amsayurdaya_bj7"]["by_planet"]["Sun"], 10.565, places=2)
+
+        # 3. Ch. 8 v.3-4 Antardasa Ratios (p. 79 worked example: Self 1, Same 1/2, 5/9 1/3, 4/8 1/4 -> 12:6:4:3 / 25 = 0.48, 0.24, 0.16, 0.12!)
+        pl_d8 = {
+            "Sun":     {"sign_index": 0, "longitude": 10.0, "retrograde": False},
+            "Moon":    {"sign_index": 0, "longitude": 15.0, "retrograde": False},  # Same sign as Sun (1/2)
+            "Mars":    {"sign_index": 4, "longitude": 130.0, "retrograde": False}, # 5th from Sun (1/3)
+            "Jupiter": {"sign_index": 3, "longitude": 100.0, "retrograde": False}, # 4th from Sun (1/4)
+            "Mercury": {"sign_index": 1, "longitude": 40.0, "retrograde": False},
+            "Venus":   {"sign_index": 2, "longitude": 70.0, "retrograde": False},
+            "Saturn":  {"sign_index": 5, "longitude": 160.0, "retrograde": False},
+        }
+        sb_d8 = {p: {"total_rupas": 10.0 if p == "Sun" else 5.0} for p in pl_d8}
+        vd8 = compute_varahamihira_dasa_bj8(10.0, 1, pl_d8, sb_d8, {p: 25.0 for p in list(pl_d8) + ["Lagna"]})
+        sun_md = vd8["dasas"][0]
+        self.assertEqual(sun_md["lord"], "Sun")
+        self.assertEqual([ad["years"] for ad in sun_md["antardasas"]], [12.0, 6.0, 4.0, 3.0])
+
+        # 4. Ch. 26 v.9 Worked Example (p. 222: Lagna 5s 10°20' [Virgo], Jupiter & Venus in Lagna -> sum = 9s 17°20' = 9.5778 signs!)
+        nj26 = reconstruct_lost_horoscope_bj26(
+            150.0 + 10.0 + 20.0/60.0, occupants_in_prasna_lagna=["Jupiter", "Venus"],
+            shadow_inches=4.5, querent_direction="East", persons_facing_same_dir=1,
+        )
+        self.assertAlmostEqual(nj26["gunakara_sum_signs_v9"], 9.0 + (17.0 + 20.0/60.0)/30.0, places=3)
+        self.assertEqual(nj26["ayana_v1"], "Uttarayana (Cp–Ge)")
+
+        # 5. Ch. 27 All 36 Drekkana Swarupas + Dishant integration & guidance tooltips
+        self.assertEqual(len(DREKKANA_SWARUPAS_BJ27), 36)
+        self.assertEqual(get_drekkana_swarupa_bj27(275.0)["label"], "Capricorn 1st")
+        self.assertIn("Fetters", get_drekkana_swarupa_bj27(275.0)["tags"])
+        self.assertIn("janma_nakshatra_bj16", self.chart_dishant.varga_karaka_bj15_22)
+        self.assertIn("three_life_sections", self.chart_dishant.sav_sections_vastu_bj9)
+        self.assertIn("satyacharya_amsayurdaya", TOOLTIPS)
+        self.assertIn("drekkana_swarupa_bj27", TOOLTIPS)
+
+
+
+    # --- v2.19.0 Book 6 Dr. B.V. Raman HTJ Vol. 1 (Ch. 1-10) Worked Charts & Rules Tests ---
+
+    def test_v2190_bv_raman_htj1_all_10_chapters_and_worked_charts(self):
+        from vedic_astro.bv_raman_htj1 import (
+            evaluate_timing_and_marakas_raman1,
+            evaluate_wealth_and_siblings_raman1,
+            evaluate_education_vehicles_progeny_raman1,
+            evaluate_medical_ayurveda_raman1,
+            FINANCIAL_YEARS_BY_DREKKANA_RAMAN,
+        )
+        from vedic_astro.special_points import compute_extended_special_lagnas
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Verify Indu Lagna (Special Dhana Lagna) on ALL 3 B.V. Raman worked charts (Charts 49, 50, 51, pp. 121-123)
+        bt = datetime.datetime(2000, 1, 1, 12, 0)
+        sr = datetime.datetime(2000, 1, 1, 6, 0)
+        pl_d = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for asc_s, mo_s, exp_indu in [(10, 1, "Taurus"), (4, 3, "Libra"), (7, 11, "Sagittarius")]:
+            pl_d["Moon"]["sign_index"] = mo_s; pl_d["Moon"]["longitude"] = mo_s * 30.0 + 15.0
+            sl_x = compute_extended_special_lagnas(bt, sr, asc_s * 30.0 + 15.0, 270.0, mo_s * 30.0 + 15.0, pl_d)
+            self.assertEqual(sl_x["Indu Lagna"]["sign"], exp_indu)
+
+        # 2. Ch. 6 p. 156 Subtle Nakshatra Parivartana (Jupiter in Pushya [Saturn's star, 95°] & Saturn in Vishakha [Jupiter's star, 205°]!)
+        pl_np = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_np["Jupiter"]["longitude"] = 95.0;  pl_np["Jupiter"]["sign_index"] = 3
+        pl_np["Saturn"]["longitude"] = 205.0;  pl_np["Saturn"]["sign_index"] = 6
+        ws_np = evaluate_wealth_and_siblings_raman1(255.0, 8, pl_np, {"Indu Lagna": {"sign_index": 1}})
+        self.assertTrue(any(set(x["planets"]) == {"Jupiter", "Saturn"} for x in ws_np["nakshatra_parivartana_ch6"]))
+        self.assertEqual(len(FINANCIAL_YEARS_BY_DREKKANA_RAMAN), 12)
+
+        # 3. Ch. 8 pp. 222-225 Beeja & Kshetra Sphuta Worked Charts (Chart 88 B.V. Raman -> 95°42' Cn/Le; Chart 89 -> 265°07' Sg/Sc)
+        from vedic_astro.phaladeepika import compute_progeny_sphutas_pd12
+        pl88 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl88["Sun"]["longitude"] = 112.0 + 43.0/60.0; pl88["Venus"]["longitude"] = 121.0 + 48.0/60.0; pl88["Jupiter"]["longitude"] = 221.0 + 11.0/60.0
+        ps88 = compute_progeny_sphutas_pd12(10, pl88)
+        self.assertEqual(ps88["beeja_sphuta_male"]["sign"], "Cancer")
+        self.assertEqual(ps88["beeja_sphuta_male"]["navamsa"], "Leo")
+
+        # 4. Dishant integration & guidance tooltips
+        self.assertIn("marakas_three_tier_ch3", self.chart_dishant.timing_marakas_raman1)
+        self.assertEqual(len(self.chart_dishant.timing_marakas_raman1["house_timing_influencers_H1_H6"]), 6)
+        self.assertIn("indu_lagna_wealth_ch5", self.chart_dishant.wealth_siblings_raman1)
+        self.assertIn("fifth_house_tattva_ch8", self.chart_dishant.edu_vehicles_progeny_raman1)
+        self.assertIn("dominant_planet_constitution", self.chart_dishant.medical_ayurveda_raman1)
+        self.assertIn("indu_lagna_raman", TOOLTIPS)
+        self.assertIn("nakshatra_parivartana", TOOLTIPS)
 
 
 if __name__ == "__main__":

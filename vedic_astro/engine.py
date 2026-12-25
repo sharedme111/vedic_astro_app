@@ -116,6 +116,20 @@ from .phaladeepika import (
     compute_ashtakavarga_formulas_pd24,
     detect_pravrajya_yogas_pd27,
 )
+from .brihat_jataka import (
+    evaluate_balarishta_cancellations_bj6,
+    compute_ayurdaya_systems_bj7,
+    compute_varahamihira_dasa_bj8,
+    compute_sav_life_sections_and_vastu_bj9,
+    evaluate_varga_and_karaka_rules_bj15_22,
+    get_drekkana_swarupa_bj27,
+)
+from .bv_raman_htj1 import (
+    evaluate_timing_and_marakas_raman1,
+    evaluate_wealth_and_siblings_raman1,
+    evaluate_education_vehicles_progeny_raman1,
+    evaluate_medical_ayurveda_raman1,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -129,7 +143,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.17.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.19.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -598,6 +612,34 @@ class VedicHoroscope:
         self.pravrajya_yogas_pd27 = detect_pravrajya_yogas_pd27(
             self.ascendant["longitude"], self.asc_sign, self.planets, shadbala=self.shadbala,
         )
+        self.balarishta_cancellations_bj6 = evaluate_balarishta_cancellations_bj6(
+            self.asc_sign, self.planets, is_day_birth=self.panchanga["is_day_birth"],
+        )
+        self.ayurdaya_systems_bj7 = compute_ayurdaya_systems_bj7(
+            self.ascendant["longitude"], self.asc_sign, self.planets,
+        )
+        _bj7_amsa_map = {
+            **self.ayurdaya_systems_bj7["satyacharya_amsayurdaya_bj7"]["by_planet"],
+            "Lagna": self.ayurdaya_systems_bj7["satyacharya_amsayurdaya_bj7"]["lagna_amsa_years"],
+        }
+        self.varahamihira_dasa_bj8 = compute_varahamihira_dasa_bj8(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.shadbala, _bj7_amsa_map,
+        )
+        self.sav_sections_vastu_bj9 = compute_sav_life_sections_and_vastu_bj9(self.ashtakavarga)
+        self.varga_karaka_bj15_22 = evaluate_varga_and_karaka_rules_bj15_22(
+            self.ascendant["longitude"], self.asc_sign, self.planets,
+        )
+        self.rising_drekkana_swarupa_bj27 = get_drekkana_swarupa_bj27(self.ascendant["longitude"])
+        self.timing_marakas_raman1 = evaluate_timing_and_marakas_raman1(self.asc_sign, self.planets, self.shadbala)
+        self.wealth_siblings_raman1 = evaluate_wealth_and_siblings_raman1(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.special_lagnas,
+        )
+        self.edu_vehicles_progeny_raman1 = evaluate_education_vehicles_progeny_raman1(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.vargas, chara_karakas=self.chara_karakas,
+        )
+        self.medical_ayurveda_raman1 = evaluate_medical_ayurveda_raman1(
+            self.asc_sign, self.planets, self.shadbala, kalavelas=self.kalavelas,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -775,6 +817,16 @@ class VedicHoroscope:
             "dasa_quality_pd20": self.dasa_quality_pd20,
             "ashtakavarga_formulas_pd24": self.ashtakavarga_formulas_pd24,
             "pravrajya_yogas_pd27": self.pravrajya_yogas_pd27,
+            "balarishta_cancellations_bj6": self.balarishta_cancellations_bj6,
+            "ayurdaya_systems_bj7": self.ayurdaya_systems_bj7,
+            "varahamihira_dasa_bj8": self.varahamihira_dasa_bj8,
+            "sav_sections_vastu_bj9": self.sav_sections_vastu_bj9,
+            "varga_karaka_bj15_22": self.varga_karaka_bj15_22,
+            "rising_drekkana_swarupa_bj27": self.rising_drekkana_swarupa_bj27,
+            "timing_marakas_raman1": self.timing_marakas_raman1,
+            "wealth_siblings_raman1": self.wealth_siblings_raman1,
+            "edu_vehicles_progeny_raman1": self.edu_vehicles_progeny_raman1,
+            "medical_ayurveda_raman1": self.medical_ayurveda_raman1,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
