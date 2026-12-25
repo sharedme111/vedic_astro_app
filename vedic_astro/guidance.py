@@ -64,6 +64,9 @@ TOOLTIPS = {
     "paraspara_yogakaraka": "Paraspara Yogakarakas (BPHS Vol. 1 Ch. 32): Two dignified planets in mutual angles (1/4/7/10) acting as co-workers—especially powerful when one occupies House 10.",
     "bhava_prosperity": "Bhava Prosperity vs. Annihilation (BPHS Vol. 1 Ch. 11 v.14-16): Evaluates every house using benefic/own-lord support, Baladi/Jagradadi Avasthas, Trika links, and Planetary War.",
     "drekkana_body_marks": "Drekkana Bodily Limbs (BPHS Vol. 1 Ch. 12 v.12-15): Maps rising Drekkana (1st/2nd/3rd) and visible/invisible hemispheres to 36 body parts for moles (benefics) or scars (malefics).",
+    "shapa_curses": "Past-Life Curses / Shapa Yogas (BPHS Vol. 2 Ch. 83): 8 classical progeny-obstacle signatures (Sarpa, Pitri, Matri, Bhratri, Matula, Brahmana, Kalatra, Preta) paired with traditional Shanti remedies.",
+    "graha_shanti": "Graha Shanti (BPHS Vol. 2 Ch. 84): Classical planetary appeasement prescriptions including exact Vedic mantra counts (7,000–23,000), idol materials, Havana Samidha woods, and charities.",
+    "inauspicious_births": "Inauspicious Birth Doshas (BPHS Vol. 2 Ch. 85–94): Checks Amavasya, Krishna Chaturdashi 6-part division, Bhadra/Vyatipata, Sankranti, Eclipses, strict 3-fold Gandanta & Abhukta Moola with Shanti remedies.",
 }
 
 
@@ -297,6 +300,9 @@ GLOSSARY = [
     {"term": "Paraspara Yogakarakas", "category": "Yogas", "meaning": "Two planets in mutual Kendras (1/4/7/10) both holding Exaltation, Own, Moolatrikona, or Friendly dignity, acting as mutual co-workers.", "source": "BPHS Vol. 1 Ch. 32"},
     {"term": "Visha Kanya & Stri Jataka", "category": "Special Points", "meaning": "Classical female horoscopy indicators (D-30 Trimsamsa matrix, 7th-lord spouse traits, Visha Kanya + v.46 benefic-in-7th cancellation, and BPHS H12/4/7/8 Manglik).", "source": "BPHS Vol. 2 Ch. 80"},
     {"term": "Lost Horoscopy (Nashta Jataka)", "category": "Special Points", "meaning": "Reconstructs unknown birth year, Ayana, Ritu (season), and month from Prasna Lagna D-12 (Jupiter sign), Hora, and Drekkana lord.", "source": "BPHS Vol. 2 Ch. 78"},
+    {"term": "Shapa Yogas (Past-Life Curses)", "category": "Yogas", "meaning": "8 classical progeny-obstacle signatures (Serpent, Father, Mother, Brother, Uncle, Brahmin, Spouse, Departed Soul) paired with prescribed remedial rites.", "source": "BPHS Vol. 2 Ch. 83"},
+    {"term": "Graha Shanti (Ch. 84 Mantra Counts)", "category": "Strengths", "meaning": "Verbatim Vedic Japa counts (Sun 7k, Moon 11k, Mars 11k, Merc 9k, Jup 19k, Ven 16k, Sat 23k, Rahu 18k, Ketu 17k), idol metals, Samidha woods & charities.", "source": "BPHS Vol. 2 Ch. 84"},
+    {"term": "Abhukta Moola & 3-Fold Gandanta", "category": "Special Points", "meaning": "Strict Tithi (2 gh), Nakshatra (2 gh), and Lagna (0.5 gh) junctions plus Abhukta Moola (last 6 gh Jyestha / first 8 gh Moola) and Krishna Chaturdashi 6-part rules.", "source": "BPHS Vol. 2 Ch. 85-94"},
 ]
 
 

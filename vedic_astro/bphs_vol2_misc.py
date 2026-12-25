@@ -449,3 +449,378 @@ def evaluate_female_horoscopy_bphs80(
         "vedanta_scholar_v52": vedanta_yoga,
         "source": "BPHS Vol. 2 Ch. 80 v.5-55",
     }
+
+# ---------------------------------------------------------------------------
+# Chapter 83 — Effects of Curses in the Previous Birth (Shapa Yogas, v.7-111)
+# ---------------------------------------------------------------------------
+
+_CH83_CURSE_REMEDIES = {
+    "Sarpa Shapa (Serpent Curse)": "Worship gold idol of Naga Raja; charity of cow, land, sesame seeds & gold (Ch. 83 v.17-19).",
+    "Pitri Shapa (Father's Curse)": "Perform Shraddha at Gaya, feed Brahmins, assist Kanyadana & donate a cow (Ch. 83 v.31-33).",
+    "Matri Shapa (Mother's Curse)": "Bath at Setubandha, 100,000 Gayatri Japa, planet charities, feed Brahmins & 1,008 Pipal pradakshinas (Ch. 83 v.48-50).",
+    "Bhratri Shapa (Brother's Curse)": "Listen to Harivamsa Purana with Chandrayana fast, plant Pipal near Shaligram, donate cows/mango land (Ch. 83 v.62-64).",
+    "Matula Shapa (Maternal Uncle's Curse)": "Install idol of Lord Vishnu; build/support a well, dam, or water reservoir (Ch. 83 v.69-70).",
+    "Brahmana Shapa (Brahmin's Curse)": "Perform Chandrayana fast (3x), feed Brahmins & donate cow, 5 gems & gold (Ch. 83 v.79-81).",
+    "Kalatra Shapa (Wife's Curse)": "Assist Kanyadana or donate gold Lakshminarayana idol, fertile cow, bed & garments (Ch. 83 v.93-94).",
+    "Preta Shapa (Departed Soul's Curse)": "Perform Pindadana, Rudrabhisheka, donate gold Brahma idol, cow, silver vessel & Neelamani (Ch. 83 v.106-108).",
+}
+
+CH83_PLANETARY_PROGENY_REMEDIES = {
+    "Mercury": "Worship Lord Shiva (Ch. 83 v.109)",
+    "Venus":   "Worship Lord Shiva (Ch. 83 v.109)",
+    "Jupiter": "Recite Santan Gopal Mantra & worship Santan Gopal Yantra (Ch. 83 v.109-110)",
+    "Moon":    "Recite Santan Gopal Mantra & worship Santan Gopal Yantra (Ch. 83 v.109-110)",
+    "Rahu":    "Assist Kanyadana (Ch. 83 v.110)",
+    "Sun":     "Worship Lord Vishnu (Ch. 83 v.110)",
+    "Mars":    "Perform Rudriya Japa (Ch. 83 v.111)",
+    "Saturn":  "Perform Rudriya Japa (Ch. 83 v.111)",
+    "Universal": "Listen with devotion to Harivamsa Purana (Ch. 83 v.111)",
+}
+
+
+def evaluate_curses_bphs83(
+    asc_sign: int, planets: dict, vargas: dict, shadbala: dict, kalavelas: dict = None,
+) -> dict:
+    """
+    Evaluate verbatim BPHS Vol. 2 Ch. 83 (v.7-111, pp. 986-1002) Past-Life Curse (Shapa)
+    progeny-obstacle combinations and exact chapter-prescribed remedies.
+    (Note: Ambiguous v.27 item 8 is omitted and logged in book_audit_conflicts.csv.)
+    """
+    h = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
+    s = {p: planets[p]["sign_index"] for p in PLANETS_9}
+    l = {hn: SIGN_LORDS[(asc_sign + hn - 1) % 12] for hn in range(1, 13)}
+    l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l12 = (l[x] for x in (1,2,3,4,5,6,7,8,9,10,12))
+    d9 = vargas["D-9"]["planets"]
+
+    moon_sun = norm360(planets["Moon"]["longitude"] - planets["Sun"]["longitude"])
+    waxing = moon_sun < 180.0
+    nat_mals = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"} | (set() if waxing else {"Moon"})
+
+    def _weak(p): return shadbala[p]["strength_ratio"] < 1.0 if p in shadbala else False
+    def _debil(p): return PLANET_DEBILITATION.get(p, (-1, 0))[0] == s[p]
+    def _hemmed_m(hn):
+        p_h = ((hn - 2) % 12) + 1
+        n_h = (hn % 12) + 1
+        return any(h[m] == p_h for m in nat_mals) and any(h[m] == n_h for m in nat_mals)
+    def _has_mal(hn): return any(h[m] == hn for m in nat_mals)
+    def _with_mal(p): return any(s[m] == s[p] for m in (nat_mals - {p}))
+    def _asp(target_h, aspector): return target_h in graha_drishti_houses(aspector, h[aspector])
+
+    hits = []
+    def add_curse(ctype, detail, verse):
+        hits.append({
+            "curse_type": ctype, "detail": detail,
+            "remedy": _CH83_CURSE_REMEDIES.get(ctype, CH83_PLANETARY_PROGENY_REMEDIES["Universal"]),
+            "source": f"BPHS Vol. 2 Ch. 83 {verse}",
+        })
+
+    # General progeny strain (v.7-8)
+    general_weak = _weak("Jupiter") and _weak(l1) and _weak(l5)
+    if general_weak:
+        hits.append({
+            "curse_type": "General Progeny Weakness",
+            "detail": "Jupiter, Lagna lord, and 5th lord are all below 1.0x Shadbala (v.7).",
+            "remedy": CH83_PLANETARY_PROGENY_REMEDIES["Universal"],
+            "source": "BPHS Vol. 2 Ch. 83 v.7",
+        })
+
+    # 1. Sarpa Shapa (Serpent Curse, v.9-16)
+    if h["Rahu"] == 5 and _asp(5, "Mars"):
+        add_curse("Sarpa Shapa (Serpent Curse)", "Rahu in H5 aspected by Mars.", "v.9")
+    if s[l5] == s["Rahu"] and h["Moon"] == 5 and _asp(5, "Saturn"):
+        add_curse("Sarpa Shapa (Serpent Curse)", "5th lord with Rahu, Moon in H5 aspected by Saturn.", "v.10")
+    if s["Jupiter"] == s["Rahu"] and _weak(l5) and s[l1] == s["Mars"]:
+        add_curse("Sarpa Shapa (Serpent Curse)", "Jupiter with Rahu, weak 5th lord, Lagna lord with Mars.", "v.11")
+    if s["Jupiter"] == s["Mars"] and h["Rahu"] == 1 and h[l5] in (6, 8, 12):
+        add_curse("Sarpa Shapa (Serpent Curse)", "Jupiter with Mars, Rahu in H1, 5th lord in Dusthana.", "v.12")
+    gul_h = (((kalavelas["Gulika"]["sign_index"] - asc_sign) % 12) + 1) if (kalavelas and "Gulika" in kalavelas) else -1
+    if l5 == "Mercury" and d9["Mercury"] in (0, 7) and s["Mercury"] == s["Mars"] and h["Rahu"] == 1 and gul_h == 1:
+        add_curse("Sarpa Shapa (Serpent Curse)", "Mercury as 5th lord in Mars D-9 with Mars; Rahu & Gulika in H1.", "v.13")
+    if ((asc_sign + 4) % 12) in (0, 7) and (s[l5] == s["Rahu"] or s[l5] == s["Mercury"]):
+        add_curse("Sarpa Shapa (Serpent Curse)", "5th house is Aries/Scorpio and 5th lord joins Rahu or Mercury.", "v.14")
+    if (s[l1] == s["Rahu"] or s["Jupiter"] == s["Rahu"]) and s[l5] == s["Mars"]:
+        add_curse("Sarpa Shapa (Serpent Curse)", "Lagna lord or Jupiter with Rahu and 5th lord with Mars.", "v.16")
+
+    # 2. Pitri Shapa (Father's Curse, v.20-30 — excluding ambiguous v.27 item 8)
+    if h["Sun"] == 5 and _debil("Sun") and d9["Sun"] in (9, 10) and _hemmed_m(5):
+        add_curse("Pitri Shapa (Father's Curse)", "Debilitated Sun in Saturn D-9 hemmed by malefics in H5.", "v.20")
+    if s["Jupiter"] == 4 and s[l5] == s["Sun"] and _has_mal(1) and _has_mal(5):
+        add_curse("Pitri Shapa (Father's Curse)", "Jupiter in Leo, 5th lord with Sun, malefics in H1 & H5.", "v.22")
+    if h[l1] == 5 and _weak(l1) and check_combustion(l5, planets)["combust"] and _has_mal(1) and _has_mal(5):
+        add_curse("Pitri Shapa (Father's Curse)", "Weak Lagna lord in H5, combust 5th lord, malefics in H1 & H5.", "v.23")
+    if h[l5] == 10 and h[l10] == 5 and _has_mal(1) and _has_mal(5):
+        add_curse("Pitri Shapa (Father's Curse)", "5th-10th exchange with malefics in H1 & H5.", "v.24")
+    if l10 == "Mars" and s["Mars"] == s[l5] and _has_mal(1) and _has_mal(5) and _has_mal(10):
+        add_curse("Pitri Shapa (Father's Curse)", "Mars as 10th lord with 5th lord; malefics in H1, H5 & H10.", "v.25")
+    if h["Sun"] == 8 and h["Saturn"] == 5 and s[l5] == s["Rahu"] and _has_mal(1):
+        add_curse("Pitri Shapa (Father's Curse)", "Sun in H8, Saturn in H5, 5th lord with Rahu, malefic in H1.", "v.28")
+    if h[l12] == 1 and h[l8] == 5 and h[l10] == 8:
+        add_curse("Pitri Shapa (Father's Curse)", "12th lord in H1, 8th lord in H5, 10th lord in H8.", "v.29")
+    if h[l6] == 5 and h[l10] == 6 and s["Jupiter"] == s["Rahu"]:
+        add_curse("Pitri Shapa (Father's Curse)", "6th lord in H5, 10th lord in H6, Jupiter with Rahu.", "v.30")
+
+    # 3. Matri Shapa (Mother's Curse, v.34-50)
+    if l5 == "Moon" and (_debil("Moon") or _hemmed_m(h["Moon"])) and _has_mal(4) and _has_mal(5):
+        add_curse("Matri Shapa (Mother's Curse)", "Moon as 5th lord debilitated/hemmed; malefics in H4 & H5.", "v.34")
+    if h["Saturn"] == 11 and _has_mal(4) and h["Moon"] == 5 and _debil("Moon"):
+        add_curse("Matri Shapa (Mother's Curse)", "Saturn in H11, malefic in H4, debilitated Moon in H5.", "v.35")
+    if h[l5] in (6, 8, 12) and _debil(l1) and _with_mal("Moon"):
+        add_curse("Matri Shapa (Mother's Curse)", "5th lord in Dusthana, debilitated Lagna lord, Moon with malefic.", "v.36")
+    if h[l5] == 8 and h[l8] == 5 and h[l4] in (6, 8, 12) and h["Moon"] in (6, 8, 12):
+        add_curse("Matri Shapa (Mother's Curse)", "5th-8th exchange with 4th lord & Moon in Dusthanas.", "v.43")
+    if asc_sign == 3 and h["Mars"] == 1 and h["Rahu"] == 1 and h["Moon"] == 5 and h["Saturn"] == 5:
+        add_curse("Matri Shapa (Mother's Curse)", "Cancer Lagna with Mars & Rahu in H1, Moon & Saturn in H5.", "v.44")
+
+    # 4. Bhratri Shapa (Brother's Curse, v.51-61)
+    if h[l3] == 5 and h["Rahu"] == 5 and h["Mars"] == 5 and h[l1] == 8 and h[l5] == 8:
+        add_curse("Bhratri Shapa (Brother's Curse)", "3rd lord, Rahu & Mars in H5; 1st & 5th lords in H8.", "v.51")
+    if h["Jupiter"] == 3 and _debil("Jupiter") and h["Saturn"] == 5 and h["Moon"] == 8 and h["Mars"] == 8:
+        add_curse("Bhratri Shapa (Brother's Curse)", "Debilitated Jupiter in H3, Saturn in H5, Moon & Mars in H8.", "v.53")
+    if h[l1] == 12 and h["Mars"] == 5 and h[l5] == 8 and _with_mal(l5):
+        add_curse("Bhratri Shapa (Brother's Curse)", "Lagna lord in H12, Mars in H5, 5th lord with malefic in H8.", "v.54")
+    if h[l3] == 8 and h["Jupiter"] == 5 and h["Saturn"] == 5:
+        add_curse("Bhratri Shapa (Brother's Curse)", "3rd lord in H8, Jupiter & Saturn in H5.", "v.59")
+
+    # 5. Matula Shapa (Maternal Uncle's Curse, v.65-68)
+    if all(h[p] == 5 for p in ("Mercury", "Jupiter", "Mars", "Rahu")) and h["Saturn"] == 1:
+        add_curse("Matula Shapa (Maternal Uncle's Curse)", "Mercury, Jupiter, Mars & Rahu in H5 with Saturn in H1.", "v.65")
+    if h[l1] == 1 and h[l4] == 1 and all(h[p] == 5 for p in ("Moon", "Mercury", "Mars")):
+        add_curse("Matula Shapa (Maternal Uncle's Curse)", "1st & 4th lords in H1; Moon, Mercury & Mars in H5.", "v.68")
+
+    # 6. Brahmana Shapa (Brahmin's Curse, v.71-78)
+    if s["Rahu"] in (8, 11) and h["Jupiter"] == 5:
+        add_curse("Brahmana Shapa (Brahmin's Curse)", "Rahu in Jupiter's sign (Sagittarius/Pisces) with Jupiter in H5.", "v.71")
+    if _debil(l9) and h[l12] == 5 and s[l12] == s["Rahu"]:
+        add_curse("Brahmana Shapa (Brahmin's Curse)", "Debilitated 9th lord; 12th lord with Rahu in H5.", "v.73")
+    if _debil("Jupiter") and h["Rahu"] in (1, 5) and h[l5] in (6, 8, 12):
+        add_curse("Brahmana Shapa (Brahmin's Curse)", "Debilitated Jupiter, Rahu in H1/H5, 5th lord in Dusthana.", "v.74")
+    if h["Jupiter"] == 1 and h["Saturn"] == 1 and (h["Rahu"] == 9 or (h["Rahu"] == 12 and h["Jupiter"] == 12)):
+        add_curse("Brahmana Shapa (Brahmin's Curse)", "Jupiter-Saturn in H1 with Rahu in H9.", "v.77")
+
+    # 7. Kalatra Shapa (Wife's Curse, v.82-92)
+    if h[l7] == 8 and h[l12] == 5 and _with_mal("Jupiter"):
+        add_curse("Kalatra Shapa (Wife's Curse)", "7th lord in H8, 12th lord in H5, Jupiter with malefic.", "v.83")
+    if h["Venus"] == 5 and h[l7] == 8 and _has_mal(5):
+        add_curse("Kalatra Shapa (Wife's Curse)", "Venus and malefic in H5 with 7th lord in H8.", "v.84")
+    if h[l7] == 8 and _has_mal(2) and _has_mal(5):
+        add_curse("Kalatra Shapa (Wife's Curse)", "Malefics in H2 & H5 with 7th lord in H8.", "v.85")
+    if h["Mars"] == 2 and h["Jupiter"] == 12 and h["Venus"] == 5 and h["Rahu"] == 5:
+        add_curse("Kalatra Shapa (Wife's Curse)", "Mars in H2, Jupiter in H12, Venus & Rahu in H5.", "v.90")
+
+    # 8. Preta Shapa (Departed Soul's Curse, v.95-105)
+    if h["Saturn"] == 5 and h["Sun"] == 5 and (not waxing) and h["Moon"] == 7 and h["Rahu"] == 12 and h["Jupiter"] == 12:
+        add_curse("Preta Shapa (Departed Soul's Curse)", "Saturn & Sun in H5, waning Moon in H7, Rahu & Jupiter in H12.", "v.97")
+    if l5 == "Saturn" and h["Saturn"] == 8 and h["Mars"] == 1 and h["Jupiter"] == 8:
+        add_curse("Preta Shapa (Departed Soul's Curse)", "Saturn as 5th lord & Jupiter in H8 with Mars in H1.", "v.98")
+    if h["Rahu"] == 1 and h["Saturn"] == 5 and h["Jupiter"] == 8:
+        add_curse("Preta Shapa (Departed Soul's Curse)", "Rahu in H1, Saturn in H5, Jupiter in H8.", "v.100")
+    if h["Saturn"] == 1 and h["Rahu"] == 5 and h["Sun"] == 8 and h["Mars"] == 12:
+        add_curse("Preta Shapa (Departed Soul's Curse)", "Saturn in H1, Rahu in H5, Sun in H8, Mars in H12.", "v.103")
+    if h[l8] == 5 and h["Saturn"] == 5 and h["Venus"] == 5 and _debil("Jupiter"):
+        add_curse("Preta Shapa (Departed Soul's Curse)", "8th lord, Saturn & Venus in H5 with debilitated Jupiter.", "v.105")
+
+    return {
+        "has_curse_indicators": bool(hits),
+        "curses": hits,
+        "universal_remedy": CH83_PLANETARY_PROGENY_REMEDIES["Universal"],
+        "source": "BPHS Vol. 2 Ch. 83 v.7-111",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Chapter 84 — Verbatim Graha Shanti Specifications (v.3-25, pp. 1003-1007)
+# ---------------------------------------------------------------------------
+
+BPHS_CH84_GRAHA_SHANTI = {
+    "Sun":     {"japa_count": 7000,  "vedic_mantra": "Aakrishnena rajasaa...",   "idol_material": "Copper",         "samidha_wood": "Aak (Arka)",        "brahmin_food": "Rice cooked with jaggery",        "charity": "Cow with calf"},
+    "Moon":    {"japa_count": 11000, "vedic_mantra": "Imam devaa asapatnam...",  "idol_material": "Sphatika (Rock Crystal)", "samidha_wood": "Palasha",  "brahmin_food": "Rice cooked in milk",             "charity": "Conch"},
+    "Mars":    {"japa_count": 11000, "vedic_mantra": "Agnirmurdhaa divah...",    "idol_material": "Red Sandalwood", "samidha_wood": "Khair (Khadira)",   "brahmin_food": "Havishya",                        "charity": "Bullock"},
+    "Mercury": {"japa_count": 9000,  "vedic_mantra": "Udbudhyasva...",           "idol_material": "Gold",           "samidha_wood": "Chirchiri (Apamarga)", "brahmin_food": "Paddy cooked in milk",         "charity": "Gold"},
+    "Jupiter": {"japa_count": 19000, "vedic_mantra": "Brihaspate atiyadaryo...", "idol_material": "Gold",           "samidha_wood": "Pipal (Ashwattha)", "brahmin_food": "Curd and rice",                   "charity": "Robes / yellow cloth"},
+    "Venus":   {"japa_count": 16000, "vedic_mantra": "Annaat parishruto rasam...", "idol_material": "Silver",       "samidha_wood": "Goolar (Udumbara)", "brahmin_food": "Rice with ghee",                  "charity": "Horse"},
+    "Saturn":  {"japa_count": 23000, "vedic_mantra": "Shanno deveerabheeshtaya...", "idol_material": "Iron",        "samidha_wood": "Shami",             "brahmin_food": "Rice with sesame (Tila) powder",  "charity": "Black cow"},
+    "Rahu":    {"japa_count": 18000, "vedic_mantra": "Kayaa nashchitra aabhuvad...", "idol_material": "Glass / Lead", "samidha_wood": "Doob (Durva)",    "brahmin_food": "Classical non-veg / urad rice",   "charity": "Iron articles / weapons"},
+    "Ketu":    {"japa_count": 17000, "vedic_mantra": "Ketum krinvannaketave...", "idol_material": "Bell-metal",     "samidha_wood": "Kusha grass",       "brahmin_food": "Khichdi (rice with cereals)",     "charity": "Goat"},
+}
+
+
+# ---------------------------------------------------------------------------
+# Chapters 85–94 — Inauspicious Birth Doshas & Exact Remedies (pp. 1009-1035)
+# ---------------------------------------------------------------------------
+
+_SANKRANTI_NAMES_CH90 = {
+    "Sunday": "Ghora", "Monday": "Dhvankshi", "Tuesday": "Mahodari",
+    "Wednesday": "Manda", "Thursday": "Mandakini", "Friday": "Mishra", "Saturday": "Rakshasi",
+}
+
+_KRISHNA_14_PARTS_CH87 = {
+    1: ("Part 1 (0–1/6)", "Auspicious — no dosha (Ch. 87 v.1)"),
+    2: ("Part 2 (1/6–2/6)", "Risk to Father — Shiva gold idol & Tryambaka Shanti advised (Ch. 87 v.1-13)"),
+    3: ("Part 3 (2/6–3/6)", "Risk to Mother — Shiva gold idol & Tryambaka Shanti advised (Ch. 87 v.2)"),
+    4: ("Part 4 (3/6–4/6)", "Risk to Maternal Uncle — Shiva gold idol & Tryambaka Shanti advised (Ch. 87 v.2)"),
+    5: ("Part 5 (4/6–5/6)", "Risk to Entire Family (Kula) — Shiva gold idol & Tryambaka Shanti advised (Ch. 87 v.2)"),
+    6: ("Part 6 (5/6–1)",   "Loss of Wealth / Risk to Native — Shiva gold idol & Tryambaka Shanti advised (Ch. 87 v.3)"),
+}
+
+
+def evaluate_inauspicious_births_bphs85_94(
+    asc_lon: float, planets: dict, panchanga: dict, gender: str = "Male",
+) -> dict:
+    """
+    Evaluate all computational inauspicious-birth checks from BPHS Vol. 2 Ch. 85–94:
+      - Ch. 86: Amavasya (Tithi 30)
+      - Ch. 87: Krishna Chaturdashi (Tithi 29) exact 6-part division
+      - Ch. 88: Bhadra (Vishti) Karana & Inauspicious Yogas (Vyatipata, Parigha, Vajra, etc.)
+      - Ch. 90: Sankranti birth (Sun within 0.5° of sign boundary) + 7 weekday Sankranti names
+      - Ch. 91: Solar / Lunar Eclipse birth proximity
+      - Ch. 92–94: Strict Tithi Gandanta (2 gh), Nakshatra Gandanta (2 gh), Lagna Gandanta (0.5 gh),
+                   Abhukta Moola (last 6 gh Jyestha / first 8 gh Moola) & Ch. 94 v.10-13 marriage Pada checks
+    """
+    sun_lon = norm360(planets["Sun"]["longitude"])
+    moon_lon = norm360(planets["Moon"]["longitude"])
+    rahu_lon = norm360(planets["Rahu"]["longitude"])
+    ketu_lon = norm360(planets["Ketu"]["longitude"])
+    asc_l = norm360(asc_lon)
+
+    diff_ms = norm360(moon_lon - sun_lon)
+    tithi_float = diff_ms / 12.0  # 0..30
+    tithi_num = min(30, max(1, int(tithi_float) + 1))
+    tithi_frac = tithi_float - int(tithi_float)  # 0..1 within current tithi
+
+    nak_span = 360.0 / 27.0
+    nak_float = moon_lon / nak_span
+    nak_idx = min(26, max(0, int(nak_float)))
+    nak_frac = nak_float - nak_idx  # 0..1 within current nakshatra
+    nak_name = panchanga["nakshatra"]["name"]
+    nak_pada = panchanga["nakshatra"]["pada"]
+    karana_name = panchanga["karana"]["name"]
+    yoga_name = panchanga["yoga"]["name"]
+    vara_name = panchanga["vara"]["name"]
+
+    doshas = []
+
+    # Ch. 86: Amavasya (Tithi 30)
+    if tithi_num == 30:
+        doshas.append({
+            "chapter": "Ch. 86", "name": "Amavasya Birth (New Moon)",
+            "detail": "Birth on Amavasya (Tithi 30): classical poverty/parental strain without Shanti.",
+            "remedy": "Kalasha with 5 sacred leaves (Goolar/Vata/Pipal/Mango/Neem), Sun (gold) & Moon (silver-copper) worship, 108/28 Havana, black cow charity.",
+        })
+
+    # Ch. 87: Krishna Chaturdashi (Tithi 29) 6-Part Division
+    if tithi_num == 29:
+        part_num = min(6, int(tithi_frac * 6.0) + 1)
+        p_lbl, p_eff = _KRISHNA_14_PARTS_CH87[part_num]
+        doshas.append({
+            "chapter": "Ch. 87", "name": f"Krishna Chaturdashi Birth — {p_lbl}",
+            "detail": p_eff,
+            "remedy": "None needed for Part 1; Parts 2-6: Lord Shiva gold idol, Tryambaka/Mrityunjaya Japa, Navagraha Tila Havana & Abhisheka.",
+        })
+
+    # Ch. 88: Bhadra (Vishti) Karana & Inauspicious Yogas
+    if "Vishti" in karana_name or "Bhadra" in karana_name:
+        doshas.append({
+            "chapter": "Ch. 88", "name": "Bhadra (Vishti) Karana Birth",
+            "detail": "Birth during Vishti (Bhadra) Karana.",
+            "remedy": "Vishnu & Shiva worship, ghee lamp in Shiva temple, 108 Pipal pradakshinas & Vishnu Havana (108 oblations).",
+        })
+    if yoga_name in ("Vyatipata", "Parigha", "Vajra", "Vaidhriti"):
+        doshas.append({
+            "chapter": "Ch. 88", "name": f"Inauspicious Yoga Birth ({yoga_name})",
+            "detail": f"Birth during {yoga_name} Nitya Yoga.",
+            "remedy": "Vishnu & Shiva Abhisheka, 108 Pipal pradakshinas & 108 Vishnu mantra Havana on recurrence of the Yoga.",
+        })
+
+    # Ch. 90: Sankranti Birth (Sun within 0.5 deg of sign ingress)
+    sun_deg = sun_lon % 30.0
+    if sun_deg <= 0.5 or sun_deg >= 29.5:
+        sk_name = _SANKRANTI_NAMES_CH90.get(vara_name, "Sankranti")
+        doshas.append({
+            "chapter": "Ch. 90", "name": f"Sankranti Birth ({sk_name} — {vara_name})",
+            "detail": f"Sun at {sun_deg:.2f}° near sign ingress on {vara_name} ({sk_name} Sankranti).",
+            "remedy": "Navagraha Yajna, Sankranti + Sun/Moon idols on 3 grain heaps (paddy/rice/sesame), 1008/108/28 Mrityunjaya Japa & Havana.",
+        })
+
+    # Ch. 91: Solar / Lunar Eclipse Proximity
+    def _ang_sep(a, b):
+        d = abs(norm360(a - b))
+        return min(d, 360.0 - d)
+    if tithi_num == 30 and min(_ang_sep(sun_lon, rahu_lon), _ang_sep(sun_lon, ketu_lon)) <= 15.0:
+        doshas.append({
+            "chapter": "Ch. 91", "name": "Solar Eclipse Birth Proximity",
+            "detail": "Amavasya birth with Sun near Rahu/Ketu nodal axis (within 15°).",
+            "remedy": "Gold Sun + Gold Nakshatra-deity + Lead Rahu idols; Aak/Durva/Pipal Havana & Abhisheka.",
+        })
+    elif tithi_num == 15 and min(_ang_sep(moon_lon, rahu_lon), _ang_sep(moon_lon, ketu_lon)) <= 12.0:
+        doshas.append({
+            "chapter": "Ch. 91", "name": "Lunar Eclipse Birth Proximity",
+            "detail": "Purnima birth with Moon near Rahu/Ketu nodal axis (within 12°).",
+            "remedy": "Silver Moon + Gold Nakshatra-deity + Lead Rahu idols; Palasha/Durva/Pipal Havana & Abhisheka.",
+        })
+
+    # Ch. 92 v.2: Tithi Gandanta (last 2/60 of Poorna Tithis 5,10,15,20,25,30 OR first 2/60 of Nanda 1,6,11,16,21,26)
+    g2_frac = 2.0 / 60.0
+    if (tithi_num in (5, 10, 15, 20, 25, 30) and tithi_frac >= (1.0 - g2_frac)) or (tithi_num in (1, 6, 11, 16, 21, 26) and tithi_frac <= g2_frac):
+        doshas.append({
+            "chapter": "Ch. 92 v.2", "name": "Tithi Gandanta (Strict 2-Ghatika Junction)",
+            "detail": f"Birth within 2 ghatikas of Poorna–Nanda Tithi junction (Tithi #{tithi_num}).",
+            "remedy": "Gold Tithi-deity idol worship, Havana, Abhisheka & charity of a bullock (Ch. 92 v.6-11).",
+        })
+
+    # Ch. 92 v.3 & Ch. 94 v.8-9: Strict Nakshatra Gandanta (2/60 of Nakshatra) + Ch. 92 v.5 Abhukta Moola (6/60 Jyestha / 8/60 Moola)
+    if (nak_idx == 17 and nak_frac >= (1.0 - 6.0 / 60.0)) or (nak_idx == 18 and nak_frac <= (8.0 / 60.0)):
+        doshas.append({
+            "chapter": "Ch. 92 v.5 / Ch. 93", "name": "Abhukta Moola (Jyestha–Moola Extreme Gandanta)",
+            "detail": "Birth in last 6 ghatikas of Jyestha or first 8 ghatikas of Moola.",
+            "remedy": "Moola Shanti (Ch. 93: gold Rakshasa/Indra idol, 100-hole pot, 1008/108 Havana, Mrityunjaya, reflection in ghee & 3 cows charity per Ch. 94 v.8).",
+        })
+    elif (nak_idx in (8, 17, 26) and nak_frac >= (1.0 - g2_frac)) or (nak_idx in (0, 9, 18) and nak_frac <= g2_frac):
+        cows = 2 if nak_idx in (26, 0) else 3
+        doshas.append({
+            "chapter": "Ch. 92 v.3 / Ch. 94 v.8", "name": f"Nakshatra Gandanta ({nak_name} — Strict 2-Ghatika)",
+            "detail": f"Birth within 2 ghatikas of Water–Fire Nakshatra junction ({nak_name}).",
+            "remedy": f"Gold Nakshatra-deity idol Shanti, Abhisheka & charity of {cows} cows (or cash equivalent — Ch. 94 v.8-9).",
+        })
+
+    # Ch. 92 v.4: Lagna Gandanta (last/first 0.5 ghatika ≈ 3° at Pi–Ar, Cn–Le, Sc–Sg)
+    asc_s = int(asc_l // 30.0)
+    asc_d = asc_l % 30.0
+    if (asc_s in (3, 7, 11) and asc_d >= 27.0) or (asc_s in (0, 4, 8) and asc_d <= 3.0):
+        doshas.append({
+            "chapter": "Ch. 92 v.4", "name": "Lagna Gandanta (0.5-Ghatika Sign Junction)",
+            "detail": f"Ascendant at {asc_d:.2f}° {SIGNS[asc_s]} within ~0.5 ghatika of Water–Fire junction.",
+            "remedy": "Gold Lagna-deity idol worship, Havana, Abhisheka & charity of gold (Ch. 92 v.7-11).",
+        })
+
+    # Ch. 94 v.10-13: Specific Marriage Nakshatra-Pada Shanti Notes
+    is_fem = str(gender).strip().lower().startswith("f")
+    if is_fem and nak_name == "Jyeshtha":
+        doshas.append({
+            "chapter": "Ch. 94 v.10,13", "name": "Jyestha Nakshatra Marriage Shanti (Female)",
+            "detail": "Classical caution for husband's elder brother (exempt if husband has no elder brother — v.13).",
+            "remedy": "Charity of a cow at the time of marriage.",
+        })
+    elif is_fem and nak_name == "Vishakha" and nak_pada == 4:
+        doshas.append({
+            "chapter": "Ch. 94 v.10", "name": "Vishakha Pada 4 Marriage Shanti (Female)",
+            "detail": "Classical caution for husband's younger brother.",
+            "remedy": "Charity of a cow at the time of marriage.",
+        })
+    if nak_name == "Ashlesha" and nak_pada in (2, 3, 4):
+        doshas.append({
+            "chapter": "Ch. 94 v.11", "name": f"Ashlesha Pada {nak_pada} Marriage Shanti",
+            "detail": "Classical caution for mother-in-law.",
+            "remedy": "Perform Ashlesha Shanti & cow charity at the time of marriage.",
+        })
+    if nak_name == "Mula" and nak_pada in (1, 2, 3):
+        doshas.append({
+            "chapter": "Ch. 94 v.12", "name": f"Moola Pada {nak_pada} Marriage Shanti",
+            "detail": "Classical caution for father-in-law.",
+            "remedy": "Perform Moola Shanti & cow charity at the time of marriage.",
+        })
+
+    return {
+        "has_birth_doshas": bool(doshas),
+        "doshas": doshas,
+        "source": "BPHS Vol. 2 Ch. 85-94",
+    }

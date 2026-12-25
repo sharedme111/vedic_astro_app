@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.11.0")
+        self.assertEqual(__version__, "2.12.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.11.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.12.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.11.0")
+                self.assertEqual(health["version"], "2.12.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.11.0", body)
+                self.assertIn("v2.12.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.11.0", body)
+                self.assertIn("v2.12.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.11.0", body)
+                self.assertIn("v2.12.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2203,6 +2203,66 @@ class TestVedicAstroApp(unittest.TestCase):
         wt = build_personalized_walkthrough(self.chart_dishant.to_dict())
         self.assertIn("Planetary Rays", wt["steps"][2]["text"])
         self.assertIn("Active Antardasa guidance", wt["steps"][3]["text"])
+
+
+
+    # --- v2.12.0 BPHS Vol. 2 (Ch. 81-97) Curses, Graha Shanti & Inauspicious Birth Tests ---
+
+    def test_v2120_bphs_vol2_ch81_97_curses_shanti_and_inauspicious_births(self):
+        from vedic_astro.remedies import PLANET_UPAYA
+        from vedic_astro.bphs_vol2_misc import (
+            BPHS_CH84_GRAHA_SHANTI,
+            evaluate_curses_bphs83,
+            evaluate_inauspicious_births_bphs85_94,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 83 Sarpa Shapa (v.9: Rahu in H5 aspected by Mars) & Brahmana Shapa (v.71: Rahu in Jupiter sign + Jupiter in H5)
+        pl_c = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_c:
+            pl_c[p]["sign_index"] = 2; pl_c[p]["longitude"] = 70.0
+        pl_c["Rahu"]["sign_index"] = 4; pl_c["Rahu"]["longitude"] = 135.0    # Leo = H5 for Aries Asc (0)
+        pl_c["Mars"]["sign_index"] = 10; pl_c["Mars"]["longitude"] = 315.0   # Aq = H11 -> 7th aspect on H5!
+        c83 = evaluate_curses_bphs83(0, pl_c, self.chart_dishant.vargas, self.chart_dishant.shadbala)
+        self.assertTrue(c83["has_curse_indicators"])
+        self.assertTrue(any("Sarpa Shapa" in x["curse_type"] for x in c83["curses"]))
+
+        # 2. Ch. 84 Graha Shanti exact Japa counts & wiring into remedies.PLANET_UPAYA
+        self.assertEqual(BPHS_CH84_GRAHA_SHANTI["Sun"]["japa_count"], 7000)
+        self.assertEqual(BPHS_CH84_GRAHA_SHANTI["Mars"]["japa_count"], 11000)
+        self.assertEqual(BPHS_CH84_GRAHA_SHANTI["Saturn"]["japa_count"], 23000)
+        self.assertEqual(PLANET_UPAYA["Jupiter"]["bphs_ch84"]["samidha_wood"], "Pipal (Ashwattha)")
+
+        # 3. Ch. 87 Krishna Chaturdashi 6-part division (Part 2 = 338°..340° -> Father risk) & Ch. 90 Sankranti (Sunday -> Ghora) & Ch. 92 Abhukta Moola!
+        pl_ib = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_ib["Sun"]["longitude"] = 0.25          # 0.25° Aries -> Sankranti!
+        pl_ib["Moon"]["longitude"] = 339.25       # Moon - Sun = 339° -> Tithi 29 Part 2 (338-340° -> Father)!
+        fake_panch = {
+            "vara": {"name": "Sunday"},
+            "nakshatra": {"name": "Uttara Bhadrapada", "pada": 4},
+            "karana": {"name": "Vishti (Bhadra)"},
+            "yoga": {"name": "Vyatipata"},
+        }
+        ib = evaluate_inauspicious_births_bphs85_94(1.0, pl_ib, fake_panch, gender="Female")
+        names = [d["name"] for d in ib["doshas"]]
+        self.assertTrue(any("Part 2" in n for n in names), names)
+        self.assertTrue(any("Ghora" in n for n in names), names)
+        self.assertTrue(any("Bhadra" in n for n in names), names)
+        self.assertTrue(any("Vyatipata" in n for n in names), names)
+        self.assertTrue(any("Lagna Gandanta" in n for n in names), names)
+
+        # Abhukta Moola (first 8 gh of Moola: 240.0°..241.77° -> Moon at 240.5°)
+        pl_ib["Moon"]["longitude"] = 240.5
+        fake_panch["nakshatra"] = {"name": "Mula", "pada": 1}
+        ib_m = evaluate_inauspicious_births_bphs85_94(15.0, pl_ib, fake_panch, gender="Male")
+        self.assertTrue(any("Abhukta Moola" in d["name"] for d in ib_m["doshas"]))
+        self.assertTrue(any("Moola Pada 1" in d["name"] for d in ib_m["doshas"]))
+
+        # 4. Dishant integration & guidance tooltips
+        self.assertIn("curses", self.chart_dishant.curses_bphs83)
+        self.assertIn("doshas", self.chart_dishant.inauspicious_births_bphs85_94)
+        self.assertIn("shapa_curses", TOOLTIPS)
+        self.assertIn("graha_shanti", TOOLTIPS)
 
 
 if __name__ == "__main__":

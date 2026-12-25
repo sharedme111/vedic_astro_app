@@ -9,6 +9,7 @@ from .constants import SIGNS, SIGN_LORDS, HOUSE_INFO, PLANETS_7, PLANETS_9, PLAN
 from .ephemeris import datetime_to_jd, compute_ascendant_and_mc, compute_all_planets, compute_sunrise_sunset, norm360, sign_dms_str
 from .vargas import varga_sign
 from .swisseph_bridge import resolve_ephemeris
+from .bphs_vol2_misc import BPHS_CH84_GRAHA_SHANTI
 
 # Classical deity, mantra, gemstone, metal, color, & charity per planet (PVR Ch. 34 / BPHS Vol. 2)
 PLANET_UPAYA = {
@@ -22,6 +23,10 @@ PLANET_UPAYA = {
     "Rahu":    {"deity": "Goddess Durga / Bhairava",     "mantra": "Om Bhram Bhreem Bhraum Sah Rahave Namah",     "gem": "Hessonite (Gomed)*",     "metal": "Panchdhatu",    "color": "Smoky Blue",     "dana": "Blankets, black gram, feeding birds on Saturdays"},
     "Ketu":    {"deity": "Lord Ganesha",                 "mantra": "Om Stram Streem Straum Sah Ketave Namah",     "gem": "Cat's Eye (Lehsunia)*",  "metal": "Silver",        "color": "Saffron / Grey", "dana": "Sesame, warm blankets, feeding dogs on Tuesdays"},
 }
+
+for _p_k, _ch84_v in BPHS_CH84_GRAHA_SHANTI.items():
+    if _p_k in PLANET_UPAYA:
+        PLANET_UPAYA[_p_k]["bphs_ch84"] = _ch84_v
 
 # Concise classical BPHS Ch. 24 themes for each House Lord (1..12) placed in target House (1..12)
 _LORD_ARENA = {

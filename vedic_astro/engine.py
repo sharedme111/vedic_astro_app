@@ -83,6 +83,8 @@ from .bphs_vol2_misc import (
     evaluate_elements_and_gunas_bphs76_77,
     evaluate_asceticism_bphs79,
     evaluate_female_horoscopy_bphs80,
+    evaluate_curses_bphs83,
+    evaluate_inauspicious_births_bphs85_94,
 )
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
@@ -97,7 +99,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.11.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.12.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -502,6 +504,12 @@ class VedicHoroscope:
                 self.asc_sign, self.ascendant["longitude"], self.planets, self.vargas, self.panchanga, self.shadbala,
             ) if str(self.gender).strip().lower().startswith("f") else None
         )
+        self.curses_bphs83 = evaluate_curses_bphs83(
+            self.asc_sign, self.planets, self.vargas, self.shadbala, kalavelas=self.kalavelas,
+        )
+        self.inauspicious_births_bphs85_94 = evaluate_inauspicious_births_bphs85_94(
+            self.ascendant["longitude"], self.planets, self.panchanga, gender=self.gender,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -652,6 +660,8 @@ class VedicHoroscope:
             "elements_gunas_bphs76_77": self.elements_gunas_bphs76_77,
             "asceticism_bphs79": self.asceticism_bphs79,
             "female_horoscopy_bphs80": self.female_horoscopy_bphs80,
+            "curses_bphs83": self.curses_bphs83,
+            "inauspicious_births_bphs85_94": self.inauspicious_births_bphs85_94,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
