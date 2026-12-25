@@ -232,6 +232,19 @@ TAB_GUIDES = {
             "Scroll to the bottom for the complete BPHS Ch. 3–4 & Phaladeepika Ch. 1–2, 14 Reference Tables for all 12 Signs and 9 Planets.",
         ],
     },
+    "classical": {
+        "title": "Complete 7-Book Classical Library (All 207 Audited Chapters)",
+        "summary": (
+            "Explore every classical engine verified verbatim across all 7 foundational Jyotish books: "
+            "BPHS Vols. 1–2, P.V.R. Narasimha Rao, Mantreswara's Phaladeepika, Varahamihira's Brihat Jataka, "
+            "and Dr. B.V. Raman & G.D. Vasudev's How to Judge a Horoscope Vols. 1–2."
+        ),
+        "bullets": [
+            "Use the Book Filter buttons at the top to view all 7 books together or isolate a single classical author.",
+            "Use the Search box to jump straight to any rule (e.g., Indu Lagna, Chandrakriya, Sayanadi, Chidra Grahas, Vastu, Paradesa Saham).",
+            "Expand any collapsible details panel to inspect full planetary tables, Dasa sequences, and chapter-level readings.",
+        ],
+    },
     "remedies": {
         "title": "Remedies (Upaya), 144 Bhava-Lord Effects, Muhurta & Rectification",
         "summary": (

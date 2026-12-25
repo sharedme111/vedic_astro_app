@@ -382,6 +382,15 @@ def build_compatibility_tab_html(d: dict, match_res: dict, partner_defaults: dic
         f'<div class="card">{guide_html}'
         f'<h3>{tip_fn("36-Point Ashtakoota Marriage Compatibility (B.V. Raman Vol. 2)", "ashtakoota")}</h3>'
         f'{match_form}{match_html}</div>'
+        f'<div class="card"><h3>{tip_fn("Quantitative Kuja & Malefic Dosha Units (B.V. Raman HTJ Vol. 2 p. 64)", "dosha_units_raman2")}</h3>'
+        f'<p style="margin:0 0 8px;font-size:13px"><b>{_esc(d["meta"]["name"])} Total Dosha Units:</b> <span class="badge info">{d["dosha_units_raman2"]["total_dosha_units"]}u</span> '
+        f'(Lagna: {d["dosha_units_raman2"]["by_reference"]["Lagna"]["subtotal_units"]}u &bull; Moon: {d["dosha_units_raman2"]["by_reference"]["Moon"]["subtotal_units"]}u &bull; Venus: {d["dosha_units_raman2"]["by_reference"]["Venus"]["subtotal_units"]}u)'
+        + (
+            f' &mdash; <b>Partner Match ({_esc(match_res["partner_b"]["name"])}: {match_res["raman_dosha_comparison"]["partner_b_units"]}u):</b> '
+            f'<span class="badge {"ok" if match_res["raman_dosha_comparison"]["compatible"] else "warn"}">{_esc(match_res["raman_dosha_comparison"]["verdict"])}</span>'
+            if (match_res and match_res.get("raman_dosha_comparison")) else ""
+        )
+        + '</p></div>'
         f'<div class="card"><h3>Avakhada Chakra ({_esc(d["meta"]["name"])})</h3><div class="cheat-grid">{avk_grid}</div>'
         '<h3 style="margin-top:18px">Tara Chakra (9-Star Favorability Matrix from Birth Nakshatra)</h3>'
         f'<div style="overflow-x:auto"><table><thead><tr>{tara_cols}</tr></thead><tbody>{"".join(tara_rows)}</tbody></table></div></div>'
@@ -431,6 +440,9 @@ def build_remedies_tab_html(d: dict, muhurta: dict, sensitivity: list, guide_htm
         )
     sens_rows = "".join(sens_row_list)
 
+    curses_str = "; ".join(f"{c['curse_type']}: {c['remedy']}" for c in d["curses_bphs83"].get("curses", [])) or "None detected"
+    doshas_str = "; ".join(f"{x['name']}: {x['remedy']}" for x in d["inauspicious_births_bphs85_94"].get("doshas", [])) or "None detected"
+
     return (
         f'<div class="card">{guide_html}'
         f'<div class="dasa-banner"><h3 style="margin-bottom:4px">Karakamsa &amp; Ishta Devata (BPHS Ch. 33)</h3>'
@@ -452,6 +464,16 @@ def build_remedies_tab_html(d: dict, muhurta: dict, sensitivity: list, guide_htm
         '<p class="muted" style="margin-top:0;font-size:12.5px">Shows how small clock errors (&plusmn;2 to &plusmn;10 min) shift D-9, D-10, D-24, and D-60 Lagnas.</p>'
         f'<div style="overflow-x:auto"><table><thead><tr><th>Shift</th><th>Time</th><th>Lagna</th><th>D-9</th><th>D-10</th><th>D-24</th><th>D-60</th><th>Changed</th></tr></thead><tbody>{sens_rows}</tbody></table></div></div>'
         '</div>'
+        f'<div class="card"><h3>{tip_fn("Upapada/Rajyapada Weekday Fasting (PVR Ch. 34) & Classical Shanti (BPHS Ch. 83–94)", "upapada_fasting")}</h3>'
+        f'<div class="two-col">'
+        f'<div class="item-card"><b>PVR Ch. 34 Fasting &amp; Purushartha Fingers</b><div style="font-size:12.5px;margin-top:5px">'
+        f'<b>Marriage Fasting Day:</b> {_esc(d["fasting_finger_remedies_pvr34"]["marriage_fasting_day"]["recommended_weekday"])} (UL {_esc(d["fasting_finger_remedies_pvr34"]["marriage_fasting_day"]["upapada_sign"])}, Lord {_esc(d["fasting_finger_remedies_pvr34"]["marriage_fasting_day"]["upapada_lord"])})<br>'
+        f'<b>Career Fasting Day:</b> {_esc(d["fasting_finger_remedies_pvr34"]["career_fasting_day"]["recommended_weekday"])} (A10 {_esc(d["fasting_finger_remedies_pvr34"]["career_fasting_day"]["rajyapada_sign"])}, Lord {_esc(d["fasting_finger_remedies_pvr34"]["career_fasting_day"]["rajyapada_lord"])})<br>'
+        f'<b>Ring/Middle/Little Fingers:</b> Dharma / Artha (Career) / Kama (Marriage)</div></div>'
+        f'<div class="item-card"><b>BPHS Ch. 83 Curses &amp; Ch. 85–94 Birth-Time Shanti</b><div style="font-size:12.5px;margin-top:5px">'
+        f'<b>Curses (Ch. 83):</b> {_esc(curses_str)}<br>'
+        f'<b>Birth Doshas (Ch. 85–94):</b> {_esc(doshas_str)}</div></div>'
+        f'</div></div>'
         f'<div class="card"><h3>BPHS Ch. 24 Bhava-Lord-in-House Effects (All 12 House Lords)</h3><div class="two-col">{bl_cards}</div></div>'
     )
 

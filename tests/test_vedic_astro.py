@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.20.0")
+        self.assertEqual(__version__, "2.21.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.20.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.21.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.20.0")
+                self.assertEqual(health["version"], "2.21.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.20.0", body)
+                self.assertIn("v2.21.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.20.0", body)
+                self.assertIn("v2.21.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.20.0", body)
+                self.assertIn("v2.21.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2809,6 +2809,78 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("dosha_units_raman2", TOOLTIPS)
         self.assertIn("chidra_grahas_raman2", TOOLTIPS)
         self.assertIn("bhavartha_h12_fortune", TOOLTIPS)
+
+
+
+    # --- v2.21.0 Full 7-Book Classical Library Web UI & CLI Surfacing Tests ---
+
+    def test_v2210_classical_library_web_ui_compatibility_remedies_and_cli_surfacing(self):
+        import os, subprocess, sys
+        from web_app import render_html_report
+        from vedic_astro.compatibility import compute_ashtakoota_match
+        from vedic_astro.guidance import TAB_GUIDES
+
+        # 1. Web UI HTML report contains the Classical Library (7 Books) tab, filters, search, and all 5 book cards
+        html_male = render_html_report(self.chart_dishant, embed_form=False)
+        for token in (
+            'data-tab="t-classical"',
+            'id="t-classical"',
+            'id="classicalSearch"',
+            'setClassicalBook(',
+            'data-book="bphs"',
+            'data-book="pvr"',
+            'data-book="phaladeepika"',
+            'data-book="brihat_jataka"',
+            'data-book="raman"',
+            'Quantitative Kuja &amp; Malefic Dosha Units',
+            'Upapada/Rajyapada Weekday Fasting',
+            '5-Level Vimshottari',
+            'Pradeepta Avasthas',
+            'Drekkana Swarupa Iconography',
+            'Complete 12-House 5-Factor Timing Influencer Map',
+        ):
+            self.assertIn(token, html_male, f"Missing Web UI token: {token}")
+
+        # 2. Female chart surfaces BPHS Ch. 80 Female Horoscopy card + Compatibility Raman Dosha comparison
+        chart_f = VedicHoroscope(
+            birth_dt=datetime.datetime(1998, 5, 14, 14, 30), tz_offset=5.5,
+            latitude=22.8173, longitude=70.8377, name="Female Sample", gender="F", place="Morbi, India",
+        )
+        html_female = render_html_report(chart_f, embed_form=False)
+        self.assertIn("BPHS Ch. 80 Female Horoscopy (Stri Jataka)", html_female)
+
+        match = compute_ashtakoota_match(self.chart_dishant, chart_f)
+        self.assertIn("raman_dosha_comparison", match)
+        self.assertIn("compatible", match["raman_dosha_comparison"])
+        self.assertIn("partner_a_units", match["raman_dosha_comparison"])
+        html_match = render_html_report(self.chart_dishant, match_res=match, embed_form=False)
+        self.assertIn("Partner Match (Female Sample:", html_match)
+
+        # 3. Guidance TAB_GUIDES includes classical tab guide
+        self.assertIn("classical", TAB_GUIDES)
+
+        # 4. text_report() highlights & classical_text_report() across all book filters
+        tr_txt = self.chart_dishant.text_report()
+        self.assertIn("7-BOOK CLASSICAL LIBRARY HIGHLIGHTS", tr_txt)
+        for bk, marker in [
+            ("all", "[BOOKS 6 & 7]"),
+            ("bphs", "[BOOKS 1 & 2]"),
+            ("pvr", "[BOOK 3]"),
+            ("phaladeepika", "[BOOK 4]"),
+            ("brihat_jataka", "[BOOK 5]"),
+            ("raman", "[BOOKS 6 & 7]"),
+        ]:
+            cr = self.chart_dishant.classical_text_report(bk)
+            self.assertIn(marker, cr)
+
+        # 5. CLI --classical flag runs cleanly end-to-end
+        cli_run = subprocess.run(
+            [sys.executable, "cli.py", "--default", "--classical", "raman"],
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("7-BOOK CLASSICAL JYOTISH AUDIT REPORT", cli_run.stdout)
+        self.assertIn("[BOOKS 6 & 7]", cli_run.stdout)
 
 
 if __name__ == "__main__":

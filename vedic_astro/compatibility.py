@@ -269,4 +269,23 @@ def compute_ashtakoota_match(chart_a, chart_b) -> dict:
         "kootas": kootas,
         "kuja_dosha_match": kuja_sync,
         "navamsa_synastry": d9_note,
+        "raman_dosha_comparison": _raman_dosha_compare(chart_a, chart_b),
+    }
+
+def _raman_dosha_compare(chart_a, chart_b) -> dict:
+    from .bv_raman_htj2 import compare_dosha_units_raman2
+    ua = float(chart_a.dosha_units_raman2["total_dosha_units"])
+    ub = float(chart_b.dosha_units_raman2["total_dosha_units"])
+    ga = str(chart_a.gender).strip().lower()
+    gb = str(chart_b.gender).strip().lower()
+    if ga.startswith("f") and gb.startswith("m"):
+        cmp_res = compare_dosha_units_raman2(ub, ua)
+    else:
+        cmp_res = compare_dosha_units_raman2(ua, ub)
+    return {
+        "partner_a_units": ua,
+        "partner_b_units": ub,
+        "partner_a_lagna_units": float(chart_a.dosha_units_raman2["lagna_dosha_units"]),
+        "partner_b_lagna_units": float(chart_b.dosha_units_raman2["lagna_dosha_units"]),
+        **cmp_res,
     }

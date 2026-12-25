@@ -35,6 +35,7 @@ from vedic_astro import (
 from vedic_astro.ephemeris import parse_birth_datetime
 from vedic_astro.vargas import SHODASHAVARGA_KEYS
 from vedic_astro.web_assets import build_css, build_js
+from vedic_astro.web_classical import build_classical_library_tab_html
 from vedic_astro.web_sections import (
     build_strengths_extras_html, build_advanced_dasas_html,
     build_transits_tab_html, build_varshaphal_tab_html,
@@ -880,6 +881,7 @@ def render_html_report(
     )
     candid_data = build_candid_astrologer_report(d, transit_dict=tr_data)
     candid_tab_html = build_candid_tab_html(candid_data, _guide_banner("candid"), _tip)
+    classical_tab_html = build_classical_library_tab_html(d, _guide_banner("classical"), _tip)
 
     # Companion Key Challenges & Cautions strip for Overview (zero sugarcoating!)
     caution_pills_list = []
@@ -944,6 +946,7 @@ def render_html_report(
         '<button type="button" class="tab-btn" data-tab="t-varshaphal" onclick="openTab(event,\'t-varshaphal\')">&#9728; Varshaphal (Annual)</button>'
         '<button type="button" class="tab-btn" data-tab="t-compat" onclick="openTab(event,\'t-compat\')">&#9825; Compatibility</button>'
         '<button type="button" class="tab-btn" data-tab="t-remedies" onclick="openTab(event,\'t-remedies\')">&#9784; Remedies &amp; Muhurta</button>'
+        '<button type="button" class="tab-btn" data-tab="t-classical" onclick="openTab(event,\'t-classical\')">&#128218; Classical Library (7 Books)</button>'
         '<button type="button" class="tab-btn guide-tab" data-tab="t-guide" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
         '</div>'
         f'<div id="t-overview" class="tab-pane active"><div class="card">{_guide_banner("overview")}'
@@ -1005,6 +1008,7 @@ def render_html_report(
         f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}</div>'
         f'<div id="t-compat" class="tab-pane">{compat_tab_html}</div>'
         f'<div id="t-remedies" class="tab-pane">{remedies_tab_html}</div>'
+        f'<div id="t-classical" class="tab-pane">{classical_tab_html}</div>'
         '<div id="t-guide" class="tab-pane">'
         '<div class="card"><h3>How to Read Vedic Charts in 30 Seconds</h3>'
         '<div class="two-col">'
