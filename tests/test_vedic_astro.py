@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.16.0")
+        self.assertEqual(__version__, "2.17.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.16.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.17.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.16.0")
+                self.assertEqual(health["version"], "2.17.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.16.0", body)
+                self.assertIn("v2.17.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.16.0", body)
+                self.assertIn("v2.17.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.16.0", body)
+                self.assertIn("v2.17.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2585,6 +2585,62 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("vishaghatika", self.chart_dishant.longevity_checks_pd13)
         self.assertIn("chandrakriya_pd4", TOOLTIPS)
         self.assertIn("beeja_kshetra_pd12", TOOLTIPS)
+
+
+
+    # --- v2.17.0 Book 4 Mantreswara's Phaladeepika (Ch. 15-28) Rules & Verification Tests ---
+
+    def test_v2170_phaladeepika_ch15_28_sambandhas_arohini_av_saptashalaka_and_pravrajya(self):
+        from vedic_astro.phaladeepika import (
+            evaluate_house_rules_pd15,
+            evaluate_conjunctions_pd18,
+            evaluate_dasa_quality_pd20,
+            compute_ashtakavarga_formulas_pd24,
+            SAPTASHALAKA_VEDHA_PAIRS_PD26,
+            TRANSIT_DECANATE_WINDOWS_PD26,
+            detect_pravrajya_yogas_pd27,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 15 Karako Bhava Nashaya & v.29 Virgo Asc Saturn in H5 Capricorn exemption!
+        pl_15 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_15["Saturn"]["sign_index"] = 9; pl_15["Saturn"]["longitude"] = 285.0  # H5 Cp for Vi(5) Asc
+        pl_15["Jupiter"]["sign_index"] = 9; pl_15["Jupiter"]["longitude"] = 280.0  # Jup in H5 -> KBN!
+        hr15 = evaluate_house_rules_pd15(5, pl_15)
+        self.assertTrue(any(x["planet"] == "Jupiter" and x["house"] == 5 for x in hr15["karako_bhava_nashaya_v26"]))
+        self.assertTrue(any(x["planet"] == "Saturn" and x["auspicious_house"] == 5 for x in hr15["auspicious_sign_exemptions_v29"]))
+
+        # 2. Ch. 18 Conjunctions & Ch. 20 Arohini vs Avarohini (Sun at 220° Sc -> ascending from 190° Li toward 10° Ar = Arohini!)
+        c18 = evaluate_conjunctions_pd18(5, pl_15)
+        self.assertTrue(any(set(x["planets"]) == {"Jupiter", "Saturn"} for x in c18))
+        pl_20 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_20["Sun"]["longitude"] = 250.0; pl_20["Sun"]["sign_index"] = 8  # Sg 10° -> D-9 Ge (neutral), 60° past 190° debil -> Arohini!
+        dq20 = evaluate_dasa_quality_pd20(pl_20, self.chart_dishant.vimshottari)
+        self.assertIn("Arohini", dq20["by_planet"]["Sun"]["dasa_class_v56"])
+
+        # 3. Ch. 24 Ashtakavarga formulas & Ayurdaya on Dishant
+        av24 = self.chart_dishant.ashtakavarga_formulas_pd24
+        self.assertIn("satisfied", av24["financial_prosperity_v38"])
+        self.assertGreater(av24["ashtakavarga_ayurdaya_v27_32"]["total_years"], 20.0)
+
+        # 4. Ch. 26 Saptashalaka 28-star pairs (Krittika <-> Shravana; Magha <-> Bharani) & decanates
+        self.assertEqual(len(SAPTASHALAKA_VEDHA_PAIRS_PD26), 28)
+        self.assertEqual(SAPTASHALAKA_VEDHA_PAIRS_PD26["Krittika"], "Shravana")
+        self.assertEqual(SAPTASHALAKA_VEDHA_PAIRS_PD26["Magha"], "Bharani")
+        self.assertIn("1st Decanate", TRANSIT_DECANATE_WINDOWS_PD26["Sun"])
+
+        # 5. Ch. 27 Pravrajya Yoga (4+ planets in H10 incl. 10th lord)
+        pl_27 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in ("Sun", "Mercury", "Jupiter", "Saturn"):
+            pl_27[p]["sign_index"] = 9; pl_27[p]["longitude"] = 285.0  # H10 Cp for Ar(0) Asc, Saturn=L10!
+        pr27 = detect_pravrajya_yogas_pd27(10.0, 0, pl_27, shadbala=self.chart_dishant.shadbala)
+        self.assertTrue(any("Emancipation Pravrajya" in y["name"] for y in pr27), pr27)
+
+        # 6. Dishant integration & guidance tooltips
+        self.assertIn("khar_22nd_drekkana_lord", self.chart_dishant.transit_vulnerabilities_pd17)
+        self.assertIn("arohini_pd20", TOOLTIPS)
+        self.assertIn("saptashalaka_pd26", TOOLTIPS)
+        self.assertIn("pravrajya_pd27", TOOLTIPS)
 
 
 if __name__ == "__main__":

@@ -82,6 +82,9 @@ TOOLTIPS = {
     "chandrakriya_pd4": "Chandrakriya, Chandra Avastha & Chandravela (Phaladeepika Ch. 4): Divides Moon's Nakshatra into 60 Kriyas, 12 Avasthas, and 36 Velas to reveal micro-level life and Muhurta tone.",
     "beeja_kshetra_pd12": "Beeja & Kshetra Sphuta + Santhana Tithi (Phaladeepika Ch. 12): Classical fertility points (Sun+Ven+Jup for male; Moon+Mars+Jup for female) and 5*(Moon-Sun) Santhana Tithi.",
     "vishaghatika_pd13": "Dinamrityu, Dinaroga & Vishaghatika (Phaladeepika Ch. 13): Classical Nakshatra-time sensitivity windows and 3-pair D-3/D-9/D-12 longevity cross-checks.",
+    "arohini_pd20": "Arohini & Avarohini Dasas (Phaladeepika Ch. 20 v.56): Planets moving from deep debilitation toward exaltation give ascending (Arohini) progress; planets moving away from exaltation give descending (Avarohini) Dasas.",
+    "saptashalaka_pd26": "Saptashalaka Chakra & Decanate Transits (Phaladeepika Ch. 26): 28-star orthogonal Vedha pairs and exact sign-decanate activation windows (Sun/Mars 0–10°, Jup/Ven 10–20°, Moon/Sat 20–30°).",
+    "pravrajya_pd27": "Pravrajya / Asceticism Yogas (Phaladeepika Ch. 27): Classical renunciation signatures (4+ planets in one sign led by strongest graha, Saturn-aspected Moon dispositor, etc.).",
 }
 
 
@@ -329,6 +332,8 @@ GLOSSARY = [
     {"term": "Upapada Fasting & Ceremony Muhurtas", "category": "Basics", "meaning": "Weekday fasting by UL/A10 lords, Purushartha finger mapping, Mundane house meanings, and Table 79 electional ceremony guidelines.", "source": "PVR Ch. 34-36"},
     {"term": "Chandrakriya / Chandra Avastha / Chandravela", "category": "Special Points", "meaning": "60-part, 12-part, and 36-part subdivisions of Moon's Nakshatra indicating subtle karmic states for natal, Prashna, and Muhurta charts.", "source": "Phaladeepika Ch. 4"},
     {"term": "Beeja & Kshetra Sphuta (Santhana Tithi)", "category": "Special Points", "meaning": "Progeny vitality longitudes (Sun+Venus+Jupiter for male; Moon+Mars+Jupiter for female) and 5*(Moon-Sun) Santhana Tithi with Chidra Tithi remedies.", "source": "Phaladeepika Ch. 12"},
+    {"term": "Arohini / Avarohini Dasas & Ch. 24 AV Formulas", "category": "Dasas", "meaning": "Ascending vs. descending Dasa strength, 4th-Sat/5th-Mars-Rahu/6th-Jup sequence cautions, SAV prosperity ratio (H11>H10, H12<H11, H1>H12), and Ashtakavarga Ayurdaya.", "source": "Phaladeepika Ch. 20 & 24"},
+    {"term": "Saptashalaka Chakra & Pravrajya Yogas", "category": "Yogas", "meaning": "28-star Saptashalaka orthogonal Vedha pairs, transit decanate windows, and Mantreswara's 7-planet renunciation/asceticism orders.", "source": "Phaladeepika Ch. 26 & 27"},
 ]
 
 

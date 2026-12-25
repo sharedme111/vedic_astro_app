@@ -109,6 +109,12 @@ from .phaladeepika import (
     detect_phaladeepika_yogas_pd6_7,
     compute_progeny_sphutas_pd12,
     compute_longevity_checks_pd13,
+    evaluate_house_rules_pd15,
+    compute_transit_vulnerabilities_pd17,
+    evaluate_conjunctions_pd18,
+    evaluate_dasa_quality_pd20,
+    compute_ashtakavarga_formulas_pd24,
+    detect_pravrajya_yogas_pd27,
 )
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
@@ -123,7 +129,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.16.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.17.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -580,6 +586,18 @@ class VedicHoroscope:
         self.longevity_checks_pd13 = compute_longevity_checks_pd13(
             self.ascendant["longitude"], self.asc_sign, self.planets, is_day_birth=self.panchanga["is_day_birth"],
         )
+        self.house_rules_pd15 = evaluate_house_rules_pd15(self.asc_sign, self.planets)
+        self.transit_vulnerabilities_pd17 = compute_transit_vulnerabilities_pd17(
+            self.ascendant["longitude"], self.asc_sign, self.planets, kalavelas=self.kalavelas,
+        )
+        self.conjunctions_pd18 = evaluate_conjunctions_pd18(self.asc_sign, self.planets)
+        self.dasa_quality_pd20 = evaluate_dasa_quality_pd20(self.planets, self.vimshottari)
+        self.ashtakavarga_formulas_pd24 = compute_ashtakavarga_formulas_pd24(
+            self.asc_sign, self.planets, self.ashtakavarga,
+        )
+        self.pravrajya_yogas_pd27 = detect_pravrajya_yogas_pd27(
+            self.ascendant["longitude"], self.asc_sign, self.planets, shadbala=self.shadbala,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -751,6 +769,12 @@ class VedicHoroscope:
             "phaladeepika_yogas_pd6_7": self.phaladeepika_yogas_pd6_7,
             "progeny_sphutas_pd12": self.progeny_sphutas_pd12,
             "longevity_checks_pd13": self.longevity_checks_pd13,
+            "house_rules_pd15": self.house_rules_pd15,
+            "transit_vulnerabilities_pd17": self.transit_vulnerabilities_pd17,
+            "conjunctions_pd18": self.conjunctions_pd18,
+            "dasa_quality_pd20": self.dasa_quality_pd20,
+            "ashtakavarga_formulas_pd24": self.ashtakavarga_formulas_pd24,
+            "pravrajya_yogas_pd27": self.pravrajya_yogas_pd27,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

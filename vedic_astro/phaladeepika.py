@@ -535,3 +535,428 @@ def compute_longevity_checks_pd13(
         },
         "source": "Phaladeepika Ch. 13 v.8-18",
     }
+
+# ---------------------------------------------------------------------------
+# Chapter 15 v.11, 26, 29, 30 — House Assessment & 5-Fold Sambandhas
+# ---------------------------------------------------------------------------
+
+def evaluate_house_rules_pd15(asc_sign: int, planets: dict) -> dict:
+    """
+    Phaladeepika Ch. 15 (pp. 145–154):
+      - v.26 Karako Bhava Nashaya check (Sun H9, Moon H4, Mars H3, Jup H5, Ven H7, Sat H8)
+      - v.29 Dual-owner auspicious-sign occupation exemption
+      - v.30 5-Fold Planetary Connections (Exchange, Conjunction, Mutual Aspect, Mutual Kendra, Mutual Trikona)
+    """
+    h = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_9}
+    s = {p: planets[p]["sign_index"] for p in PLANETS_9}
+    l = {hn: SIGN_LORDS[(asc_sign + hn - 1) % 12] for hn in range(1, 13)}
+
+    kbn_map = {"Sun": 9, "Moon": 4, "Mars": 3, "Jupiter": 5, "Venus": 7, "Saturn": 8}
+    kbn_hits = [
+        {"planet": p, "house": hn, "note": f"{p} in H{hn} (Karako Bhava Nashaya — Ch. 15 v.26)."}
+        for p, hn in kbn_map.items() if h[p] == hn
+    ]
+
+    # v.29: Dual-house owner with one auspicious & one Dusthana occupying its auspicious sign
+    exemptions = []
+    for p in ("Mars", "Mercury", "Jupiter", "Venus", "Saturn"):
+        owned_h = [hn for hn in range(1, 13) if l[hn] == p]
+        if len(owned_h) == 2:
+            ausp = [hn for hn in owned_h if hn not in (6, 8, 12)]
+            dust = [hn for hn in owned_h if hn in (6, 8, 12)]
+            if len(ausp) == 1 and len(dust) == 1 and h[p] == ausp[0]:
+                exemptions.append({
+                    "planet": p, "auspicious_house": ausp[0], "dusthana_house": dust[0],
+                    "note": f"{p} occupies its auspicious house H{ausp[0]} -> yields H{ausp[0]} good effects without H{dust[0]} blemish (Ch. 15 v.29).",
+                })
+
+    # v.30: 5-fold planetary connections among 7 planets
+    sambandhas = []
+    for i in range(len(PLANETS_7)):
+        for j in range(i + 1, len(PLANETS_7)):
+            p1, p2 = PLANETS_7[i], PLANETS_7[j]
+            rels = []
+            if s[p1] in PLANET_OWN_SIGNS.get(p2, []) and s[p2] in PLANET_OWN_SIGNS.get(p1, []):
+                rels.append("Parivartana (Exchange)")
+            if s[p1] == s[p2]:
+                rels.append("Conjunction")
+            if h[p2] in graha_drishti_houses(p1, h[p1]) and h[p1] in graha_drishti_houses(p2, h[p2]):
+                rels.append("Mutual Aspect")
+            diff_s = (s[p2] - s[p1]) % 12
+            if diff_s in (3, 6, 9):
+                rels.append("Mutual Kendra")
+            elif diff_s in (4, 8):
+                rels.append("Mutual Trikona")
+            if rels:
+                sambandhas.append({"pair": [p1, p2], "connections": rels})
+
+    return {
+        "karako_bhava_nashaya_v26": kbn_hits,
+        "auspicious_sign_exemptions_v29": exemptions,
+        "five_fold_sambandhas_v30": sambandhas,
+        "source": "Phaladeepika Ch. 15 v.26, 29-30",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Chapter 17 — Classical Health-Caution & Longevity Transit Sphutas
+# ---------------------------------------------------------------------------
+
+def compute_transit_vulnerabilities_pd17(asc_lon: float, asc_sign: int, planets: dict, kalavelas: dict = None) -> dict:
+    """
+    Phaladeepika Ch. 17 (pp. 163–168): Key mathematical transit-caution Sphutas & 22nd Drekkana lord.
+    (Framed for preventive health awareness and gentle caution per ethical Jyotish guidelines.)
+    """
+    l1 = SIGN_LORDS[asc_sign]
+    l6 = SIGN_LORDS[(asc_sign + 5) % 12]
+    l8 = SIGN_LORDS[(asc_sign + 7) % 12]
+    l12 = SIGN_LORDS[(asc_sign + 11) % 12]
+    d22_sign = (varga_sign(asc_lon, 3) + 7) % 12  # 22nd Drekkana = 8th house from Lagna Drekkana (same sign as 8th Drekkana)
+    # Exact 22nd Drekkana: Lagna lon + 210 deg -> D-3
+    d22_sign = varga_sign(norm360(asc_lon + 210.0), 3)
+    d22_lord = SIGN_LORDS[d22_sign]
+
+    su = planets["Sun"]["longitude"]
+    mo = planets["Moon"]["longitude"]
+    ma = planets["Mars"]["longitude"]
+    ju = planets["Jupiter"]["longitude"]
+    sa = planets["Saturn"]["longitude"]
+    ra = planets["Rahu"]["longitude"]
+    gul = kalavelas["Gulika"]["longitude"] if (kalavelas and "Gulika" in kalavelas) else None
+    yam = kalavelas["Yamaghantaka"]["longitude"] if (kalavelas and "Yamaghantaka" in kalavelas) else None
+
+    def _pt(lon_val, trig_planet, ref_verse):
+        lv = norm360(lon_val)
+        return {
+            "longitude": round(lv, 4), "formatted": sign_dms_str(lv),
+            "sign": SIGNS[int(lv // 30.0)], "navamsa": SIGNS[varga_sign(lv, 9)],
+            "transit_trigger": trig_planet, "verse": ref_verse,
+        }
+
+    pts = {
+        "moon_minus_saturn":   _pt(mo - sa, "Jupiter", "Ch. 17 v.6"),
+        "rahu_minus_mars":     _pt(ra - ma, "Jupiter (siblings)", "Ch. 17 v.6"),
+        "sun_minus_moon":      _pt(su - mo, "Saturn (mother)", "Ch. 17 v.7"),
+        "mars_minus_saturn":   _pt(ma - sa, "Saturn", "Ch. 17 v.10"),
+        "l6_plus_l8_plus_l12": _pt(planets[l6]["longitude"] + planets[l8]["longitude"] + planets[l12]["longitude"], "Saturn", "Ch. 17 v.15"),
+        "jupiter_plus_rahu":   _pt(ju + ra, "Jupiter", "Ch. 17 v.22"),
+    }
+    if gul is not None:
+        pts["lagna_sun_mandi"] = _pt(asc_lon + su + gul, "Jupiter (over sign lord)", "Ch. 17 v.9")
+        pts["lagna_plus_mandi"] = _pt(asc_lon + gul, "Sun (annual month)", "Ch. 17 v.11")
+        pts["nine_times_mandi_saturn"] = _pt(9.0 * (gul + sa), "Saturn", "Ch. 17 v.13")
+    if yam is not None:
+        pts["l1_minus_yamakantaka"] = _pt(planets[l1]["longitude"] - yam, "Jupiter", "Ch. 17 v.6")
+        pts["lagna_minus_yamakantaka"] = _pt(asc_lon - yam, "Jupiter", "Ch. 17 v.14")
+
+    return {
+        "khar_22nd_drekkana_sign": SIGNS[d22_sign],
+        "khar_22nd_drekkana_lord": d22_lord,
+        "transit_caution_points": pts,
+        "source": "Phaladeepika Ch. 17 v.2-22",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Chapter 18 v.1–5 — Complete 21 Two-Planet Conjunction Effects
+# ---------------------------------------------------------------------------
+
+TWO_PLANET_CONJUNCTIONS_PD18 = {
+    ("Sun", "Moon"):      "Skilled in machinery, engineering, and stone/craftsmanship (Ch. 18 v.1).",
+    ("Sun", "Mars"):      "Intense, fiery drive; guard against harsh or impulsive actions (Ch. 18 v.1).",
+    ("Sun", "Mercury"):   "Talented, intelligent, renowned, and happy (Budha-Aditya — Ch. 18 v.1).",
+    ("Sun", "Jupiter"):   "Stern/commanding yet intent on helping and guiding others (Ch. 18 v.1).",
+    ("Sun", "Venus"):     "Earns through performance arts, theatre/cinema, music, or disciplined defense (Ch. 18 v.1).",
+    ("Sun", "Saturn"):    "Skillful in metallurgy, ceramics, pottery, or heavy structural work (Ch. 18 v.1).",
+    ("Moon", "Mars"):     "Enterprise in tools, earth products, vessels, or vigorous trade; watch maternal friction (Ch. 18 v.2).",
+    ("Moon", "Mercury"):  "Soft-spoken, clever in interpretation and finance, fortunate and famous (Ch. 18 v.2).",
+    ("Moon", "Jupiter"):  "Victorious over rivals, head of family, very wealthy, though somewhat restless (Ch. 18 v.2).",
+    ("Moon", "Venus"):    "Skillful in textiles, tailoring, fashion, aesthetics, and dyeing (Ch. 18 v.2).",
+    ("Moon", "Saturn"):   "Karmic emotional sobriety or non-traditional maternal background (Ch. 18 v.2).",
+    ("Mars", "Mercury"):  "Trade in herbs, medicine, books, oils, or combat/athletic skill (Ch. 18 v.3).",
+    ("Mars", "Jupiter"):  "Civic administrator, town leader, kingly authority, or prosperous scholar (Ch. 18 v.3).",
+    ("Mars", "Venus"):    "Competitive, athletic, clever, passionate; needs restraint in romance/speculation (Ch. 18 v.3).",
+    ("Mars", "Saturn"):   "High friction & pressure; guard against broken commitments and discouragement (Ch. 18 v.3).",
+    ("Mercury", "Jupiter"): "Articulate actor, musician, dancer, or engaging public communicator (Ch. 18 v.4).",
+    ("Mercury", "Venus"): "Eloquent speaker, landowner, leader of assemblies and refinement (Ch. 18 v.4).",
+    ("Mercury", "Saturn"): "Shrewd, calculating intellect; guard against cunning or over-indulgence (Ch. 18 v.4).",
+    ("Jupiter", "Venus"): "Learned, wealthy, blessed with noble qualities and supportive spouse (Ch. 18 v.4).",
+    ("Jupiter", "Saturn"): "Service/artisan inclination (traditional crafts, culinary, or grounded vocation — Ch. 18 v.4).",
+    ("Venus", "Saturn"):  "Prosperity through partnerships/women; skilled in painting & writing; watch eyesight (Ch. 18 v.5).",
+}
+
+
+def evaluate_conjunctions_pd18(asc_sign: int, planets: dict) -> list:
+    """Evaluate all active two-planet conjunctions in the chart per Phaladeepika Ch. 18 v.1–5."""
+    out = []
+    for i in range(len(PLANETS_7)):
+        for j in range(i + 1, len(PLANETS_7)):
+            p1, p2 = PLANETS_7[i], PLANETS_7[j]
+            if planets[p1]["sign_index"] == planets[p2]["sign_index"]:
+                s_i = planets[p1]["sign_index"]
+                key = (p1, p2) if (p1, p2) in TWO_PLANET_CONJUNCTIONS_PD18 else (p2, p1)
+                out.append({
+                    "planets": [p1, p2], "sign": SIGNS[s_i],
+                    "house": ((s_i - asc_sign) % 12) + 1,
+                    "effect": TWO_PLANET_CONJUNCTIONS_PD18[key],
+                    "source": "Phaladeepika Ch. 18 v.1-5",
+                })
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Chapter 20 v.22–24, 30, 33, 56 — Arohini/Avarohini, Sequence Cautions & Timing
+# ---------------------------------------------------------------------------
+
+_SHIRSHODAYA_PD20 = {2, 4, 5, 6, 7, 10}   # Ge, Le, Vi, Li, Sc, Aq
+_UBHAYODAYA_PD20 = {11}                   # Pi (Ch. 20 v.33 / Ch. 14 v.22 notes)
+
+
+def evaluate_dasa_quality_pd20(planets: dict, vimshottari: dict) -> dict:
+    """
+    Phaladeepika Ch. 20 (pp. 186–193):
+      - v.56 Arohini (ascending from deep debilitation -> deep exaltation = good) vs. Avarohini (descending = strained)
+      - v.24 Challenging Vimsottari Sequence Flags: 4th=Saturn, 5th=Mars/Rahu, 6th=Jupiter
+      - v.33 Timing within Dasa: Shirshodaya (early), Ubhayodaya (middle), Prishtodaya (late)
+      - v.30 Dignity Yield Fraction (Exalt 100%, MT 75%, Own 50%, Friend 25%, Enemy low, Debil/Combust 0%)
+    """
+    by_planet = {}
+    for p in PLANETS_7:
+        lon = norm360(planets[p]["longitude"])
+        s = planets[p]["sign_index"]
+        deg = lon % 30.0
+        ex_s, ex_d = PLANET_EXALTATION[p]
+        deb_s, deb_d = PLANET_DEBILITATION[p]
+        ex_lon = ex_s * 30.0 + ex_d
+        deb_lon = deb_s * 30.0 + deb_d
+        # Distance forward from debilitation point: 0..180 => Arohini (ascending); 180..360 => Avarohini (descending)
+        dist_from_deb = norm360(lon - deb_lon)
+        d9_s = varga_sign(lon, 9)
+        d9_lord = SIGN_LORDS[d9_s]
+        d9_bad = (d9_s == deb_s) or (d9_lord in NATURAL_ENEMIES.get(p, set()))
+        d9_good = (d9_s == ex_s) or (d9_s in PLANET_OWN_SIGNS.get(p, [])) or (d9_lord in NATURAL_FRIENDS.get(p, set()))
+
+        if d9_bad:
+            dasa_class = "Adhama (Worst — debilitated/enemy Navamsa)"
+        elif dist_from_deb < 180.0:
+            dasa_class = "Arohini (Ascending — progressive rise)"
+        elif d9_good:
+            dasa_class = "Madhya (Descending softened by strong/friendly Navamsa)"
+        else:
+            dasa_class = "Avarohini (Descending — waning dignity)"
+
+        timing = "Early (Shirshodaya)" if s in _SHIRSHODAYA_PD20 else ("Middle (Ubhayodaya)" if s in _UBHAYODAYA_PD20 else "Late (Prishtodaya)")
+        comb = check_combustion(p, planets)["combust"]
+        mt = PLANET_MOOLATRIKONA.get(p)
+        in_mt = bool(mt and s == mt[0] and mt[1] <= deg <= mt[2])
+        if comb or s == deb_s:   yield_pct = 0
+        elif s == ex_s:          yield_pct = 100
+        elif in_mt:              yield_pct = 75
+        elif s in PLANET_OWN_SIGNS.get(p, []): yield_pct = 50
+        elif SIGN_LORDS[s] in NATURAL_FRIENDS.get(p, set()): yield_pct = 25
+        else:                    yield_pct = 10
+
+        by_planet[p] = {
+            "dasa_class_v56": dasa_class,
+            "result_timing_v33": timing,
+            "dignity_yield_pct_v30": yield_pct,
+            "in_last_degree_caution_v24": (deg >= 29.0),
+        }
+
+    # Ch. 20 v.24 Vimsottari sequence checks (1-based index of Mahadasas from birth)
+    seq_flags = []
+    mds = vimshottari.get("mahadasas", [])
+    for idx, md in enumerate(mds[:9], 1):
+        ld = md["lord"]
+        if idx == 4 and ld == "Saturn":
+            seq_flags.append("4th Mahadasa is Saturn (Ch. 20 v.24 caution — requires extra discipline).")
+        if idx == 5 and ld in ("Mars", "Rahu"):
+            seq_flags.append(f"5th Mahadasa is {ld} (Ch. 20 v.24 caution — watch impulsiveness/friction).")
+        if idx == 6 and ld == "Jupiter":
+            seq_flags.append("6th Mahadasa is Jupiter (Ch. 20 v.24 caution — manage expectations carefully).")
+
+    return {"by_planet": by_planet, "sequence_cautions_v24": seq_flags, "source": "Phaladeepika Ch. 20 v.24, 30, 33, 56"}
+
+
+# ---------------------------------------------------------------------------
+# Chapter 24 v.14, 27–32, 38, 41–43 — Horasara / Phaladeepika Ashtakavarga
+# ---------------------------------------------------------------------------
+
+def compute_ashtakavarga_formulas_pd24(asc_sign: int, planets: dict, ashtakavarga: dict) -> dict:
+    """
+    Phaladeepika Ch. 24 (pp. 232–240):
+      - v.38 Financial Prosperity Ratio: SAV[H11] > SAV[H10] and SAV[H12] < SAV[H11] and SAV[H1] > SAV[H12]
+      - v.14 Saturn BAV Stress Ages: sum(Sat_BAV[Lagna..Saturn]) & sum(Sat_BAV[Saturn..Lagna])
+      - v.41–43 SAV Crisis & Auspicious Ages (sum * 7 / 27)
+      - v.27–32 Ashtakavarga Ayurdaya: (Sodhya Pinda * 7 / 27) with max Harana * 324 / 365
+    """
+    sav = ashtakavarga["sav_by_sign"]
+    sat_bav = ashtakavarga["bav"]["Saturn"]
+    h_sav = {hn: sav[(asc_sign + hn - 1) % 12] for hn in range(1, 13)}
+    prosperity_v38 = (h_sav[11] > h_sav[10]) and (h_sav[12] < h_sav[11]) and (h_sav[1] > h_sav[12])
+
+    def _span_sum(arr, s_from, s_to):
+        tot, cur = 0, s_from
+        while True:
+            tot += arr[cur]
+            if cur == s_to:
+                break
+            cur = (cur + 1) % 12
+        return tot
+
+    sat_s = planets["Saturn"]["sign_index"]
+    mar_s = planets["Mars"]["sign_index"]
+    rah_s = planets["Rahu"]["sign_index"]
+
+    sat_bav_l2s = _span_sum(sat_bav, asc_sign, sat_s)
+    sat_bav_s2l = _span_sum(sat_bav, sat_s, asc_sign)
+
+    sav_sat_fwd = round(_span_sum(sav, asc_sign, sat_s) * 7.0 / 27.0, 2)
+    sav_sat_rev = round(_span_sum(sav, sat_s, asc_sign) * 7.0 / 27.0, 2)
+    sav_mar_fwd = round(_span_sum(sav, asc_sign, mar_s) * 7.0 / 27.0, 2)
+    sav_rah_fwd = round(_span_sum(sav, asc_sign, rah_s) * 7.0 / 27.0, 2)
+
+    ben_signs = {planets[p]["sign_index"] for p in ("Jupiter", "Venus", "Mercury", "Moon")}
+    ausp_age_v43 = round(sum(sav[si] for si in ben_signs) * 7.0 / 27.0, 2)
+
+    # Ch. 24 v.27-32 Ashtakavarga Ayurdaya
+    ayur_by_p = {}
+    raw_sum = 0.0
+    for p in PLANETS_7:
+        sp = ashtakavarga["pindas"][p]["sodhya_pinda"]
+        base_y = (sp * 7.0) / 27.0
+        ps = planets[p]["sign_index"]
+        ph = ((ps - asc_sign) % 12) + 1
+        conj = any(q != p and planets[q]["sign_index"] == ps for q in PLANETS_7)
+        debil = (PLANET_DEBILITATION[p][0] == ps)
+        comb = check_combustion(p, planets)["combust"]
+        enemy = (SIGN_LORDS[ps] in NATURAL_ENEMIES.get(p, set()))
+        visible = (7 <= ph <= 12)
+        # Max single reduction (v.31): 1/2 (conj/debil/combust) > 1/3 (enemy/visible)
+        if conj or debil or comb:
+            red = 0.5
+        elif enemy or visible:
+            red = 1.0 / 3.0
+        else:
+            red = 0.0
+        net_y = base_y * (1.0 - red)
+        ayur_by_p[p] = round(net_y * 324.0 / 365.0, 2)
+        raw_sum += net_y
+    total_ayur = round(raw_sum * 324.0 / 365.0, 2)
+
+    return {
+        "financial_prosperity_v38": {
+            "satisfied": prosperity_v38,
+            "sav_h1_h10_h11_h12": {"H1": h_sav[1], "H10": h_sav[10], "H11": h_sav[11], "H12": h_sav[12]},
+        },
+        "saturn_bav_stress_ages_v14": {"lagna_to_saturn": sat_bav_l2s, "saturn_to_lagna": sat_bav_s2l},
+        "sav_event_ages_v41_43": {
+            "saturn_caution_ages": [sav_sat_fwd, sav_sat_rev],
+            "mars_caution_age": sav_mar_fwd,
+            "rahu_caution_age": sav_rah_fwd,
+            "benefic_auspicious_age": ausp_age_v43,
+        },
+        "ashtakavarga_ayurdaya_v27_32": {"by_planet_years": ayur_by_p, "total_years": total_ayur},
+        "source": "Phaladeepika Ch. 24 v.14, 27-32, 38, 41-43",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Chapter 26 v.25, 26, 34 — Transit Decanates, Saptashalaka & Severe Houses
+# ---------------------------------------------------------------------------
+
+# Saptashalaka 28-star (Krittika=0..Bharani=27) 14 exact orthogonal Vedha pairs (Phaladeepika Ch. 26 v.26 p. 252)
+_SAPTASHALAKA_28 = [
+    "Krittika", "Rohini", "Mrigashira", "Ardra", "Punarvasu", "Pushya", "Ashlesha",
+    "Magha", "Purva Phalguni", "Uttara Phalguni", "Hasta", "Chitra", "Swati", "Vishakha",
+    "Anuradha", "Jyeshtha", "Mula", "Purva Ashadha", "Uttara Ashadha", "Abhijit", "Shravana",
+    "Dhanishtha", "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati", "Ashwini", "Bharani",
+]
+# East (0..6) <-> West (20..14), South (7..13) <-> North (27..21)
+SAPTASHALAKA_VEDHA_PAIRS_PD26 = {}
+for _k in range(7):
+    _a, _b = _SAPTASHALAKA_28[_k], _SAPTASHALAKA_28[20 - _k]
+    SAPTASHALAKA_VEDHA_PAIRS_PD26[_a] = _b
+    SAPTASHALAKA_VEDHA_PAIRS_PD26[_b] = _a
+    _c, _d = _SAPTASHALAKA_28[7 + _k], _SAPTASHALAKA_28[27 - _k]
+    SAPTASHALAKA_VEDHA_PAIRS_PD26[_c] = _d
+    SAPTASHALAKA_VEDHA_PAIRS_PD26[_d] = _c
+
+TRANSIT_DECANATE_WINDOWS_PD26 = {
+    "Sun": "0°–10° (1st Decanate)", "Mars": "0°–10° (1st Decanate)",
+    "Jupiter": "10°–20° (2nd Decanate)", "Venus": "10°–20° (2nd Decanate)",
+    "Moon": "20°–30° (3rd Decanate)", "Saturn": "20°–30° (3rd Decanate)",
+    "Mercury": "0°–30° (Full Sign)", "Rahu": "0°–30° (Full Sign)", "Ketu": "0°–30° (Full Sign)",
+}
+
+SEVERE_TRANSIT_HOUSES_FROM_MOON_PD26 = {
+    "Sun": 5, "Moon": 8, "Mars": 7, "Mercury": 4, "Jupiter": 3, "Venus": 6, "Saturn": 1, "Rahu": 9,
+}
+
+
+# ---------------------------------------------------------------------------
+# Chapter 27 v.1–8 — Yogas Leading to Asceticism (Pravrajya Yogas)
+# ---------------------------------------------------------------------------
+
+_ASCETIC_ORDERS_PD27 = {
+    "Sun":     "Vanaprastha / Chief of contemplative saints (Ch. 27 v.2, 5)",
+    "Moon":    "Vriddha / Pilgrim ascetic travelling to holy shrines (Ch. 27 v.2, 5)",
+    "Mars":    "Shakya / Fiery austere or Buddhist-style discipline (Ch. 27 v.2, 5)",
+    "Mercury": "Jeevaka / Mendicant scholar-ascetic (Ch. 27 v.2, 5)",
+    "Jupiter": "Bhikshu / High-order Vedanta philosopher-monk (Ch. 27 v.2, 5)",
+    "Venus":   "Charaka / Wandering aesthetic ascetic (Ch. 27 v.2, 5)",
+    "Saturn":  "Nirgrantha / Vivasa stark renunciate (Ch. 27 v.2, 5)",
+}
+
+
+def detect_pravrajya_yogas_pd27(asc_lon: float, asc_sign: int, planets: dict, shadbala: dict = None) -> list:
+    """Detect all Mantreswara Asceticism / Pravrajya Yogas (Phaladeepika Ch. 27 v.1–8, pp. 263–264)."""
+    h = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in PLANETS_7}
+    s = {p: planets[p]["sign_index"] for p in PLANETS_7}
+    l1 = SIGN_LORDS[asc_sign]
+    l10 = SIGN_LORDS[(asc_sign + 9) % 12]
+    out = []
+
+    def _strongest(pls):
+        if shadbala:
+            return max(pls, key=lambda p: shadbala.get(p, {}).get("total_rupas", 0.0))
+        return max(pls, key=lambda p: planets[p]["longitude"] % 30.0)
+
+    # v.1b: End of sign rising (27°-30°), owned by benefic, Jupiter in Kendra/Trikona
+    if (asc_lon % 30.0) >= 27.0 and l1 in ("Jupiter", "Venus", "Mercury", "Moon") and h["Jupiter"] in (1, 4, 5, 7, 9, 10):
+        out.append({"name": "Moksha Lagna-Sandhi Yoga", "planets": [l1, "Jupiter"], "effect": "End of benefic sign rising with Jupiter in Kendra/Trikona: spiritual emancipation.", "source": "PD Ch. 27 v.1"})
+
+    # v.1a, v.2, v.8: 4+ planets in a single house (strongest -> ascetic order; special if 10th lord included in Kendra/Trikona)
+    by_h = {}
+    for p in PLANETS_7:
+        by_h.setdefault(h[p], []).append(p)
+    for hn, grp in by_h.items():
+        if len(grp) >= 4:
+            lead = _strongest(grp)
+            has_l10 = (l10 in grp)
+            in_kt = (hn in (1, 4, 5, 7, 9, 10))
+            label = "Emancipation Pravrajya Yoga (4+ incl. 10th Lord in Kendra/Trikona)" if (has_l10 and in_kt) else f"Pravrajya Yoga (4+ Planets in H{hn})"
+            out.append({
+                "name": label, "planets": grp, "strongest_planet": lead,
+                "ascetic_order": _ASCETIC_ORDERS_PD27[lead],
+                "effect": f"{len(grp)} planets in H{hn} led by {lead}: {_ASCETIC_ORDERS_PD27[lead]}.",
+                "source": "PD Ch. 27 v.1-2, 5, 8",
+            })
+
+    # v.3a: Moon in Saturn's Drekkana aspected by Saturn & Mars
+    mo_d3 = varga_sign(planets["Moon"]["longitude"], 3)
+    if mo_d3 in (9, 10) and h["Moon"] in graha_drishti_houses("Saturn", h["Saturn"]) and h["Moon"] in graha_drishti_houses("Mars", h["Mars"]):
+        out.append({"name": "Saturn-Drekkana Pravrajya Yoga", "planets": ["Moon", "Saturn", "Mars"], "effect": "Moon in Saturn Drekkana aspected by Saturn & Mars: ascetic renunciation.", "source": "PD Ch. 27 v.3"})
+
+    # v.3b: Moon in Mars's Navamsa aspected by Saturn
+    mo_d9 = varga_sign(planets["Moon"]["longitude"], 9)
+    if mo_d9 in (0, 7) and h["Moon"] in graha_drishti_houses("Saturn", h["Saturn"]):
+        out.append({"name": "Mars-Navamsa Pravrajya Yoga", "planets": ["Moon", "Mars", "Saturn"], "effect": f"Moon in Mars Navamsa aspected by Saturn: {_ASCETIC_ORDERS_PD27['Mars']}.", "source": "PD Ch. 27 v.3"})
+
+    # v.4: Moon's dispositor aspected ONLY by Saturn (among 7 planets)
+    mo_disp = SIGN_LORDS[s["Moon"]]
+    asping_disp = [p for p in PLANETS_7 if p != mo_disp and h[mo_disp] in graha_drishti_houses(p, h[p])]
+    if asping_disp == ["Saturn"]:
+        out.append({"name": "Saturn-Aspected Janmadhipa Pravrajya Yoga", "planets": ["Moon", mo_disp, "Saturn"], "effect": f"Moon's dispositor ({mo_disp}) aspected solely by Saturn: renunciate inclination.", "source": "PD Ch. 27 v.4"})
+
+    return out
