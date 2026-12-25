@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.19.0")
+        self.assertEqual(__version__, "2.20.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.19.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.20.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.19.0")
+                self.assertEqual(health["version"], "2.20.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.19.0", body)
+                self.assertIn("v2.20.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.19.0", body)
+                self.assertIn("v2.20.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.19.0", body)
+                self.assertIn("v2.20.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2756,6 +2756,59 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("dominant_planet_constitution", self.chart_dishant.medical_ayurveda_raman1)
         self.assertIn("indu_lagna_raman", TOOLTIPS)
         self.assertIn("nakshatra_parivartana", TOOLTIPS)
+
+
+
+    # --- v2.20.0 Book 7 Dr. B.V. Raman & G.D. Vasudev HTJ Vol. 2 (Ch. XI-XVII) Tests ---
+
+    def test_v2200_bv_raman_htj2_dosha_units_chidra_sahams_profession_and_moksha(self):
+        from vedic_astro.bv_raman_htj2 import (
+            compute_dosha_units_raman2,
+            compare_dosha_units_raman2,
+            evaluate_foreign_travel_and_father_raman2,
+            evaluate_gains_expenses_moksha_raman2,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. XI p. 64 Quantitative Kuja/Malefic Dosha Units & 25% Matching Tolerance
+        pl_kd = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_kd:
+            pl_kd[p]["sign_index"] = 0; pl_kd[p]["longitude"] = 10.0  # neutral/safe H1 for Ar Asc
+        pl_kd["Mars"]["sign_index"] = 7; pl_kd["Mars"]["longitude"] = 220.0   # H8 Sc (own sign -> 60u from Lagna!)
+        pl_kd["Saturn"]["sign_index"] = 6; pl_kd["Saturn"]["longitude"] = 200.0 # H7 Li (exalted -> 37.5u from Lagna!)
+        du = compute_dosha_units_raman2(0, pl_kd)
+        self.assertAlmostEqual(du["lagna_dosha_units"], 97.5, places=2)
+        self.assertTrue(compare_dosha_units_raman2(120.0, 100.0)["compatible"])
+        self.assertFalse(compare_dosha_units_raman2(130.0, 100.0)["compatible"])
+        self.assertFalse(compare_dosha_units_raman2(90.0, 100.0)["compatible"])
+
+        # 2. Ch. XIII p. 229 Chart 108 Paradesa & Jalapathana Saham Verification!
+        #    Chart 108: Asc = 39°07' (Ta 9°07'), H9 cusp = 279°07', L9 Sat = 115°08', L1 Ven = 13°56'
+        #    -> Paradesa = 207°55' (Li 27°55'), Jalapathana = 58°59' (Ta 28°59')!
+        pl108 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl108["Saturn"]["longitude"] = 115.0 + 8.0/60.0; pl108["Saturn"]["sign_index"] = 3
+        pl108["Venus"]["longitude"]  = 13.0 + 56.0/60.0; pl108["Venus"]["sign_index"]  = 0
+        ft108 = evaluate_foreign_travel_and_father_raman2(39.0 + 7.0/60.0, 1, pl108)
+        self.assertEqual(ft108["paradesa_saham_p229"]["sign"], "Libra")
+        self.assertAlmostEqual(ft108["paradesa_saham_p229"]["longitude"], 207.9167, places=2)
+        self.assertEqual(ft108["jalapathana_saham_p230"]["sign"], "Taurus")
+        self.assertAlmostEqual(ft108["jalapathana_saham_p230"]["longitude"], 58.9833, places=2)
+
+        # 3. Ch. XVI p. 422-423 Bhavartha Ratnakara H12 Karaka Fortune (Moon in H12 -> fortunate mother)
+        pl_12 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_12["Moon"]["sign_index"] = 0  # H12 for Ta(1) Asc
+        ge12 = evaluate_gains_expenses_moksha_raman2(1, pl_12, self.chart_dishant.vargas)
+        self.assertTrue(any("4th-house" in x for x in ge12["bhavartha_ratnakara_h12_fortunes_p422"]))
+
+        # 4. Dishant integration & guidance tooltips
+        self.assertIn("total_dosha_units", self.chart_dishant.dosha_units_raman2)
+        self.assertIn("marriage_timing_tiers_ch11", self.chart_dishant.marriage_timing_raman2)
+        self.assertEqual(len(self.chart_dishant.chidra_maraka_units_raman2["seven_chidra_grahas_p111"]), 7)
+        self.assertIn("primary_vocational_planet", self.chart_dishant.profession_raman2)
+        self.assertEqual(len(self.chart_dishant.gains_expenses_moksha_raman2["house_timing_influencers_H7_H12"]), 6)
+        self.assertIn("dosha_units_raman2", TOOLTIPS)
+        self.assertIn("chidra_grahas_raman2", TOOLTIPS)
+        self.assertIn("bhavartha_h12_fortune", TOOLTIPS)
 
 
 if __name__ == "__main__":

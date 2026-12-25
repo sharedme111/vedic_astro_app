@@ -91,7 +91,10 @@ TOOLTIPS = {
     "nashta_jataka_bj26": "Varahamihira Nashta Jataka (Brihat Jataka Ch. 26): Reconstructs unknown birth Ayana, Jupiter sign, Ritu, Tithi, Nakshatra & Lagna via Prasna Lagna and Rasi/Graha Gunakara multipliers.",
     "indu_lagna_raman": "Indu Lagna / Special Dhana Lagna (B.V. Raman HTJ Vol. 1 Ch. 5): Sums Kalas of 9th lords from Lagna & Moon mod 12 counted from Moon; benefics/Kendras from Indu Lagna time wealth.",
     "nakshatra_parivartana": "Subtle Nakshatra Parivartana (B.V. Raman HTJ Vol. 1 Ch. 6): Two planets occupying each other's lunar mansions (e.g., Jupiter in Pushya & Saturn in Vishakha) form a subtle wealth/fortune exchange.",
-    "house_timing_5factor": "5-Factor House Timing Map (B.V. Raman HTJ Vol. 1 Ch. 4–9): Identifies exact Dasa/Bhukti planets activating a house via lord, occupants, house aspects, lord aspects, lord conjunctions, Chandra-lord & Karaka.",
+    "house_timing_5factor": "5-Factor House Timing Map (B.V. Raman HTJ Vol. 1 & 2, H1–H12): Identifies exact Dasa/Bhukti planets activating any house via lord, occupants, house aspects, lord aspects, lord conjunctions, Chandra-lord & Karaka.",
+    "dosha_units_raman2": "Quantitative Kuja & Malefic Dosha Units (B.V. Raman HTJ Vol. 2 Ch. XI p. 64): Scores Mars, Saturn, Rahu, Ketu & Sun in H7/8 vs H2/4/12 by dignity with classical exceptions and 25% matching tolerance.",
+    "chidra_grahas_raman2": "7 Chidra Grahas & Maraka Power Units (B.V. Raman HTJ Vol. 2 Ch. XII): Identifies 64th Navamsa from Moon, 22nd Drekkana lord & quantitative Maraka units across Rasi/Navamsa Lagna & Moon.",
+    "bhavartha_h12_fortune": "Bhavartha Ratnakara H12 Karaka Fortune (B.V. Raman HTJ Vol. 2 Ch. XVI p. 422): A natural Karaka placed in the 12th house confers unexpected fortune in the house it signifies (e.g., Moon in H12 -> fortunate mother).",
 }
 
 
@@ -344,7 +347,8 @@ GLOSSARY = [
     {"term": "Satyacharya Amsayurdaya & Varahamihira Dasa", "category": "Dasas", "meaning": "Navamsa-based longevity (max single 3x/2x multiplier) and Ayurdaya Dasa with 1:1/2:1/3:1/7:1/4 Antardasa house ratios.", "source": "Brihat Jataka Ch. 7 & 8"},
     {"term": "36 Drekkana Swarupas & SAV Vastu Directions", "category": "Special Points", "meaning": "All 36 Varahamihira decanate images, 3-section life SAV sums (Pi-Ge / Cn-Li / Sc-Aq), and max-trikona BAV room directions.", "source": "Brihat Jataka Ch. 9 & 27"},
     {"term": "Indu Lagna Wealth & Nakshatra Parivartana", "category": "Yogas", "meaning": "Special Dhana Lagna wealth grading (9th-lord Kalas from Lagna & Moon) and subtle constellation-lord exchange between two planets.", "source": "B.V. Raman HTJ Vol. 1 Ch. 5-6"},
-    {"term": "3-Tier Marakas & 5-Factor House Timing", "category": "Dasas", "meaning": "Dr. B.V. Raman's Primary/Secondary/Tertiary Maraka ranking and 5-factor house-activation Dasa/Bhukti selector plus Ayurvedic Tridosha screening.", "source": "B.V. Raman HTJ Vol. 1 Ch. 3-9"},
+    {"term": "3-Tier Marakas & 5-Factor House Timing", "category": "Dasas", "meaning": "Dr. B.V. Raman's Primary/Secondary/Tertiary Maraka ranking and 5-factor house-activation Dasa/Bhukti selector across all 12 houses plus Ayurvedic Tridosha screening.", "source": "B.V. Raman HTJ Vol. 1 & 2"},
+    {"term": "Quantitative Kuja Dosha Units & 7 Chidra Grahas", "category": "Special Points", "meaning": "Dignity-weighted Kuja/Malefic Dosha scoring with 25% match tolerance, 7 Chidra Grahas (incl. 64th Navamsa from Moon), Paradesa/Jalapathana Sahams, and 3-case vocational determinant.", "source": "B.V. Raman HTJ Vol. 2 Ch. XI-XVI"},
 ]
 
 

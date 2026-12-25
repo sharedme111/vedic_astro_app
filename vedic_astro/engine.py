@@ -130,6 +130,14 @@ from .bv_raman_htj1 import (
     evaluate_education_vehicles_progeny_raman1,
     evaluate_medical_ayurveda_raman1,
 )
+from .bv_raman_htj2 import (
+    compute_dosha_units_raman2,
+    evaluate_marriage_timing_raman2,
+    compute_chidra_and_maraka_units_raman2,
+    evaluate_foreign_travel_and_father_raman2,
+    evaluate_profession_raman2,
+    evaluate_gains_expenses_moksha_raman2,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -143,7 +151,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.19.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.20.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -640,6 +648,22 @@ class VedicHoroscope:
         self.medical_ayurveda_raman1 = evaluate_medical_ayurveda_raman1(
             self.asc_sign, self.planets, self.shadbala, kalavelas=self.kalavelas,
         )
+        self.dosha_units_raman2 = compute_dosha_units_raman2(self.asc_sign, self.planets)
+        self.marriage_timing_raman2 = evaluate_marriage_timing_raman2(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.vargas,
+        )
+        self.chidra_maraka_units_raman2 = compute_chidra_and_maraka_units_raman2(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.vargas, kalavelas=self.kalavelas,
+        )
+        self.foreign_travel_father_raman2 = evaluate_foreign_travel_and_father_raman2(
+            self.ascendant["longitude"], self.asc_sign, self.planets,
+        )
+        self.profession_raman2 = evaluate_profession_raman2(
+            self.ascendant["longitude"], self.asc_sign, self.planets, self.vargas, self.shadbala, chara_karakas=self.chara_karakas,
+        )
+        self.gains_expenses_moksha_raman2 = evaluate_gains_expenses_moksha_raman2(
+            self.asc_sign, self.planets, self.vargas, chara_karakas=self.chara_karakas,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -827,6 +851,12 @@ class VedicHoroscope:
             "wealth_siblings_raman1": self.wealth_siblings_raman1,
             "edu_vehicles_progeny_raman1": self.edu_vehicles_progeny_raman1,
             "medical_ayurveda_raman1": self.medical_ayurveda_raman1,
+            "dosha_units_raman2": self.dosha_units_raman2,
+            "marriage_timing_raman2": self.marriage_timing_raman2,
+            "chidra_maraka_units_raman2": self.chidra_maraka_units_raman2,
+            "foreign_travel_father_raman2": self.foreign_travel_father_raman2,
+            "profession_raman2": self.profession_raman2,
+            "gains_expenses_moksha_raman2": self.gains_expenses_moksha_raman2,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
