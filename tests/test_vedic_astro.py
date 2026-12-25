@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.12.0")
+        self.assertEqual(__version__, "2.13.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.12.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.13.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.12.0")
+                self.assertEqual(health["version"], "2.13.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.12.0", body)
+                self.assertIn("v2.13.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.12.0", body)
+                self.assertIn("v2.13.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.12.0", body)
+                self.assertIn("v2.13.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2263,6 +2263,98 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("doshas", self.chart_dishant.inauspicious_births_bphs85_94)
         self.assertIn("shapa_curses", TOOLTIPS)
         self.assertIn("graha_shanti", TOOLTIPS)
+
+
+
+    # --- v2.13.0 Book 3 PVR Narasimha Rao (Part 1: Ch. 1-15) Worked Examples & Rules Tests ---
+
+    def test_v2130_pvr_ch1_15_vargas_yogas_rudra_maheswara_and_strengths(self):
+        from vedic_astro.vargas import varga_sign
+        from vedic_astro.pvr_analysis import (
+            stronger_co_lord_pvr15,
+            stronger_rasi_pvr15,
+            compute_graha_arudhas_pvr9,
+            detect_pvr_yogas_ch11_13,
+            compute_rudra_trishoola_maheswara_pvr14,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 6 Worked Examples for D-5, D-6 (Ex.13), D-8 (Ex.15), D-11 (Ex.18)
+        self.assertEqual(varga_sign(71.0, 6), 2)    # Ex.13: 11 Ge -> Ge
+        self.assertEqual(varga_sign(229.0, 6), 9)   # Ex.13: 19 Sc -> Cp
+        self.assertEqual(varga_sign(70.0, 8), 6)    # Ex.15: 10 Ge -> Li
+        self.assertEqual(varga_sign(229.0, 8), 1)   # Ex.15: 19 Sc -> Ta
+        self.assertEqual(varga_sign(71.0, 11), 2)   # Ex.18: 11 Ge -> Ge
+        self.assertEqual(varga_sign(229.0, 11), 11) # Ex.18: 19 Sc -> Pi
+        self.assertEqual(varga_sign(2.0, 5), 0)     # D-5 Odd 1st -> Ar
+        self.assertEqual(varga_sign(32.0, 5), 1)    # D-5 Even 1st -> Ta
+
+        # 2. Ch. 9.5 Ex. 30 (Chart 1, pp. 94-95): ALL 9 PVR Graha Arudhas!
+        pl_c1 = {
+            "Sun": {"sign_index": 11, "longitude": 356.5}, "Moon": {"sign_index": 2, "longitude": 64.75},
+            "Mars": {"sign_index": 0, "longitude": 19.15}, "Mercury": {"sign_index": 11, "longitude": 331.6},
+            "Jupiter": {"sign_index": 0, "longitude": 17.35}, "Venus": {"sign_index": 11, "longitude": 340.0},
+            "Saturn": {"sign_index": 0, "longitude": 22.68}, "Rahu": {"sign_index": 3, "longitude": 95.9},
+            "Ketu": {"sign_index": 9, "longitude": 275.9},
+        }
+        ga_c1 = compute_graha_arudhas_pvr9(pl_c1)
+        exp_ga1 = {"Sun":"Capricorn","Moon":"Leo","Mars":"Capricorn","Mercury":"Gemini","Jupiter":"Aquarius","Venus":"Taurus","Saturn":"Cancer","Rahu":"Virgo","Ketu":"Virgo"}
+        for p_k, exp_s in exp_ga1.items():
+            self.assertEqual(ga_c1[p_k]["graha_arudha_sign"], exp_s, f"PVR Ex.30 mismatch for {p_k}: {ga_c1[p_k]}")
+
+        # 3. Ch. 13.5 Tapaswi Yoga (Chart 13 Swami Chandrasekhara Saraswathi: Sat+Ket in Vi, Ven in Pi)
+        pl_sw = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_sw:
+            pl_sw[p]["sign_index"] = 1; pl_sw[p]["longitude"] = 40.0
+        pl_sw["Saturn"]["sign_index"] = 5; pl_sw["Saturn"]["longitude"] = 176.8
+        pl_sw["Ketu"]["sign_index"] = 5;   pl_sw["Ketu"]["longitude"] = 165.4
+        pl_sw["Venus"]["sign_index"] = 11; pl_sw["Venus"]["longitude"] = 352.2
+        y_sw = detect_pvr_yogas_ch11_13(4, pl_sw, self.chart_dishant.vargas, self.chart_dishant.shadbala, self.chart_dishant.chara_karakas)
+        self.assertTrue(any(y["name"] == "Tapaswi Yoga" for y in y_sw), y_sw)
+
+        # 4. Ch. 14.3-14.4 Exercise 23 (Chart 8, p. 186): Rudra=Mercury, Trishoola=Ge/Li/Aq, Maheswara=Jupiter, Medium/64y!
+        pl_c8 = {
+            "Sun": {"sign_index": 7, "longitude": 226.33}, "Moon": {"sign_index": 10, "longitude": 320.25},
+            "Mars": {"sign_index": 7, "longitude": 235.50}, "Mercury": {"sign_index": 6, "longitude": 208.15},
+            "Jupiter": {"sign_index": 6, "longitude": 201.45}, "Venus": {"sign_index": 6, "longitude": 204.78},
+            "Saturn": {"sign_index": 3, "longitude": 105.65}, "Rahu": {"sign_index": 1, "longitude": 48.60},
+            "Ketu": {"sign_index": 7, "longitude": 228.60},
+        }
+        ck_c8 = [{"code": "AK", "planet": "Mercury"}]
+        sl_c8 = {"Hora Lagna": {"sign_index": 7}}
+        rm_c8 = compute_rudra_trishoola_maheswara_pvr14(7, pl_c8, ck_c8, sl_c8)
+        # Strict PVR p. 182 rule: stronger 8th lord is Mercury, while weaker Jupiter sits in enemy Libra aspected by Rahu -> afflicted_weaker_override=True!
+        self.assertEqual(rm_c8["stronger_8th_lord"], "Mercury")
+        self.assertTrue(rm_c8["afflicted_weaker_override"])
+        self.assertEqual(rm_c8["rudra"], "Jupiter")
+        self.assertEqual(set(rm_c8["trishoola_rasis"]), {"Libra", "Aquarius", "Gemini"})
+        self.assertEqual(rm_c8["maheswara"], "Jupiter")
+        self.assertEqual(rm_c8["table32_three_pairs"]["category"], "Medium")
+        self.assertEqual(rm_c8["table32_three_pairs"]["paramaayush_years_table34"], 64)
+
+        # 5. Ch. 15.5 Exercises 25 & 26 (Chart 12 Madonna D-10, pp. 155, 205-206!)
+        pl_c12 = {
+            "Sun": {"sign_index": 8, "longitude": 250.0}, "Moon": {"sign_index": 9, "longitude": 280.0},
+            "Mars": {"sign_index": 7, "longitude": 220.0}, "Mercury": {"sign_index": 8, "longitude": 255.0},
+            "Jupiter": {"sign_index": 7, "longitude": 222.0}, "Venus": {"sign_index": 1, "longitude": 40.0},
+            "Saturn": {"sign_index": 11, "longitude": 340.0}, "Rahu": {"sign_index": 6, "longitude": 185.0},
+            "Ketu": {"sign_index": 0, "longitude": 10.0},
+        }
+        self.assertEqual(stronger_co_lord_pvr15(10, pl_c12), "Saturn")  # Ex.25 Aq -> Saturn (Dual Pi > Movable Li!)
+        self.assertEqual(stronger_co_lord_pvr15(7, pl_c12), "Ketu")     # Ex.25 Sc -> Ketu (Mars in Sc, Ketu outside!)
+        self.assertEqual(stronger_rasi_pvr15(0, 6, pl_c12), 0)          # Ex.26 Ar vs Li -> Ar (Jup+Ma vs Ve)!
+        self.assertEqual(stronger_rasi_pvr15(1, 7, pl_c12), 7)          # Ex.26 Ta vs Sc -> Sc!
+        self.assertEqual(stronger_rasi_pvr15(2, 8, pl_c12), 8)          # Ex.26 Ge vs Sg -> Sg!
+        self.assertEqual(stronger_rasi_pvr15(3, 9, pl_c12), 9)          # Ex.26 Cn vs Cp -> Cp!
+        self.assertEqual(stronger_rasi_pvr15(4, 10, pl_c12), 10)        # Ex.26 Le vs Aq -> Aq (Rahu co-lord aspect)!
+        self.assertEqual(stronger_rasi_pvr15(5, 11, pl_c12), 11)        # Ex.26 Vi vs Pi -> Pi!
+
+        # 6. Dishant integration & guidance tooltips
+        self.assertEqual(set(self.chart_dishant.extended_vargas_pvr6.keys()), {"D-5", "D-6", "D-8", "D-11"})
+        self.assertIn("paaka_lagna", self.chart_dishant.paaka_family_lagnas_pvr13)
+        self.assertIn("rudra", self.chart_dishant.rudra_maheswara_pvr14)
+        self.assertIn("extended_vargas_20", TOOLTIPS)
+        self.assertIn("rudra_maheswara", TOOLTIPS)
 
 
 if __name__ == "__main__":

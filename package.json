@@ -1,6 +1,6 @@
 {
   "name": "vedic-astro-app",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "private": true,
   "type": "module",
   "description": "Vedic Astrology (Jyotish) Python app with optional swisseph-wasm Node.js/Browser bridge",

@@ -17,9 +17,13 @@ VARGA_DESCRIPTIONS = {
     "D-2":  ("Hora", "Wealth, financial prosperity, resources"),
     "D-3":  ("Drekkana", "Siblings, courage, initiative, vitality"),
     "D-4":  ("Chaturthamsa", "Fixed assets, home, fortune, happiness"),
+    "D-5":  ("Panchamsa", "Fame, authority, power, spiritual merit (PVR Ch. 6)"),
+    "D-6":  ("Shashthamsa", "Health troubles, litigation, obstacles (PVR Ch. 6)"),
     "D-7":  ("Saptamsa", "Children, grandchildren, creative legacy"),
+    "D-8":  ("Ashtamsa", "Sudden/unexpected troubles, longevity, litigation (PVR Ch. 6)"),
     "D-9":  ("Navamsa", "Spouse, marriage, dharma, inner strength of planets"),
     "D-10": ("Dasamsa", "Career, profession, achievements, public status"),
+    "D-11": ("Rudramsa", "Death, destruction, gains & sudden shifts (PVR Ch. 6)"),
     "D-12": ("Dwadasamsa", "Parents, ancestry, lineage"),
     "D-16": ("Shodasamsa", "Vehicles, luxuries, comforts, mental happiness"),
     "D-20": ("Vimsamsa", "Spiritual progress, upasana, religious devotion"),
@@ -34,6 +38,10 @@ VARGA_DESCRIPTIONS = {
 SHODASHAVARGA_KEYS = [
     "D-1", "D-2", "D-3", "D-4", "D-7", "D-9", "D-10", "D-12",
     "D-16", "D-20", "D-24", "D-27", "D-30", "D-40", "D-45", "D-60"
+]
+EXTENDED_VARGA_KEYS = [
+    "D-1", "D-2", "D-3", "D-4", "D-5", "D-6", "D-7", "D-8", "D-9", "D-10",
+    "D-11", "D-12", "D-16", "D-20", "D-24", "D-27", "D-30", "D-40", "D-45", "D-60"
 ]
 
 
@@ -65,6 +73,23 @@ def varga_sign(longitude: float, div: int) -> int:
         # Chaturthamsa: 0-7.5 same, 7.5-15 4th, 15-22.5 7th, 22.5-30 10th
         part = min(3, int(deg // 7.5))
         return (s + part * 3) % 12
+    elif div == 5:
+        # Panchamsa (PVR Ch. 6.2.5): Odd -> Ar(0), Aq(10), Sg(8), Ge(2), Li(6); Even -> Ta(1), Vi(5), Pi(11), Cp(9), Sc(7)
+        part = min(4, int(deg // 6.0))
+        return (0, 10, 8, 2, 6)[part] if is_odd else (1, 5, 11, 9, 7)[part]
+    elif div == 6:
+        # Shashthamsa (PVR Ch. 6.2.6): Odd from Ar(0), Even from Li(6)
+        part = min(5, int(deg // 5.0))
+        return ((0 if is_odd else 6) + part) % 12
+    elif div == 8:
+        # Ashtamsa (PVR Ch. 6.2.8): Movable -> Ar(0), Fixed -> Sg(8), Dual -> Le(4)
+        part = min(7, int(deg // 3.75))
+        start = 0 if mod == 0 else (8 if mod == 1 else 4)
+        return (start + part) % 12
+    elif div == 11:
+        # Rudramsa (PVR Ch. 6.2.11): count Ar->s zodiacally, same anti-zodiacally from Ar -> (-s) % 12
+        part = min(10, int(deg / (30.0 / 11.0)))
+        return ((-s) % 12 + part) % 12
     elif div == 7:
         # Saptamsa: Odd signs start from same sign; Even signs start from 7th sign
         part = min(6, int(deg / (30.0 / 7.0)))
@@ -385,4 +410,18 @@ def compute_bhava_d60_d16_check(asc_sign: int, planets: dict, vargas: dict) -> l
             "d16_lord": d16_lord,
             "flourishes_by_d16": (d16_lord in nat_benefics),
         })
+    return out
+
+def compute_extended_vargas_pvr6(asc_lon: float, planets: dict) -> dict:
+    """Compute the 4 additional Jaimini/Tajaka divisional charts (D-5, D-6, D-8, D-11) per PVR Ch. 6.2."""
+    out = {}
+    for div in (5, 6, 8, 11):
+        key = f"D-{div}"
+        name, desc = VARGA_DESCRIPTIONS[key]
+        out[key] = {
+            "name": name,
+            "description": desc,
+            "asc_sign": varga_sign(asc_lon, div),
+            "planets": {p: varga_sign(planets[p]["longitude"], div) for p in planets},
+        }
     return out

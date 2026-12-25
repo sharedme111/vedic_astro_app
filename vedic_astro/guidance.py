@@ -67,6 +67,10 @@ TOOLTIPS = {
     "shapa_curses": "Past-Life Curses / Shapa Yogas (BPHS Vol. 2 Ch. 83): 8 classical progeny-obstacle signatures (Sarpa, Pitri, Matri, Bhratri, Matula, Brahmana, Kalatra, Preta) paired with traditional Shanti remedies.",
     "graha_shanti": "Graha Shanti (BPHS Vol. 2 Ch. 84): Classical planetary appeasement prescriptions including exact Vedic mantra counts (7,000–23,000), idol materials, Havana Samidha woods, and charities.",
     "inauspicious_births": "Inauspicious Birth Doshas (BPHS Vol. 2 Ch. 85–94): Checks Amavasya, Krishna Chaturdashi 6-part division, Bhadra/Vyatipata, Sankranti, Eclipses, strict 3-fold Gandanta & Abhukta Moola with Shanti remedies.",
+    "extended_vargas_20": "Extended 20 Divisional Charts (PVR Ch. 6): Adds D-5 (Panchamsa: fame/power), D-6 (Shashthamsa: health), D-8 (Ashtamsa: sudden events), and D-11 (Rudramsa: destruction/gains) to the 16 Shodashavargas.",
+    "paaka_lagna": "Paaka Lagna (PVR Ch. 7.3.5): The sign occupied by your Lagna lord, representing your physical self and vitality (distinct from conceptual Lagna and perceived AL).",
+    "rudra_maheswara": "Rudra, Trishoola & Maheswara (PVR Ch. 14.3): Classical Shiva-based longevity indicators — Rudra & its 3 Trishoola trines time physical crises, while Maheswara shows the soul's channel of liberation.",
+    "tapaswi_yoga": "Tapaswi Yoga (PVR Ch. 13.5): Saturn, Ketu, and Venus mutually linked (amplified by AK), producing single-minded austerity, research, and deep discovery.",
 }
 
 
@@ -303,6 +307,10 @@ GLOSSARY = [
     {"term": "Shapa Yogas (Past-Life Curses)", "category": "Yogas", "meaning": "8 classical progeny-obstacle signatures (Serpent, Father, Mother, Brother, Uncle, Brahmin, Spouse, Departed Soul) paired with prescribed remedial rites.", "source": "BPHS Vol. 2 Ch. 83"},
     {"term": "Graha Shanti (Ch. 84 Mantra Counts)", "category": "Strengths", "meaning": "Verbatim Vedic Japa counts (Sun 7k, Moon 11k, Mars 11k, Merc 9k, Jup 19k, Ven 16k, Sat 23k, Rahu 18k, Ketu 17k), idol metals, Samidha woods & charities.", "source": "BPHS Vol. 2 Ch. 84"},
     {"term": "Abhukta Moola & 3-Fold Gandanta", "category": "Special Points", "meaning": "Strict Tithi (2 gh), Nakshatra (2 gh), and Lagna (0.5 gh) junctions plus Abhukta Moola (last 6 gh Jyestha / first 8 gh Moola) and Krishna Chaturdashi 6-part rules.", "source": "BPHS Vol. 2 Ch. 85-94"},
+    {"term": "Extended Vargas (D-5, D-6, D-8, D-11)", "category": "Charts", "meaning": "4 Jaimini/Tajaka divisional charts completing the 20-Varga set: Panchamsa (fame), Shashthamsa (health), Ashtamsa (sudden events), and Rudramsa (destruction/gains).", "source": "PVR Ch. 6"},
+    {"term": "Paaka Lagna & Family-Member Lagnas", "category": "Charts", "meaning": "Paaka Lagna (Lagna lord's sign) reflects physical self; divisional house-lord signs in D-3 (siblings), D-7 (children), and D-12 (parents) map family members.", "source": "PVR Ch. 7 & 13"},
+    {"term": "Rudra, Trishoola & Maheswara", "category": "Special Points", "meaning": "Rudra (stronger Table-32 8th lord from Lagna/7th) and its 3 Trishoola trines mark longevity vulnerabilities; Maheswara (8th lord from AK with 3 exceptions) shows liberation.", "source": "PVR Ch. 14.3"},
+    {"term": "Tapaswi Yoga", "category": "Yogas", "meaning": "Saturn, Ketu, and Venus linked by conjunction/aspect, indicating intense single-minded tapas, spiritual austerity, or breakthrough research.", "source": "PVR Ch. 13.5"},
 ]
 
 

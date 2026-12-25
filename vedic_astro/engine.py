@@ -13,7 +13,7 @@ from .ephemeris import (
 )
 from .swisseph_bridge import resolve_ephemeris, SWISSEPH_WASM_SPEC
 from .panchanga import compute_panchanga
-from .vargas import compute_all_vargas, compute_vimsopaka_bala, shashtiamsa_info, compute_hora_strength_bphs7, compute_bhava_d60_d16_check
+from .vargas import compute_all_vargas, compute_extended_vargas_pvr6, compute_vimsopaka_bala, shashtiamsa_info, compute_hora_strength_bphs7, compute_bhava_d60_d16_check
 from .special_points import (
     compute_upagrahas, compute_upagraha_afflictions, compute_all_kalavelas, compute_extended_special_lagnas,
     compute_chara_karakas, compute_arudha_padas, compute_karakamsa_analysis,
@@ -86,6 +86,12 @@ from .bphs_vol2_misc import (
     evaluate_curses_bphs83,
     evaluate_inauspicious_births_bphs85_94,
 )
+from .pvr_analysis import (
+    compute_graha_arudhas_pvr9,
+    compute_paaka_and_family_lagnas_pvr13,
+    detect_pvr_yogas_ch11_13,
+    compute_rudra_trishoola_maheswara_pvr14,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -99,7 +105,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.12.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.13.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -510,6 +516,15 @@ class VedicHoroscope:
         self.inauspicious_births_bphs85_94 = evaluate_inauspicious_births_bphs85_94(
             self.ascendant["longitude"], self.planets, self.panchanga, gender=self.gender,
         )
+        self.extended_vargas_pvr6 = compute_extended_vargas_pvr6(self.ascendant["longitude"], self.planets)
+        self.graha_arudhas_pvr9 = compute_graha_arudhas_pvr9(self.planets)
+        self.paaka_family_lagnas_pvr13 = compute_paaka_and_family_lagnas_pvr13(self.asc_sign, self.planets, self.vargas)
+        self.pvr_yogas_ch11_13 = detect_pvr_yogas_ch11_13(
+            self.asc_sign, self.planets, self.vargas, self.shadbala, chara_karakas=self.chara_karakas,
+        )
+        self.rudra_maheswara_pvr14 = compute_rudra_trishoola_maheswara_pvr14(
+            self.asc_sign, self.planets, self.chara_karakas, self.special_lagnas,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -662,6 +677,11 @@ class VedicHoroscope:
             "female_horoscopy_bphs80": self.female_horoscopy_bphs80,
             "curses_bphs83": self.curses_bphs83,
             "inauspicious_births_bphs85_94": self.inauspicious_births_bphs85_94,
+            "extended_vargas_pvr6": self.extended_vargas_pvr6,
+            "graha_arudhas_pvr9": self.graha_arudhas_pvr9,
+            "paaka_family_lagnas_pvr13": self.paaka_family_lagnas_pvr13,
+            "pvr_yogas_ch11_13": self.pvr_yogas_ch11_13,
+            "rudra_maheswara_pvr14": self.rudra_maheswara_pvr14,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
