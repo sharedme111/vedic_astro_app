@@ -71,6 +71,10 @@ TOOLTIPS = {
     "paaka_lagna": "Paaka Lagna (PVR Ch. 7.3.5): The sign occupied by your Lagna lord, representing your physical self and vitality (distinct from conceptual Lagna and perceived AL).",
     "rudra_maheswara": "Rudra, Trishoola & Maheswara (PVR Ch. 14.3): Classical Shiva-based longevity indicators — Rudra & its 3 Trishoola trines time physical crises, while Maheswara shows the soul's channel of liberation.",
     "tapaswi_yoga": "Tapaswi Yoga (PVR Ch. 13.5): Saturn, Ketu, and Venus mutually linked (amplified by AK), producing single-minded austerity, research, and deep discovery.",
+    "varga_narayana": "Varga Narayana Dasa (PVR Ch. 18.5): Divisional Narayana Dasa seeded from the n-th house lord in Rasi (e.g., D-10 career from Rasi 10th lord, D-9 marriage from Rasi 9th lord).",
+    "niryaana_shoola": "Niryaana Shoola Dasa (PVR Ch. 22): Classical Ayur Dasa seeded from stronger of 2nd/8th house with Sthira (7/8/9y) durations and Trishoola killer flags.",
+    "sarvatobhadra": "Sarvatobhadra Chakra (PVR Ch. 26.8): 9x9 transit Vedha grid across 28 Nakshatras (incl. Abhijit), 12 Rasis, Tithi groups, weekdays, and sounds.",
+    "special_taras": "11 Special Taras (PVR Ch. 26.4.2): Janma (1), Jaati (4), Naidhana (7), Karma (10), Desa (12), Abhisheka (13), Sanghaatika (16), Saamudaayika (18), Aadhaana (19), Vainaasika (22), Maanasa (25).",
 }
 
 
@@ -311,6 +315,9 @@ GLOSSARY = [
     {"term": "Paaka Lagna & Family-Member Lagnas", "category": "Charts", "meaning": "Paaka Lagna (Lagna lord's sign) reflects physical self; divisional house-lord signs in D-3 (siblings), D-7 (children), and D-12 (parents) map family members.", "source": "PVR Ch. 7 & 13"},
     {"term": "Rudra, Trishoola & Maheswara", "category": "Special Points", "meaning": "Rudra (stronger Table-32 8th lord from Lagna/7th) and its 3 Trishoola trines mark longevity vulnerabilities; Maheswara (8th lord from AK with 3 exceptions) shows liberation.", "source": "PVR Ch. 14.3"},
     {"term": "Tapaswi Yoga", "category": "Yogas", "meaning": "Saturn, Ketu, and Venus linked by conjunction/aspect, indicating intense single-minded tapas, spiritual austerity, or breakthrough research.", "source": "PVR Ch. 13.5"},
+    {"term": "Varga Narayana & Lagna Kendradi Rasi Dasa", "category": "Dasas", "meaning": "Divisional Narayana Dasas (D-4/D-9/D-10) and Lakshmi-ruled Lagna Kendradi Rasi Dasa for timing domain-specific breakthroughs.", "source": "PVR Ch. 18.5 & 19"},
+    {"term": "Niryaana Shoola & Relative Shoola Dasas", "category": "Dasas", "meaning": "Praana-motion Niryaana Shoola Dasa (2nd/8th, 7/8/9y) and Pitri/Matri/Bhratri/Putra/Dara Shoola Dasas for longevity & family timing.", "source": "PVR Ch. 22 & 23.5"},
+    {"term": "Sarvatobhadra Chakra & Murthi Nirnaya", "category": "Special Points", "meaning": "9x9 28-star Vedha grid (with Karma/Dhana Tithis), Swarna/Rajata/Taamra/Loha ingress Murthis, 11 Special Taras, and Nakshatra aspects.", "source": "PVR Ch. 26"},
 ]
 
 

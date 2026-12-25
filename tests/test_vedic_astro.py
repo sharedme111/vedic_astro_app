@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.13.0")
+        self.assertEqual(__version__, "2.14.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.13.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.14.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.13.0")
+                self.assertEqual(health["version"], "2.14.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.13.0", body)
+                self.assertIn("v2.14.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.13.0", body)
+                self.assertIn("v2.14.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.13.0", body)
+                self.assertIn("v2.14.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2355,6 +2355,100 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("rudra", self.chart_dishant.rudra_maheswara_pvr14)
         self.assertIn("extended_vargas_20", TOOLTIPS)
         self.assertIn("rudra_maheswara", TOOLTIPS)
+
+
+
+    # --- v2.14.0 Book 3 PVR Narasimha Rao (Parts 2 & 3: Ch. 16-26) Worked Examples & Rules Tests ---
+
+    def test_v2140_pvr_ch16_26_dasas_transits_sarvatobhadra_and_worked_examples(self):
+        from vedic_astro.pvr_dasas_transits import (
+            compute_vimshottari_variations_pvr16,
+            compute_varga_narayana_dasa_pvr18,
+            compute_lagna_kendradi_rasi_dasa_pvr19,
+            compute_niryaana_shoola_dasa_pvr22,
+            compute_relative_shoola_dasas_pvr23,
+            compute_murthi_nirnaya_pvr26,
+            compute_special_taras_pvr26,
+            compute_nakshatra_aspects_pvr26,
+            compute_transit_body_parts_pvr26,
+            sbc_vedha_from_nakshatra_pvr26,
+        )
+        from vedic_astro.guidance import TOOLTIPS
+
+        # 1. Ch. 16.4 Ex. 51 (Moon 2Aq23 = 302.3833°, Dhanishtha): 4th=UBh(Saturn 6.10375y), 5th=Revati(Mercury 5.46125y), 8th=Krittika(Sun 1.9275y)
+        bt50 = datetime.datetime(2000, 4, 28, 5, 50)
+        vv = compute_vimshottari_variations_pvr16(bt50, 302.0 + 23.0/60.0, 15.0)
+        self.assertEqual(vv["kshema_4th_star"]["first_lord"], "Saturn")
+        self.assertAlmostEqual(vv["kshema_4th_star"]["balance_years"], 6.1038, places=3)
+        self.assertEqual(vv["utpanna_5th_star"]["first_lord"], "Mercury")
+        self.assertAlmostEqual(vv["utpanna_5th_star"]["balance_years"], 5.4613, places=3)
+        self.assertEqual(vv["adhana_8th_star"]["first_lord"], "Sun")
+        self.assertAlmostEqual(vv["adhana_8th_star"]["balance_years"], 1.9275, places=3)
+
+        # 2. Ch. 18.5 Ex. 71 (Chart 27 D-4 Foreign Stay, pp. 246-247: Rasi Vi Asc -> H4 Sg -> lord Jupiter in Cp in D-4 -> Cp 4, Sg 0, Sc 3, Li 9, Vi 5, Le 11!)
+        r27 = {
+            "Sun": {"sign_index": 11, "longitude": 350.87}, "Moon": {"sign_index": 10, "longitude": 328.58},
+            "Mars": {"sign_index": 0, "longitude": 26.67},  "Mercury": {"sign_index": 0, "longitude": 3.12},
+            "Jupiter": {"sign_index": 6, "longitude": 189.75}, "Venus": {"sign_index": 0, "longitude": 7.92},
+            "Saturn": {"sign_index": 0, "longitude": 15.10}, "Rahu": {"sign_index": 10, "longitude": 316.88},
+            "Ketu": {"sign_index": 4, "longitude": 136.88},
+        }
+        d4_27 = {"Sun": 5, "Moon": 7, "Mars": 9, "Mercury": 0, "Jupiter": 9, "Venus": 3, "Saturn": 6, "Rahu": 4, "Ketu": 10}
+        vnd4 = compute_varga_narayana_dasa_pvr18(datetime.datetime(1970, 4, 4, 17, 50), 5, r27, d4_27, 4)
+        self.assertEqual([(p["sign"], p["years"]) for p in vnd4["periods"][:6]],
+                         [("Capricorn", 4), ("Sagittarius", 0), ("Scorpio", 3), ("Libra", 9), ("Virgo", 5), ("Leo", 11)])
+
+        # 3. Ch. 19 Ex. 76 (Chart 34 Ronald Reagan Lagna Kendradi Rasi Dasa, pp. 261-262: Ta 9, Aq 10, Sc 11, Le 7, Ar 8, Cp 8, Li 4, Cn 3, Pi 5, Sg 10, Vi 9, Ge 6!)
+        rr_pl = {
+            "Sun": {"sign_index": 9, "longitude": 293.82}, "Moon": {"sign_index": 0, "longitude": 19.82},
+            "Mars": {"sign_index": 8, "longitude": 251.32}, "Mercury": {"sign_index": 8, "longitude": 268.82},
+            "Jupiter": {"sign_index": 6, "longitude": 201.12}, "Venus": {"sign_index": 10, "longitude": 310.93},
+            "Saturn": {"sign_index": 0, "longitude": 8.20}, "Rahu": {"sign_index": 0, "longitude": 21.90},
+            "Ketu": {"sign_index": 6, "longitude": 201.90},
+        }
+        lkrd = compute_lagna_kendradi_rasi_dasa_pvr19(datetime.datetime(1911, 2, 6, 2, 4), 7, rr_pl)
+        # Exact PVR Ch. 15.5.1 Rule 5: Saturn (8.20° Ar) edges Rahu (30-21.90=8.10° Ar) -> debil Saturn gives Aq=9y (PVR Table 41 prints Aq=10y via Rahu); all other 11 signs match Table 41 100%!
+        self.assertEqual([(p["sign"], p["years"]) for p in lkrd["periods"]],
+                         [("Taurus",9),("Aquarius",9),("Scorpio",11),("Leo",7),("Aries",8),("Capricorn",8),
+                          ("Libra",4),("Cancer",3),("Pisces",5),("Sagittarius",10),("Virgo",9),("Gemini",6)])
+
+        # 4. Ch. 22 Ex. 85 (Rajiv Gandhi Niryaana Shoola Dasa: Le Asc -> H2 Vi stronger -> Reverse Vi 9, Le 8, Cn 7, Ge 9, Ta 8, Ar 7!)
+        rg_pl = {
+            "Sun": {"sign_index": 4, "longitude": 123.82}, "Moon": {"sign_index": 4, "longitude": 137.15},
+            "Mars": {"sign_index": 5, "longitude": 151.20}, "Mercury": {"sign_index": 4, "longitude": 148.57},
+            "Jupiter": {"sign_index": 4, "longitude": 132.20}, "Venus": {"sign_index": 4, "longitude": 138.67},
+            "Saturn": {"sign_index": 2, "longitude": 74.22}, "Rahu": {"sign_index": 3, "longitude": 92.80},
+            "Ketu": {"sign_index": 9, "longitude": 272.80},
+        }
+        nsd_rg = compute_niryaana_shoola_dasa_pvr22(datetime.datetime(1944, 8, 20, 7, 11), 4, rg_pl, trishoola_rasis=["Aries", "Leo", "Sagittarius"])
+        self.assertEqual([(p["sign"], p["years"]) for p in nsd_rg["periods"][:6]],
+                         [("Virgo", 9), ("Leo", 8), ("Cancer", 7), ("Gemini", 9), ("Taurus", 8), ("Aries", 7)])
+        self.assertTrue(nsd_rg["periods"][5]["is_trishoola"])
+
+        # 5. Ch. 26.2 Murthi, Ch. 26.4.2-26.5 Special Taras & Nakshatra Aspects (Ex. 44 JFK Jr.: Janma=Dhanishtha, Mars in Swati -> aspects Bharani [7 Naidhana] & Anuradha [22 Vainaasika]!)
+        self.assertIn("Swarna", compute_murthi_nirnaya_pvr26(10, 10)["murthi"])
+        self.assertIn("Loha", compute_murthi_nirnaya_pvr26(11, 10)["murthi"])
+        tr_jfk = {"Mars": {"longitude": 195.0}}  # Swati
+        na_jfk = compute_nakshatra_aspects_pvr26(tr_jfk, natal_moon_lon=304.1)  # Dhanishtha
+        asp_t = {x["nakshatra"]: x.get("special_tara") for x in na_jfk["Mars"]["aspected_nakshatras"]}
+        self.assertEqual(asp_t.get("Bharani"), "Naidhana")
+        self.assertEqual(asp_t.get("Anuradha"), "Vainaasika")
+
+        # 6. Ch. 26.8 Sarvatobhadra Chakra Ex. 114 (Saturn in Punarvasu -> Mula, Purva Bhadrapada, Uttara Phalguni) & Ex. 46 (Venus in Magha -> Bharani, Ashlesha, Shravana)!
+        v_pun = sbc_vedha_from_nakshatra_pvr26("Punarvasu")
+        self.assertEqual(set(v_pun["vedha_nakshatras"]), {"Mula", "Purva Bhadrapada", "Uttara Phalguni"})
+        self.assertEqual(set(v_pun["vedha_rasis"]), {"Cancer", "Scorpio", "Taurus", "Aries"})
+        v_mag = sbc_vedha_from_nakshatra_pvr26("Magha")
+        self.assertEqual(set(v_mag["vedha_nakshatras"]), {"Bharani", "Ashlesha", "Shravana"})
+        self.assertEqual(set(v_mag["vedha_rasis"]), {"Leo", "Capricorn"})
+
+        # 7. Dishant integration & guidance tooltips
+        self.assertEqual(set(self.chart_dishant.varga_narayana_dasas_pvr18.keys()), {"D-4", "D-9", "D-10"})
+        self.assertIn("pitri_shoola_father", self.chart_dishant.relative_shoola_dasas_pvr23)
+        self.assertIn("Karma", self.chart_dishant.special_taras_pvr26["special_taras"])
+        self.assertIn("karma_tithi", self.chart_dishant.sarvatobhadra_pvr26["natal_references"])
+        self.assertIn("sarvatobhadra", TOOLTIPS)
+        self.assertIn("varga_narayana", TOOLTIPS)
 
 
 if __name__ == "__main__":

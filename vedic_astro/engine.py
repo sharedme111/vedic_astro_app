@@ -92,6 +92,15 @@ from .pvr_analysis import (
     detect_pvr_yogas_ch11_13,
     compute_rudra_trishoola_maheswara_pvr14,
 )
+from .pvr_dasas_transits import (
+    compute_vimshottari_variations_pvr16,
+    compute_varga_narayana_dasa_pvr18,
+    compute_lagna_kendradi_rasi_dasa_pvr19,
+    compute_niryaana_shoola_dasa_pvr22,
+    compute_relative_shoola_dasas_pvr23,
+    compute_special_taras_pvr26,
+    compute_sarvatobhadra_chakra_pvr26,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -105,7 +114,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.13.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.14.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -525,6 +534,32 @@ class VedicHoroscope:
         self.rudra_maheswara_pvr14 = compute_rudra_trishoola_maheswara_pvr14(
             self.asc_sign, self.planets, self.chara_karakas, self.special_lagnas,
         )
+        self.vimshottari_variations_pvr16 = compute_vimshottari_variations_pvr16(
+            self.birth_dt, self.planets["Moon"]["longitude"], self.ascendant["longitude"],
+            year_days=self.dasa_year_days,
+        )
+        self.varga_narayana_dasas_pvr18 = {
+            vk: compute_varga_narayana_dasa_pvr18(
+                self.birth_dt, self.asc_sign, self.planets, self.vargas[vk]["planets"],
+                int(vk.split("-")[1]), year_days=self.dasa_year_days,
+            )
+            for vk in ("D-4", "D-9", "D-10")
+        }
+        self.lagna_kendradi_rasi_dasa_pvr19 = compute_lagna_kendradi_rasi_dasa_pvr19(
+            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+        )
+        self.niryaana_shoola_dasa_pvr22 = compute_niryaana_shoola_dasa_pvr22(
+            self.birth_dt, self.asc_sign, self.planets,
+            trishoola_rasis=self.rudra_maheswara_pvr14["trishoola_rasis"],
+            year_days=self.dasa_year_days,
+        )
+        self.relative_shoola_dasas_pvr23 = compute_relative_shoola_dasas_pvr23(
+            self.birth_dt, self.asc_sign, self.planets, year_days=self.dasa_year_days,
+        )
+        self.special_taras_pvr26 = compute_special_taras_pvr26(self.planets["Moon"]["longitude"])
+        self.sarvatobhadra_pvr26 = compute_sarvatobhadra_chakra_pvr26(
+            self.asc_sign, self.planets, self.panchanga,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -682,6 +717,13 @@ class VedicHoroscope:
             "paaka_family_lagnas_pvr13": self.paaka_family_lagnas_pvr13,
             "pvr_yogas_ch11_13": self.pvr_yogas_ch11_13,
             "rudra_maheswara_pvr14": self.rudra_maheswara_pvr14,
+            "vimshottari_variations_pvr16": self.vimshottari_variations_pvr16,
+            "varga_narayana_dasas_pvr18": self.varga_narayana_dasas_pvr18,
+            "lagna_kendradi_rasi_dasa_pvr19": self.lagna_kendradi_rasi_dasa_pvr19,
+            "niryaana_shoola_dasa_pvr22": self.niryaana_shoola_dasa_pvr22,
+            "relative_shoola_dasas_pvr23": self.relative_shoola_dasas_pvr23,
+            "special_taras_pvr26": self.special_taras_pvr26,
+            "sarvatobhadra_pvr26": self.sarvatobhadra_pvr26,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
