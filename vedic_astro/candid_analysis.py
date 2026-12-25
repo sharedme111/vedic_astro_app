@@ -218,61 +218,51 @@ def compute_khara_and_64th_navamsa(asc_lon: float, planets: dict) -> dict:
     }
 
 
-def compute_balarishta_and_antidotes(asc_sign: int, planets: dict, panchanga: dict) -> dict:
+def compute_balarishta_and_antidotes(
+    asc_sign: int,
+    planets: dict,
+    panchanga: dict,
+    asc_lon: float = None,
+    vargas: dict = None,
+    shadbala: dict = None,
+) -> dict:
     """
-    Audit classical Balarishta / Arishta factors (BPHS Vol. 1 Ch. 9 & Phaladeepika Ch. 13)
-    AND Arishta Bhanga antidotes (BPHS Vol. 1 Ch. 10) honestly without hiding either side.
+    Audit classical Balarishta / Arishta factors (BPHS Vol. 1 Ch. 9 v.3-45 & Phaladeepika Ch. 13)
+    AND Arishta Bhanga antidotes (BPHS Vol. 1 Ch. 10 v.2-9) honestly without hiding either side.
     """
-    h = {p: planets[p]["house"] for p in PLANETS_9}
-    nat_mals = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"}
-    nat_bens = {"Jupiter", "Venus", "Mercury"}
-    risks = []
-    antidotes = []
+    from .bphs_houses import evaluate_balarishta_bphs9_10
+    bphs_res = evaluate_balarishta_bphs9_10(
+        asc_sign, planets, panchanga, asc_lon=asc_lon, vargas=vargas, shadbala=shadbala,
+    )
+    risks = list(bphs_res["balarishta_risks"])
+    antidotes = list(bphs_res["antidotes"])
 
-    # Risks (BPHS Ch. 9)
-    if h["Moon"] in (6, 8, 12):
-        risks.append(f"Moon placed in Dusthana House {h['Moon']} (BPHS Ch. 9 v.3): indicates early emotional/health sensitivity.")
-    if any(p in nat_mals and h[p] == 1 for p in PLANETS_9) and any(p in nat_mals and h[p] == 7 for p in PLANETS_9):
-        risks.append("Natural malefics across 1/7 axis: puts strain on vitality and partnerships if unmitigated.")
-    if h["Mars"] in (1, 8) and (planets["Mars"]["sign_index"] in (planets["Saturn"]["sign_index"], planets["Sun"]["sign_index"])):
-        risks.append("Mars in House 1 or 8 conjoined Saturn/Sun (BPHS Ch. 9 v.6): classical accident/vitality warning.")
-    # BPHS Vol. 1 Ch. 9 v.4: Retrograde natural benefic in H6, H8, or H12 aspected by a malefic when Lagna has no benefic
-    ben_in_lagna = any(p in nat_bens and h[p] == 1 for p in PLANETS_9)
-    if not ben_in_lagna:
-        for bp in nat_bens:
-            if planets[bp].get("retrograde") and h[bp] in (6, 8, 12):
-                mal_asp = [mp for mp in nat_mals if h[bp] in graha_drishti_houses(mp, h[mp])]
-                if mal_asp:
-                    risks.append(
-                        f"Retrograde benefic {bp} in Dusthana House {h[bp]} aspected by {', '.join(mal_asp)} without a benefic in Lagna (BPHS Ch. 9 v.4): classical Balarishta vulnerability."
-                    )
     # Phaladeepika Ch. 13 v.8: Dina-Mrityu & Dina-Roga (daytime births only)
     nak_n = panchanga["nakshatra"]["name"]
     pada = panchanga["nakshatra"]["pada"]
-    if panchanga["is_day_birth"]:
+    if panchanga.get("is_day_birth"):
         if (nak_n in ("Dhanishtha", "Hasta") and pada == 1) or (nak_n in ("Uttara Bhadrapada", "Ashlesha") and pada == 2) or (nak_n in ("Bharani", "Mula") and pada == 4):
             risks.append(f"Daytime birth in {nak_n} Pada {pada} triggers Dina-Mrityu Yoga (Phaladeepika Ch. 13 v.8): requires extra health vigilance.")
         if (nak_n in ("Ashlesha", "Uttara Bhadrapada") and pada == 1) or (nak_n in ("Bharani", "Mula") and pada == 2) or (nak_n in ("Uttara Phalguni", "Shravana") and pada == 3) or (nak_n in ("Swati", "Mrigashira") and pada == 4):
             risks.append(f"Daytime birth in {nak_n} Pada {pada} triggers Dina-Roga Yoga (Phaladeepika Ch. 13 v.8): proneness to recurring ailments.")
 
-    # Antidotes / Arishta Bhanga (BPHS Ch. 10)
-    bens_in_kendra = [p for p in nat_bens if h[p] in (1, 4, 7, 10)]
-    if bens_in_kendra:
-        antidotes.append(f"Strong benefic(s) {', '.join(bens_in_kendra)} in Kendra from Lagna (BPHS Ch. 10 v.2): acts as a major shield cancelling general Arishta.")
-    if h["Jupiter"] == 1:
-        antidotes.append("Jupiter in Ascendant (BPHS Ch. 10 v.3): classical supreme protective shield.")
+    # Classical Jupiter-Moon protective shield
+    h = {p: planets[p]["house"] for p in PLANETS_9}
     if planets["Jupiter"]["sign_index"] == planets["Moon"]["sign_index"] or h["Moon"] in graha_drishti_houses("Jupiter", h["Jupiter"]):
         antidotes.append("Jupiter conjoins or aspects Moon: protects mental resilience and vitality.")
-    l1 = SIGN_LORDS[asc_sign]
-    if "Exalted" in planets[l1]["dignity"] or "Own" in planets[l1]["dignity"] or "Great Friend" in planets[l1]["dignity"]:
-        antidotes.append(f"Strong Lagna Lord {l1} ({planets[l1]['dignity']}): anchors physical recovery and longevity.")
 
     verdict = (
         "Protected (No major Balarishta triggered)" if not risks
         else ("Mitigated (Arishta factors present, cushioned by Arishta Bhanga)" if antidotes
               else "Sensitive (Active Arishta factors without Kendra benefic shield — prioritize preventive health)")
     )
-    return {"verdict": verdict, "risks": risks, "antidotes": antidotes}
+    return {
+        "verdict": verdict,
+        "risks": risks,
+        "antidotes": antidotes,
+        "mother_risks": bphs_res["mother_risks"],
+        "father_risks": bphs_res["father_risks"],
+    }
 
 
 def compute_conjunctions_report(planets: dict) -> list:

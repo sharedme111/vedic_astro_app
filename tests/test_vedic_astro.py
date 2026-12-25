@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.5.0")
+        self.assertEqual(__version__, "2.6.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.5.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.6.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.5.0")
+                self.assertEqual(health["version"], "2.6.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.5.0", body)
+                self.assertIn("v2.6.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.5.0", body)
+                self.assertIn("v2.6.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.5.0", body)
+                self.assertIn("v2.6.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1792,6 +1792,65 @@ class TestVedicAstroApp(unittest.TestCase):
         # Ch. 8 p. 106 Rasi Drishti check
         self.assertEqual(set(rasi_drishti_signs(0)), {4, 7, 10})
         self.assertEqual(set(rasi_drishti_signs(1)), {3, 6, 9})
+
+
+
+    # --- v2.6.0 BPHS Vol. 1 (Ch. 9-23) Audit & Verification Tests ---
+
+    def test_v260_bphs_vol1_ch9_23_balarishta_prosperity_drekkana_and_house_rules(self):
+        from vedic_astro.constants import BPHS_HOUSE_SIGNIFICATIONS
+        from vedic_astro.bphs_houses import (
+            evaluate_balarishta_bphs9_10,
+            evaluate_bhava_prosperity_bphs11,
+            compute_drekkana_body_marks_bphs12,
+        )
+
+        # 1. Ch. 9 v.3 exact check: Moon in H8 aspected by Mars -> Balarishta; Ch. 10 v.6 Libra Lagna Sun in H12 -> Antidote!
+        pl_t = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_t:
+            pl_t[p]["sign_index"] = 8  # park in Sagittarius (H3 for Libra Lagna=6)
+            pl_t[p]["longitude"] = 250.0
+            pl_t[p]["house"] = 3
+        pl_t["Sun"]["sign_index"] = 5; pl_t["Sun"]["longitude"] = 160.0; pl_t["Sun"]["house"] = 12   # Virgo = H12 for Libra(6)
+        pl_t["Moon"]["sign_index"] = 1; pl_t["Moon"]["longitude"] = 40.0; pl_t["Moon"]["house"] = 8  # Taurus = H8
+        pl_t["Mars"]["sign_index"] = 7; pl_t["Mars"]["longitude"] = 220.0; pl_t["Mars"]["house"] = 2 # Scorpio = H2 -> 7th aspect on H8!
+        res_9_10 = evaluate_balarishta_bphs9_10(6, pl_t, self.chart_dishant.panchanga, asc_lon=185.0)
+        self.assertTrue(any("Ch. 9 v.3" in r for r in res_9_10["balarishta_risks"]), res_9_10)
+        self.assertTrue(any("Ch. 10 v.6" in a for a in res_9_10["antidotes"]), res_9_10)
+
+        # 2. Ch. 10 v.7 Jupiter aspecting Mars -> Antidote on Dishant (Jupiter in Ar H2? Mars in Cp H11 -> Mars 4th aspects Ar, Jupiter 9th aspects Sg, not Cp. Test direct Jupiter-Mars conjunction!)
+        pl_t["Jupiter"]["sign_index"] = 7; pl_t["Jupiter"]["longitude"] = 225.0; pl_t["Jupiter"]["house"] = 2
+        res_j_m = evaluate_balarishta_bphs9_10(6, pl_t, self.chart_dishant.panchanga, asc_lon=185.0)
+        self.assertTrue(any("Ch. 10 v.7" in a for a in res_j_m["antidotes"]))
+
+        # 3. Ch. 11 v.2-13 House Significations & v.14-16 Prosperity vs. Affliction for all 12 houses
+        self.assertEqual(len(BPHS_HOUSE_SIGNIFICATIONS), 12)
+        self.assertIn("father", BPHS_HOUSE_SIGNIFICATIONS[10][1].lower())
+        bp11 = self.chart_dishant.bhava_prosperity_bphs11
+        self.assertEqual(len(bp11), 12)
+        # Dishant H9 (Scorpio, lord Mars Exalted -> Jagrat & Kumara) should have prosperity factors!
+        h9_pros = bp11[8]["prosperity_factors"]
+        self.assertTrue(any("Kumara" in x or "Jagrat" in x for x in h9_pros), h9_pros)
+
+        # 4. Ch. 12 v.12-15 Decanates & 36-part Bodily Limbs (Dishant Asc = 00°53' Pi -> 1st Drekkana!)
+        dbm = self.chart_dishant.drekkana_body_marks
+        self.assertEqual(dbm["rising_drekkana"], 1)
+        self.assertEqual(len(dbm["marks"]), 9)
+        sun_mk = next(m for m in dbm["marks"] if m["planet"] == "Sun")  # Sun in H10 = Left Nostril, Visible
+        self.assertEqual(sun_mk["limb"], "Left Nostril")
+        self.assertEqual(sun_mk["hemisphere"], "Visible (Left)")
+        moon_mk = next(m for m in dbm["marks"] if m["planet"] == "Moon")  # Moon in H2 = Right Eye, Invisible
+        self.assertEqual(moon_mk["limb"], "Right Eye")
+        self.assertEqual(moon_mk["hemisphere"], "Invisible (Right)")
+
+        # 5. Ch. 12-23 Systematic House Rules + Ch. 23 v.8 Visible/Invisible Hemisphere Manifestness
+        bhe = self.chart_dishant.bphs_house_effects
+        self.assertEqual(len(bhe["by_house"]), 12)
+        # Dishant H2 has 2nd lord Mars (H11) & 11th lord Saturn (H2) exchange -> BPHS Ch. 13 v.4 triggered!
+        self.assertTrue(any("Ch. 13 v.4" in x["source"] for x in bhe["by_house"][2]))
+        # Dishant H8 has Own-sign Venus (8th lord) in H8, H12 has Saturn/etc.
+        self.assertIn("Sun", bhe["hemisphere_manifestness"]["visible_explicit"])
+        self.assertIn("Moon", bhe["hemisphere_manifestness"]["invisible_secret"])
 
 
 if __name__ == "__main__":

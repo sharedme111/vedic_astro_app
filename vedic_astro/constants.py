@@ -455,3 +455,20 @@ BPHS_KARAKA_HOUSE_REFS = {
     11: ("Sun", "Gains & fulfillment from Lagna, Sun, and Moon"),
     12: ("Saturn", "Expenses & final end from Lagna and Saturn"),
 }
+
+
+# Verbatim 12-House Significations from BPHS Vol. 1 Ch. 11 v.2-13 (pp. 121-123)
+BPHS_HOUSE_SIGNIFICATIONS = {
+    1:  ("Thanu",   "Physique, appearance, intellect/brain, complexion, vigour, weakness, happiness, grief, innate nature"),
+    2:  ("Dhana",   "Wealth, grains/food, family, death, enemies, metals, precious stones"),
+    3:  ("Sahaja",  "Valour, servants/attendants, younger brothers/sisters, initiatory instruction (Upadesa), journey, parents' death"),
+    4:  ("Bandhu",  "Conveyances, relatives, mother, happiness, treasure, lands, houses"),
+    5:  ("Putra",   "Amulets (Yantra), sacred spells (Mantra), learning, knowledge, sons/progeny, royalty/authority, fall of position"),
+    6:  ("Ari",     "Maternal uncle, doubts about death, enemies, ulcers/bruises, step-mother"),
+    7:  ("Yuvati",  "Wife/spouse, travel, trade, loss of sight, death of self"),
+    8:  ("Randhra", "Longevity, battle, enemies, forts, wealth of the dead, past and future births"),
+    9:  ("Dharma",  "Fortunes, wife's brother, religion, brother's wife, visits to shrines"),
+    10: ("Karma",   "Royalty/authority, place, profession/livelihood, honour, father (status/final rites), living in foreign lands, debts"),
+    11: ("Laabha",  "All articles, son's wife, income, prosperity, quadrupeds"),
+    12: ("Vyaya",   "Expenses, history of enemies, one's own death"),
+}

@@ -37,6 +37,11 @@ from .advanced_dasas import (
 from .yogas import detect_all_yogas, check_kuja_dosha
 from .longevity import compute_longevity_and_marakas
 from .interpretations import generate_interpretations
+from .bphs_houses import (
+    evaluate_bhava_prosperity_bphs11,
+    compute_drekkana_body_marks_bphs12,
+    evaluate_houses_1_to_12_bphs,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -50,7 +55,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.5.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.6.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -343,6 +348,16 @@ class VedicHoroscope:
         )
 
         # 9. Interpretations, 144 Bhava-Lord-in-House Effects & Classical Remedies
+        self.bhava_prosperity_bphs11 = evaluate_bhava_prosperity_bphs11(
+            self.asc_sign, self.planets, self.avasthas, self.planetary_wars,
+        )
+        self.drekkana_body_marks = compute_drekkana_body_marks_bphs12(
+            self.ascendant["longitude"], self.planets,
+        )
+        self.bphs_house_effects = evaluate_houses_1_to_12_bphs(
+            self.asc_sign, self.ascendant["longitude"], self.planets,
+            vargas=self.vargas, shadbala=self.shadbala, vaiseshikamsa=self.vaiseshikamsa,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -465,6 +480,9 @@ class VedicHoroscope:
             "upagraha_afflictions": self.upagraha_afflictions,
             "hora_strength_bphs7": self.hora_strength_bphs7,
             "bhava_d60_d16": self.bhava_d60_d16,
+            "bhava_prosperity_bphs11": self.bhava_prosperity_bphs11,
+            "drekkana_body_marks": self.drekkana_body_marks,
+            "bphs_house_effects": self.bphs_house_effects,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,
