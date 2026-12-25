@@ -209,3 +209,113 @@ def compute_ashtakavarga(asc_sign: int, planets: dict, school: str = "parasara")
         "sodhita_bav": sodhita,
         "pindas": pindas,
     }
+
+def compute_shodhya_pinda_triggers_bphs70(ashtakavarga: dict, planets: dict) -> dict:
+    """
+    Shodhya / Yoga Pinda Saturn Transit Triggers (BPHS Vol. 2 Ch. 70 v.6-11, pp. 882-884):
+      - Multiply the BAV rekhas in the key significator house from a planet by that planet's Yoga Pinda:
+          * Sun -> 9th from Sun (Father)
+          * Moon -> 4th from Moon (Mother)
+          * Mars -> 3rd from Mars (Co-born)
+          * Mercury -> 4th from Mercury (Livelihood / Friends)
+          * Jupiter -> 5th from Jupiter (Children)
+          * Venus -> 7th from Venus (Spouse)
+          * Saturn -> 8th from Saturn (Longevity)
+      - Product % 27 (1..27) -> sensitive Nakshatra & its 5th/9th trine Nakshatras (+9, +18 mod 27).
+      - Product % 12 (1..12) -> sensitive Rasi & its 5th/9th trine Rasis (+4, +8 mod 12).
+    """
+    from .constants import NAKSHATRAS
+    targets = [
+        ("Sun", 9, "Father"),
+        ("Moon", 4, "Mother"),
+        ("Mars", 3, "Co-born"),
+        ("Mercury", 4, "Friends / Livelihood"),
+        ("Jupiter", 5, "Progeny"),
+        ("Venus", 7, "Spouse"),
+        ("Saturn", 8, "Longevity"),
+    ]
+    out = {}
+    for pl, house_off, domain in targets:
+        p_s = planets[pl]["sign_index"]
+        ref_s = (p_s + house_off - 1) % 12
+        rekhas = ashtakavarga["bav"][pl][ref_s]
+        yp = ashtakavarga["pindas"][pl]["sodhya_pinda"]
+        prod = rekhas * yp
+        if prod == 0:
+            out[pl] = {"domain": domain, "ref_sign": SIGNS[ref_s], "rekhas": rekhas, "yoga_pinda": yp, "product": 0, "nakshatras": [], "rasis": []}
+            continue
+        nk1 = (prod % 27) or 27  # 1..27
+        nk_trines = [NAKSHATRAS[(nk1 - 1 + k * 9) % 27][0] for k in range(3)]
+        rs1 = (prod % 12) or 12  # 1..12
+        rs_trines = [SIGNS[(rs1 - 1 + k * 4) % 12] for k in range(3)]
+        out[pl] = {
+            "domain": domain,
+            "ref_sign": SIGNS[ref_s],
+            "rekhas": rekhas,
+            "yoga_pinda": yp,
+            "product": prod,
+            "sensitive_nakshatra": nk_trines[0],
+            "nakshatra_trines": nk_trines,
+            "sensitive_rasi": rs_trines[0],
+            "rasi_trines": rs_trines,
+            "source": "BPHS Vol. 2 Ch. 70 v.6-11",
+        }
+    return out
+
+
+def compute_ashtakavarga_longevity_bphs71(ashtakavarga: dict) -> dict:
+    """
+    Ashtakavarga Rekha-to-Longevity Table (BPHS Vol. 2 Ch. 71 v.1-4, pp. 895-896):
+      0->2d, 1->14d, 2->1d, 3->0.5d, 4->7d, 5->2y, 6->4y, 7->6y, 8->8y.
+      Half of the sum across all 7 planets + Ascendant BAV yields the Ashtakavarga span.
+    """
+    yrs_tbl = {0: 0.0, 1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0, 5: 2.0, 6: 4.0, 7: 6.0, 8: 8.0}
+    days_tbl = {0: 2.0, 1: 14.0, 2: 1.0, 3: 0.5, 4: 7.0, 5: 0.0, 6: 0.0, 7: 0.0, 8: 0.0}
+    by_chart = {}
+    grand_years = 0.0
+    for key, arr in list(ashtakavarga["bav"].items()) + [("Ascendant", ashtakavarga["lagna_bav"])]:
+        gross_y = sum(yrs_tbl.get(r, 0.0) for r in arr)
+        gross_d = sum(days_tbl.get(r, 0.0) for r in arr)
+        net_y = (gross_y + gross_d / 360.0) / 2.0
+        by_chart[key] = {"gross_years": gross_y, "gross_days": gross_d, "net_years": round(net_y, 4)}
+        grand_years += net_y
+    return {
+        "by_chart": by_chart,
+        "total_years": round(grand_years, 2),
+        "source": "BPHS Vol. 2 Ch. 71 v.1-4",
+    }
+
+
+def evaluate_samudaya_ashtakavarga_bphs72(asc_sign: int, planets: dict, ashtakavarga: dict) -> dict:
+    """
+    Aggregational (Samudaya) Ashtakavarga Rules (BPHS Vol. 2 Ch. 72 v.3-31, pp. 897-904):
+      - v.7-8 Wealth Pattern: SAV(H11) > SAV(H10) AND SAV(H12) < SAV(H11) AND SAV(H1) strong (>=30 or highest).
+      - v.9-10 Three Life-Stage Sections: Childhood (H1-4), Youth (H5-8), Old Age (H9-12) by benefic vs malefic count.
+      - v.11-29 Solar-Month SAV Alerts: signs <25 (caution), >=30 (auspicious), >=40 (highly prosperous).
+    """
+    sav_h = ashtakavarga["sav_by_house"]
+    sav_s = ashtakavarga["sav_by_sign"]
+    wealth_pattern = (sav_h[11] > sav_h[10]) and (sav_h[12] < sav_h[11]) and (sav_h[1] >= 30)
+    lagna_is_highest = (sav_h[1] == max(sav_h.values()))
+
+    nat_bens = {"Jupiter", "Venus", "Mercury", "Moon"}
+    nat_mals = {"Sun", "Mars", "Saturn", "Rahu", "Ketu"}
+    p_h = {p: ((planets[p]["sign_index"] - asc_sign) % 12) + 1 for p in planets}
+    stages = {}
+    for lbl, hr in (("childhood_h1_4", (1, 2, 3, 4)), ("youth_h5_8", (5, 6, 7, 8)), ("old_age_h9_12", (9, 10, 11, 12))):
+        nb = sum(1 for p in nat_bens if p in p_h and p_h[p] in hr)
+        nm = sum(1 for p in nat_mals if p in p_h and p_h[p] in hr)
+        verdict = "Happy / Supportive (more benefics)" if nb > nm else ("Strained / Effortful (more malefics)" if nm > nb else "Mixed (balanced)")
+        stages[lbl] = {"benefics": nb, "malefics": nm, "verdict": verdict}
+
+    caution_months = [{"sign": SIGNS[i], "bindus": sav_s[i]} for i in range(12) if sav_s[i] < 25]
+    prosperous_months = [{"sign": SIGNS[i], "bindus": sav_s[i], "tier": "Peak (>=40)" if sav_s[i] >= 40 else "Strong (30-39)"} for i in range(12) if sav_s[i] >= 30]
+
+    return {
+        "wealth_pattern_v7_8": wealth_pattern,
+        "lagna_highest_sav": lagna_is_highest,
+        "life_stages_v9_10": stages,
+        "caution_solar_months_under_25": caution_months,
+        "prosperous_solar_months_30_plus": prosperous_months,
+        "source": "BPHS Vol. 2 Ch. 72 v.3-31",
+    }

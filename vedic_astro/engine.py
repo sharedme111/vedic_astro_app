@@ -26,7 +26,12 @@ from .strengths import (
     evaluate_lajjitadi_house_warnings_bphs45,
 )
 from .bhava import compute_bhava_chalit, compute_bhava_bala
-from .ashtakavarga import compute_ashtakavarga
+from .ashtakavarga import (
+    compute_ashtakavarga,
+    compute_shodhya_pinda_triggers_bphs70,
+    compute_ashtakavarga_longevity_bphs71,
+    evaluate_samudaya_ashtakavarga_bphs72,
+)
 from .dasas import (
     compute_vimshottari, find_running_dasa, compute_vimshottari_5level_bphs61_63, compute_yogini_dasa,
     compute_chara_dasa, compute_ashtottari_dasa, check_ashtottari_applicability,
@@ -72,6 +77,13 @@ from .bphs_dasas_v2 import (
     evaluate_antardasa_bphs52_60,
     evaluate_kalachakra_amsa_and_ad_bphs64_65,
 )
+from .bphs_vol2_misc import (
+    compute_planetary_rays_bphs73,
+    evaluate_sudarshana_bphs74,
+    evaluate_elements_and_gunas_bphs76_77,
+    evaluate_asceticism_bphs79,
+    evaluate_female_horoscopy_bphs80,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -85,7 +97,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.10.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.11.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -476,6 +488,20 @@ class VedicHoroscope:
         self.kalachakra_amsa_bphs64_65 = evaluate_kalachakra_amsa_and_ad_bphs64_65(
             self.planets["Moon"]["longitude"], _kcd_p0["sign_index"], _kcd_ad0_s,
         )
+        self.shodhya_pinda_triggers_bphs70 = compute_shodhya_pinda_triggers_bphs70(self.ashtakavarga, self.planets)
+        self.ashtakavarga_longevity_bphs71 = compute_ashtakavarga_longevity_bphs71(self.ashtakavarga)
+        self.samudaya_ashtakavarga_bphs72 = evaluate_samudaya_ashtakavarga_bphs72(self.asc_sign, self.planets, self.ashtakavarga)
+        self.planetary_rays_bphs73 = compute_planetary_rays_bphs73(self.planets)
+        self.sudarshana_bphs74 = evaluate_sudarshana_bphs74(self.asc_sign, self.planets, self.vargas)
+        self.elements_gunas_bphs76_77 = evaluate_elements_and_gunas_bphs76_77(self.asc_sign, self.planets, self.shadbala)
+        self.asceticism_bphs79 = evaluate_asceticism_bphs79(
+            self.asc_sign, self.planets, self.vargas, self.shadbala, self.planetary_wars,
+        )
+        self.female_horoscopy_bphs80 = (
+            evaluate_female_horoscopy_bphs80(
+                self.asc_sign, self.ascendant["longitude"], self.planets, self.vargas, self.panchanga, self.shadbala,
+            ) if str(self.gender).strip().lower().startswith("f") else None
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -618,6 +644,14 @@ class VedicHoroscope:
             "vimshottari_5level": self.vimshottari_5level,
             "running_antardasa_bphs52_60": self.running_antardasa_bphs52_60,
             "kalachakra_amsa_bphs64_65": self.kalachakra_amsa_bphs64_65,
+            "shodhya_pinda_triggers_bphs70": self.shodhya_pinda_triggers_bphs70,
+            "ashtakavarga_longevity_bphs71": self.ashtakavarga_longevity_bphs71,
+            "samudaya_ashtakavarga_bphs72": self.samudaya_ashtakavarga_bphs72,
+            "planetary_rays_bphs73": self.planetary_rays_bphs73,
+            "sudarshana_bphs74": self.sudarshana_bphs74,
+            "elements_gunas_bphs76_77": self.elements_gunas_bphs76_77,
+            "asceticism_bphs79": self.asceticism_bphs79,
+            "female_horoscopy_bphs80": self.female_horoscopy_bphs80,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

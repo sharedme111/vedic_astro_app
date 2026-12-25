@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.10.0")
+        self.assertEqual(__version__, "2.11.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.10.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.11.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.10.0")
+                self.assertEqual(health["version"], "2.11.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.10.0", body)
+                self.assertIn("v2.11.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.10.0", body)
+                self.assertIn("v2.11.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.10.0", body)
+                self.assertIn("v2.11.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2129,6 +2129,80 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertIn("Favorable", ka["ad_friendship_modifier_ch64"])
         self.assertIn("prana", self.chart_dishant.vimshottari_5level)
         self.assertIn("remedial_measure", self.chart_dishant.running_antardasa_bphs52_60)
+
+
+
+    # --- v2.11.0 BPHS Vol. 2 (Ch. 66-80) Ashtakavarga, Rays, Sudarshana, Elements, Pravrajya, Stri Jataka & Guidance Tests ---
+
+    def test_v2110_bphs_vol2_ch66_80_rules_worked_examples_and_guidance(self):
+        from vedic_astro.ashtakavarga import (
+            compute_shodhya_pinda_triggers_bphs70,
+            compute_ashtakavarga_longevity_bphs71,
+        )
+        from vedic_astro.bphs_vol2_misc import (
+            compute_planetary_rays_bphs73,
+            estimate_lost_horoscope_bphs78,
+            evaluate_female_horoscopy_bphs80,
+        )
+        from vedic_astro.guidance import TOOLTIPS, GLOSSARY, build_personalized_walkthrough
+
+        # 1. Ch. 70 Saturn Transit Trigger Worked Example (pp. 883-884: Sun in Cp=9 -> 9th=Virgo=5, rekhas=2, Yoga Pinda=148 -> 296 -> Uttarabhadra & Scorpio!)
+        fake_av = {
+            "bav": {p: [2]*12 for p in ("Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn")},
+            "pindas": {p: {"rasi_pinda": 100, "graha_pinda": 48, "sodhya_pinda": 148} for p in ("Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn")},
+            "lagna_bav": [4]*12,
+        }
+        fake_pl = {p: {"sign_index": 9} for p in ("Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn")}
+        tr70 = compute_shodhya_pinda_triggers_bphs70(fake_av, fake_pl)
+        self.assertEqual(tr70["Sun"]["sensitive_nakshatra"], "Uttara Bhadrapada")
+        self.assertEqual(tr70["Sun"]["sensitive_rasi"], "Scorpio")
+
+        # 2. Ch. 71 Ashtakavarga Longevity & Ch. 72 SAV on Dishant
+        self.assertGreater(self.chart_dishant.ashtakavarga_longevity_bphs71["total_years"], 10.0)
+        self.assertIn("life_stages_v9_10", self.chart_dishant.samudaya_ashtakavarga_bphs72)
+        self.assertIn("wealth_pattern_v7_8", self.chart_dishant.samudaya_ashtakavarga_bphs72)
+
+        # 3. Ch. 73 Planetary Rays (Graha Rasmis): Mars Exalted in Dishant gets x3 multiplier!
+        rays = self.chart_dishant.planetary_rays_bphs73
+        self.assertIn("Exalted (x3)", rays["by_planet"]["Mars"]["multiplier_label"])
+        self.assertGreater(rays["total_rays"], 10.0)
+
+        # 4. Ch. 74 Sudarshana Applicability (Dishant Asc=Pi, Moon=Ar, Sun=Sg -> 3 distinct signs -> True!)
+        self.assertTrue(self.chart_dishant.sudarshana_bphs74["fully_applicable_v19_20"])
+        self.assertEqual(len(self.chart_dishant.sudarshana_bphs74["saptavarga_polarity_v15_16"]), 9)
+
+        # 5. Ch. 76-77 Elements & Gunas + Ch. 79 Pravrajya on Dishant
+        eg = self.chart_dishant.elements_gunas_bphs76_77
+        self.assertIn(eg["dominant_element"], ("Fire", "Earth", "Ether", "Water", "Air"))
+        self.assertIn(eg["dominant_guna"], ("Sattwa", "Rajas", "Tamas", "Balanced"))
+        self.assertIn("has_pravrajya", self.chart_dishant.asceticism_bphs79)
+
+        # 6. Ch. 78 Lost Horoscopy Worked Example (pp. 940-941: Prasna Lagna Pi 16°17'=346.28°, Jup Cp=9, age~27, Samvat 2005 -> Virgo Jup, age 28, Samvat 1977, Dakshinayana, Varsha Ritu!)
+        lh = estimate_lost_horoscope_bphs78(346.286, 9, 27, 2005)
+        self.assertEqual(lh["birth_jupiter_sign"], "Virgo")
+        self.assertEqual(lh["estimated_age"], 28)
+        self.assertEqual(lh["estimated_birth_year"], 1977)
+        self.assertIn("Dakshinayana", lh["ayana"])
+        self.assertEqual(lh["ritu"], "Varsha")
+
+        # 7. Ch. 80 Female Horoscopy + Visha Kanya exact check & v.46 cancellation
+        fake_panch = {"vara": {"name": "Sunday"}, "nakshatra": {"name": "Ashlesha"}, "tithi": {"number": 2}}
+        fh = evaluate_female_horoscopy_bphs80(
+            self.chart_dishant.asc_sign, self.chart_dishant.ascendant["longitude"],
+            self.chart_dishant.planets, self.chart_dishant.vargas, fake_panch, self.chart_dishant.shadbala,
+        )
+        self.assertTrue(fh["visha_kanya_v43_46"]["triggered"])
+        self.assertIn("trimsamsa_reading_v8_16", fh)
+
+        # 8. Updated guidance.py verification (new tooltips, glossary terms & personalized walkthrough)
+        for tk in ("sayanadi", "vimshottari_5level", "planetary_rays", "shodhya_pinda_trigger", "pravrajya", "stri_jataka"):
+            self.assertIn(tk, TOOLTIPS)
+        g_terms = {x["term"] for x in GLOSSARY}
+        self.assertIn("Planetary Rays (Graha Rasmis)", g_terms)
+        self.assertIn("Sayanadi Avasthas (12 States)", g_terms)
+        wt = build_personalized_walkthrough(self.chart_dishant.to_dict())
+        self.assertIn("Planetary Rays", wt["steps"][2]["text"])
+        self.assertIn("Active Antardasa guidance", wt["steps"][3]["text"])
 
 
 if __name__ == "__main__":

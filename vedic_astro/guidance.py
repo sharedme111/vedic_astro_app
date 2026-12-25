@@ -51,6 +51,19 @@ TOOLTIPS = {
     "gandanta": "Gandanta (Water-Fire Junction): Last 3°20' of Pi/Cn/Sc or first 3°20' of Ar/Le/Sg — raw karmic knots bringing intense lessons and sudden pivots.",
     "mrityu_bhaga": "Mrityu Bhaga (Phaladeepika Ch. 13): Specific fateful degree per sign/planet; placements within ±1° demand extra caution in that planet's periods.",
     "khara": "22nd Drekkana (Khara) & 64th Navamsa: Classical crisis/health trigger signs & lords (8th from Lagna in D-3 and 4th from Moon/Lagna in D-9).",
+    "sayanadi": "Sayanadi Avasthas (BPHS Vol. 1 Ch. 45): 12 activity states (Sayana..Nidra) + 3 intensity sub-states (Drishti/Cheshta/Vicheshta) computed from Nakshatra, Navamsa, birth ghati, Lagna, and name Anka.",
+    "vimshottari_5level": "5-Level Vimshottari (BPHS Vol. 2 Ch. 61-63): Drills down from Mahadasa -> Antardasa -> Pratyantar -> Sookshmantar -> Prana Dasa for fine event timing.",
+    "bphs_extended_dasas": "Extended Classical Dasas (BPHS Vol. 2 Ch. 46): Includes Kala, Chakra, Brahma Graha & Sthira, Yogardha, Karaka, Mandooka, Trikona, Lagnadi Rasi, Sandhya/Pachaka, and Tara Dasas.",
+    "planetary_rays": "Planetary Rays / Graha Rasmis (BPHS Vol. 2 Ch. 73): Quantitative ray score (0-10 base x dignity multiplier) summarizing overall material rise, leadership, and distinction.",
+    "shodhya_pinda_trigger": "Shodhya Pinda Transit Trigger (BPHS Vol. 2 Ch. 70): (BAV rekhas x Yoga Pinda) mod 27 & mod 12 pinpoints sensitive Nakshatra/Rasi trines during Saturn transits.",
+    "ashtakavarga_longevity": "Ashtakavarga Longevity (BPHS Vol. 2 Ch. 71): Classical rekha-to-lifespan table summed across all 8 BAV charts and halved.",
+    "sudarshana": "Sudarshana Chakra (BPHS Vol. 2 Ch. 74): 3-ring Lagna/Moon/Sun chart with Saptavarga polarity shift; applies in full when Lagna, Moon, and Sun occupy 3 distinct signs.",
+    "elements_gunas": "Five Elements & Three Gunas (BPHS Vol. 2 Ch. 76-77): Identifies dominant Pancha Mahabhuta (Fire/Earth/Ether/Water/Air) and Sattwa/Rajas/Tamas temperament from planetary Shadbala.",
+    "pravrajya": "Pravrajya / Asceticism Yogas (BPHS Vol. 2 Ch. 79): Classical spiritual-renunciation combinations (4+ strong planets in one house, Moon-Saturn links, H9 Saturn/Jupiter).",
+    "stri_jataka": "Female Horoscopy / Stri Jataka (BPHS Vol. 2 Ch. 80): Classical Trimsamsa (D-30), 7th-lord spouse traits, Visha Kanya + cancellation, and BPHS Manglik analysis.",
+    "paraspara_yogakaraka": "Paraspara Yogakarakas (BPHS Vol. 1 Ch. 32): Two dignified planets in mutual angles (1/4/7/10) acting as co-workers—especially powerful when one occupies House 10.",
+    "bhava_prosperity": "Bhava Prosperity vs. Annihilation (BPHS Vol. 1 Ch. 11 v.14-16): Evaluates every house using benefic/own-lord support, Baladi/Jagradadi Avasthas, Trika links, and Planetary War.",
+    "drekkana_body_marks": "Drekkana Bodily Limbs (BPHS Vol. 1 Ch. 12 v.12-15): Maps rising Drekkana (1st/2nd/3rd) and visible/invisible hemispheres to 36 body parts for moles (benefics) or scars (malefics).",
 }
 
 
@@ -271,7 +284,19 @@ GLOSSARY = [
     {"term": "Arudha Lagna (AL) & Upapada (UL)", "category": "Special Points", "meaning": "AL shows worldly image and material status; UL (A12) shows marriage and partner commitment.", "source": "BPHS Ch. 29-30"},
     {"term": "Argala & Virodhargala", "category": "Special Points", "meaning": "Planetary interventions from the 2nd, 4th, 11th, and 5th houses (and their obstructions from 12th, 10th, 3rd, and 9th).", "source": "PVR Ch. 10"},
     {"term": "Gulika & Mandi", "category": "Special Points", "meaning": "Time-based Upagrahas (Kalavelas) linked to Saturn's 1/8th segment of day or night, marking sensitive karmic points.", "source": "BPHS Ch. 3"},
-    {"term": "Three-Pairs Longevity & Pindayurdaya", "category": "Special Points", "meaning": "Classical longevity frameworks (Alpayu / Madhyayu / Purnayu and Brihat Jataka Haranas) for educational chart analysis.", "source": "PVR Ch. 14 / BJ Ch. 7"},
+    {"term": "Three-Pairs Longevity & Pindayurdaya", "category": "Special Points", "meaning": "Classical longevity frameworks (Alpayu / Madhyayu / Purnayu with BPHS Ch. 43 v.40 Moon H1/H7 tie-breaker and Brihat Jataka Haranas) for educational chart analysis.", "source": "BPHS Ch. 43 / PVR Ch. 14"},
+    {"term": "Sayanadi Avasthas (12 States)", "category": "Strengths", "meaning": "Mathematical 12-state activity cycle (Sayana through Nidra) with Drishti/Cheshta/Vicheshta sub-states computed from Nakshatra, Navamsa, birth ghati, Lagna, and name Anka.", "source": "BPHS Vol. 1 Ch. 45"},
+    {"term": "Planetary Rays (Graha Rasmis)", "category": "Strengths", "meaning": "Total luminosity rays of Sun through Saturn adjusted by dignity multipliers (x3 Exalted down to x2/5 Great Enemy) to gauge overall worldly rise.", "source": "BPHS Vol. 2 Ch. 73"},
+    {"term": "Shodhya Pinda Transit Trigger", "category": "Strengths", "meaning": "Multiplying BAV rekhas in a significator house by Yoga Pinda (mod 27 / mod 12) identifies sensitive Nakshatra and Rasi trines for Saturn transits.", "source": "BPHS Vol. 2 Ch. 70"},
+    {"term": "5-Level Vimshottari (to Prana Dasa)", "category": "Dasas", "meaning": "Complete nested Vimshottari hierarchy: Mahadasa -> Antardasa -> Pratyantar -> Sookshmantar -> Prana Dasa (each = parent x planet_years / 120).", "source": "BPHS Vol. 2 Ch. 61-63"},
+    {"term": "Kalachakra Dasa (Deha, Jeeva & Gatis)", "category": "Dasas", "meaning": "Paramayush Navamsa-based Rasi Dasa with Deha (body) & Jeeva (soul) signs, 10 Savya-1 stars (incl. Revati), and Manduki/Simhavalokana/Markati leaps.", "source": "BPHS Vol. 2 Ch. 46, 64-65"},
+    {"term": "Extended BPHS Ch. 46 Dasas", "category": "Dasas", "meaning": "Kala, Chakra, Brahma Graha & Sthira, Yogardha, Karaka, Mandooka, Trikona, Lagnadi Rasi, Sandhya/Pachaka, and Tara Dasas.", "source": "BPHS Vol. 2 Ch. 46"},
+    {"term": "Sudarshana Chakra (3-Ring Chart)", "category": "Charts", "meaning": "Simultaneous Lagna, Moon, and Sun house overlay with Saptavarga polarity shift; applies fully when Lagna, Moon, and Sun occupy 3 distinct signs.", "source": "BPHS Vol. 2 Ch. 74"},
+    {"term": "Five Elements & Three Gunas", "category": "Basics", "meaning": "Classifies innate temperament by dominant Shadbala planet into Fire/Earth/Ether/Water/Air and Sattwa (Uttama), Rajas (Madhyama), Tamas (Adhama), or Balanced (Udaseena).", "source": "BPHS Vol. 2 Ch. 76-77"},
+    {"term": "Pravrajya (Asceticism) Yogas", "category": "Yogas", "meaning": "Renunciation combinations (4+ strong planets in one sign, Moon-Saturn links, unaspected Saturn in H9) with combustion and planetary-war checks.", "source": "BPHS Vol. 2 Ch. 79"},
+    {"term": "Paraspara Yogakarakas", "category": "Yogas", "meaning": "Two planets in mutual Kendras (1/4/7/10) both holding Exaltation, Own, Moolatrikona, or Friendly dignity, acting as mutual co-workers.", "source": "BPHS Vol. 1 Ch. 32"},
+    {"term": "Visha Kanya & Stri Jataka", "category": "Special Points", "meaning": "Classical female horoscopy indicators (D-30 Trimsamsa matrix, 7th-lord spouse traits, Visha Kanya + v.46 benefic-in-7th cancellation, and BPHS H12/4/7/8 Manglik).", "source": "BPHS Vol. 2 Ch. 80"},
+    {"term": "Lost Horoscopy (Nashta Jataka)", "category": "Special Points", "meaning": "Reconstructs unknown birth year, Ayana, Ritu (season), and month from Prasna Lagna D-12 (Jupiter sign), Hora, and Drekkana lord.", "source": "BPHS Vol. 2 Ch. 78"},
 ]
 
 
@@ -356,6 +381,8 @@ def build_personalized_walkthrough(chart_dict: dict) -> dict:
             "text": (
                 f"{strongest_p} has the highest Shadbala strength ratio ({strongest_r:.2f}x minimum), while {ak_planet} ({ak_sign}) "
                 f"acts as your Atmakaraka (deepest soul-growth driver). Notable combos detected: {top_yogas_str}."
+                + (f" Planetary Rays (BPHS Ch. 73): {chart_dict['planetary_rays_bphs73']['total_rays']} rays."                   if chart_dict.get("planetary_rays_bphs73") else "")
+                + (f" Dominant temperament (Ch. 76–77): {chart_dict['elements_gunas_bphs76_77']['dominant_element']} element, "                   f"{chart_dict['elements_gunas_bphs76_77']['dominant_guna']} Guna."                   if chart_dict.get("elements_gunas_bphs76_77") else "")
             ),
         },
         {
@@ -365,6 +392,7 @@ def build_personalized_walkthrough(chart_dict: dict) -> dict:
             "text": (
                 f"{dasa_plain} Your strongest Ashtakavarga (SAV) life arenas are {', '.join(top_houses)}, "
                 f"while House {low_house} ({low_pts} pts) benefits most from deliberate patience."
+                + (f" Active Antardasa guidance (BPHS Ch. 52–60): {chart_dict['running_antardasa_bphs52_60']['verdict']}."                   if chart_dict.get("running_antardasa_bphs52_60") else "")
             ),
         },
     ]
