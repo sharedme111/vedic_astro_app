@@ -23,6 +23,7 @@ from .strengths import (
     compute_argala, compute_shadbala, compute_avasthas, detect_planetary_wars,
     compute_ishta_kashta, compute_vaiseshikamsa, compute_lajjitadi_avasthas,
     evaluate_shadbala_constituents_bphs27, compute_saptavargaja_subhanka_bphs28,
+    evaluate_lajjitadi_house_warnings_bphs45,
 )
 from .bhava import compute_bhava_chalit, compute_bhava_bala
 from .ashtakavarga import compute_ashtakavarga
@@ -50,6 +51,11 @@ from .bphs_jaimini_strengths import (
     detect_paraspara_yogakarakas_bphs32,
     evaluate_karakamsa_bphs33,
 )
+from .bphs_yogas_avasthas import (
+    detect_bphs_yogas_ch34_42,
+    evaluate_longevity_and_marakas_bphs43_44,
+    compute_sayanadi_avasthas_bphs45,
+)
 from .compatibility import compute_avakhada_and_tara, compute_ashtakoota_match
 from .remedies import (
     compute_bhava_lord_effects, compute_remedies,
@@ -63,7 +69,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.7.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.8.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -379,6 +385,22 @@ class VedicHoroscope:
         self.karakamsa_bphs33 = evaluate_karakamsa_bphs33(
             self.chara_karakas, self.vargas, self.planets, arudha_padas=self.arudha_padas,
         )
+        self.bphs_yogas_ch34_42 = detect_bphs_yogas_ch34_42(
+            self.asc_sign, self.planets, vargas=self.vargas, shadbala=self.shadbala,
+            chara_karakas=self.chara_karakas, arudha_padas=self.arudha_padas,
+            vaiseshikamsa=self.vaiseshikamsa, panchanga=self.panchanga,
+            birth_dt=self.birth_dt, vedic_sunrise_dt=self.vedic_sunrise_dt,
+            vedic_sunset_dt=self.vedic_sunset_dt, next_sunrise_dt=self.next_sunrise_dt,
+        )
+        self.longevity_marakas_bphs43_44 = evaluate_longevity_and_marakas_bphs43_44(
+            self.asc_sign, self.ascendant["longitude"], self.planets, shadbala=self.shadbala,
+        )
+        self.lajjitadi_house_warnings_bphs45 = evaluate_lajjitadi_house_warnings_bphs45(
+            self.asc_sign, self.planets, self.lajjitadi_avasthas,
+        )
+        self.sayanadi_avasthas_bphs45 = compute_sayanadi_avasthas_bphs45(
+            self.asc_sign, self.planets, self.birth_dt, self.vedic_sunrise_dt, name=self.name,
+        )
         self.interpretations = generate_interpretations(
             self.asc_sign, self.planets, self.ashtakavarga,
             self.shadbala, self.yogas, self.running_dasa,
@@ -511,6 +533,10 @@ class VedicHoroscope:
             "arudha_upapada_bphs29_30": self.arudha_upapada_bphs29_30,
             "paraspara_yogakarakas_bphs32": self.paraspara_yogakarakas_bphs32,
             "karakamsa_bphs33": self.karakamsa_bphs33,
+            "bphs_yogas_ch34_42": self.bphs_yogas_ch34_42,
+            "longevity_marakas_bphs43_44": self.longevity_marakas_bphs43_44,
+            "lajjitadi_house_warnings_bphs45": self.lajjitadi_house_warnings_bphs45,
+            "sayanadi_avasthas_bphs45": self.sayanadi_avasthas_bphs45,
             "kalavelas": self.kalavelas,
             "chara_karakas": self.chara_karakas,
             "arudha_padas": self.arudha_padas,

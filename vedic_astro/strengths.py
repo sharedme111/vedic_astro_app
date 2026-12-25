@@ -683,10 +683,19 @@ def compute_avasthas(planets: dict) -> dict:
             else:
                 deeptadi = base_d
 
+        # BPHS Vol. 1 Ch. 45 v.4 & v.6 verbatim yield proportions
+        _BALADI_YIELD = {
+            "Bala": "1/4 (25%)", "Kumara": "1/2 (50%)", "Yuva": "Full (100%)",
+            "Vriddha": "Negligible", "Mrita": "Nil (0%)",
+        }
+        bal_key = baladi.split(" (")[0]
+        jag_yield = "Full (100%)" if jagradadi.startswith("Jagrat") else ("Medium (50%)" if jagradadi.startswith("Swapna") else "Nil (0%)")
         out[p] = {
             "dignity": dig,
             "baladi": baladi,
+            "baladi_yield_bphs45_v4": _BALADI_YIELD.get(bal_key, "Medium"),
             "jagradadi": jagradadi,
+            "jagradadi_yield_bphs45_v6": jag_yield,
             "deeptadi": deeptadi,
             "combust": comb,
             "conjoined_malefic": with_malefic,
@@ -869,3 +878,24 @@ def compute_saptavargaja_subhanka_bphs28(vargas: dict, planets: dict) -> dict:
             "source": "BPHS Vol. 1 Ch. 28 v.7-10",
         }
     return out
+
+def evaluate_lajjitadi_house_warnings_bphs45(asc_sign: int, planets: dict, lajjitadi: dict) -> list:
+    """
+    Specific House-Based Lajjitadi Warnings (BPHS Vol. 1 Ch. 45 v.21-23, p. 452):
+      - Planet in H10 in Lajjita, Kshudhita, or Kshobhita -> persistent miseries/career strain (v.21)
+      - Planet in H5 in Lajjita -> strain/destruction of progeny or single surviving child (v.22)
+      - Planet in H7 in Kshobhita or Trishita -> severe marital/spouse vulnerability (v.23)
+    """
+    warnings = []
+    for p, states in lajjitadi.items():
+        h_p = ((planets[p]["sign_index"] - asc_sign) % 12) + 1
+        st_names = {st.split(" (")[0] for st in states}
+        if h_p == 10 and (st_names & {"Lajjita", "Kshudhita", "Kshobhita"}):
+            hit = ", ".join(sorted(st_names & {"Lajjita", "Kshudhita", "Kshobhita"}))
+            warnings.append({"planet": p, "house": 10, "states": hit, "effect": "Career/status strain or persistent hardship unless buffered.", "source": "BPHS Ch. 45 v.21"})
+        if h_p == 5 and "Lajjita" in st_names:
+            warnings.append({"planet": p, "house": 5, "states": "Lajjita", "effect": "Progeny difficulty/strain or single surviving child.", "source": "BPHS Ch. 45 v.22"})
+        if h_p == 7 and (st_names & {"Kshobhita", "Trishita"}):
+            hit = ", ".join(sorted(st_names & {"Kshobhita", "Trishita"}))
+            warnings.append({"planet": p, "house": 7, "states": hit, "effect": "Severe marital or spouse-health vulnerability.", "source": "BPHS Ch. 45 v.23"})
+    return warnings

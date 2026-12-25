@@ -65,7 +65,11 @@ def compute_longevity_and_marakas(
     elif votes.count("Short") >= 2:
         raw_idx = 0
     else:
-        raw_idx = _VOTE_TO_IDX[m_p3]
+        # BPHS Vol. 1 Ch. 43 v.40 (p. 431) & PVR Ch. 14.4:
+        # When all 3 pairs disagree, Pair 3 (Lagna & HL) prevails UNLESS Moon occupies H1 or H7,
+        # in which case Pair 2 (Moon & Saturn) prevails.
+        moon_h_tp = ((planets["Moon"]["sign_index"] - asc_sign) % 12) + 1
+        raw_idx = _VOTE_TO_IDX[m_p2] if moon_h_tp in (1, 7) else _VOTE_TO_IDX[m_p3]
     raw_span, raw_range = _LEVELS[raw_idx]
 
     # Classical Kaksha Vriddhi (Compartment Upgrade) & Kaksha Hrasa (Downgrade) — PVR Ch. 14 / BPHS Ch. 43

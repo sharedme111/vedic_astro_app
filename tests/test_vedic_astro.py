@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.7.0")
+        self.assertEqual(__version__, "2.8.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.7.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.8.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.7.0")
+                self.assertEqual(health["version"], "2.8.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.7.0", body)
+                self.assertIn("v2.8.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.7.0", body)
+                self.assertIn("v2.8.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.7.0", body)
+                self.assertIn("v2.8.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1671,9 +1671,10 @@ class TestVedicAstroApp(unittest.TestCase):
             tz_offset=5.5, latitude=18.4333, longitude=79.15,
             name="P.V. Narasimha Rao", place="Karimnagar", ayanamsa="lahiri",
         )
-        self.assertEqual(c_pvnr.longevity["three_pairs"]["raw_compartment"], "Alpayu (Short Life)")
+        # BPHS Ch. 43 v.40: All 3 pairs disagree & Moon sits in H7 (Pisces) -> Pair 2 (Moon-Saturn = Long) prevails!
+        self.assertEqual(c_pvnr.longevity["three_pairs"]["raw_compartment"], "Purnayu (Long Life)")
         self.assertEqual(c_pvnr.longevity["three_pairs"]["kaksha_adjustment"], 1)
-        self.assertEqual(c_pvnr.longevity["three_pairs"]["compartment"], "Madhyayu (Medium Life)")
+        self.assertEqual(c_pvnr.longevity["three_pairs"]["compartment"], "Purnayu (Long Life)")
         self.assertEqual(c_pvnr.longevity["synthesized"]["compartment"], "Purnayu (Long Life)")
 
         # 2. A.B. Vajpayee (lived 93y): Jupiter in H4 Kendra -> Kaksha Vriddhi upgrades Madhyayu -> Purnayu!
@@ -1923,6 +1924,81 @@ class TestVedicAstroApp(unittest.TestCase):
         self.assertEqual(kk33["karakamsa_sign"], "Cancer")
         self.assertGreaterEqual(len(kk33["findings"]), 2)
         self.assertIn("jaimini_kemadruma", kk33)
+
+
+
+    # --- v2.8.0 BPHS Vol. 1 (Ch. 34-45 + Errata) Audit & Worked-Example Tests ---
+
+    def test_v280_bphs_vol1_ch34_45_yogas_longevity_marakas_and_sayanadi(self):
+        from vedic_astro.longevity import compute_longevity_and_marakas
+        from vedic_astro.bphs_yogas_avasthas import (
+            detect_bphs_yogas_ch34_42,
+            evaluate_longevity_and_marakas_bphs43_44,
+            compute_sayanadi_avasthas_bphs45,
+            _name_first_syllable_anka,
+        )
+
+        # 1. Ch. 36 Kalpadruma worked example (Bal Gangadhar Tilak pp. 378-380: Cancer Asc=3, Moon in Pi=11 H9, Jupiter in Pi=11 H9, Jupiter D-9 in Sg=8)
+        pl_tilak = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_tilak["Moon"]["sign_index"] = 11; pl_tilak["Moon"]["longitude"] = 345.0
+        pl_tilak["Jupiter"]["sign_index"] = 11; pl_tilak["Jupiter"]["longitude"] = 355.0
+        vg_tilak = {"D-9": {"planets": {p: 0 for p in pl_tilak}}}
+        vg_tilak["D-9"]["planets"]["Jupiter"] = 8  # Sagittarius D-9 (ruled by Jupiter)
+        res_tilak = detect_bphs_yogas_ch34_42(3, pl_tilak, vargas=vg_tilak)
+        self.assertTrue(any("Kalpadruma" in y["name"] for y in res_tilak["yogas"]), res_tilak["yogas"])
+
+        # 2. Ch. 39 v.40 Dinardha worked example (p. 397 Jodhpur 1947-02-15: SR 06:38, SS 17:49 -> Dinardha 12:13)
+        sr_j = datetime.datetime(1947, 2, 15, 6, 38)
+        ss_j = datetime.datetime(1947, 2, 15, 17, 49)
+        nsr_j = datetime.datetime(1947, 2, 16, 6, 37)
+        bt_j = datetime.datetime(1947, 2, 15, 12, 13)
+        res_din = detect_bphs_yogas_ch34_42(
+            0, self.chart_dishant.planets,
+            birth_dt=bt_j, vedic_sunrise_dt=sr_j, vedic_sunset_dt=ss_j, next_sunrise_dt=nsr_j,
+        )
+        self.assertTrue(any("Dinardha" in y["name"] for y in res_din["yogas"]))
+
+        # 3. Ch. 43 v.40 Three-Pairs Moon-in-H1/H7 tie-breaker exception!
+        # Construct 3 disagreeing pairs: Asc=Aries(0,Mov) & HL=Gemini(2,Dual) -> P3=Short;
+        # L1=Mars in Aries(Mov) & L8=Mars in Aries(Mov) -> P1=Long;
+        # Moon in Aries(0, H1, Mov) & Saturn in Taurus(1, Fixed) -> P2=Medium!
+        # Because Moon is in H1, P2 (Medium) must override P3 (Short)!
+        pl_tp = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        for p in pl_tp:
+            pl_tp[p]["sign_index"] = 4; pl_tp[p]["longitude"] = 135.0; pl_tp[p]["degree_in_sign"] = 15.0
+        pl_tp["Mars"]["sign_index"] = 0; pl_tp["Mars"]["longitude"] = 15.0
+        pl_tp["Moon"]["sign_index"] = 0; pl_tp["Moon"]["longitude"] = 10.0  # H1!
+        pl_tp["Saturn"]["sign_index"] = 1; pl_tp["Saturn"]["longitude"] = 45.0
+        sl_tp = {"Hora Lagna": {"sign_index": 2}}  # Gemini (Dual) -> P3 = Short
+        lon_tp = compute_longevity_and_marakas(0, pl_tp, sl_tp, asc_lon=15.0)
+        self.assertIn("Madhyayu", lon_tp["three_pairs"]["raw_compartment"])
+
+        # 4. Ch. 44 Serpent Decanates (v.40: Cancer 2/3, Scorpio 1, Pisces 3) & Maraka / Tara Marakas
+        # For Sagittarius Lagna (8) 15 deg (2nd Drekkana), 8th house is Cancer (3), 2nd Drekkana -> Serpent!
+        lm44 = evaluate_longevity_and_marakas_bphs43_44(8, 255.0, self.chart_dishant.planets, self.chart_dishant.shadbala)
+        self.assertTrue(lm44["serpent_22nd_decanate_ch44_v40"])
+        self.assertIn("short_life_vipat_3rd", lm44["tara_marakas_ch44"])
+        self.assertIn("primary_h2", lm44["maraka_hierarchy_ch44"])
+
+        # 5. Ch. 45 Sayanadi worked example (pp. 455-456 + Errata p. 482):
+        # Sun in Krittika (s=3), p=1, 3rd Navamsa of Taurus (Ta 7°12' -> 37.2°), Moon in Krittika (a=3),
+        # birth at 30gh 33vi (g=31 -> 30.55*24 = 733.2 min after sunrise), Scorpio Asc (r=8), Name="Santhanam" (Sa -> fs=4 per Errata p. 482)
+        pl_say = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_say["Sun"]["longitude"] = 37.2   # Ta 7°12' -> Krittika (3), 3rd Navamsa (3)
+        pl_say["Moon"]["longitude"] = 30.0  # Ta 0°00' -> Krittika (3)
+        sr_s = datetime.datetime(2000, 1, 1, 6, 0)
+        bt_s = sr_s + datetime.timedelta(minutes=30.55 * 24.0)
+        self.assertEqual(_name_first_syllable_anka("Santhanam"), 4)  # Errata p. 482 fix!
+        say_ex = compute_sayanadi_avasthas_bphs45(7, pl_say, bt_s, sr_s, name="Santhanam")
+        self.assertEqual(say_ex["by_planet"]["Sun"]["avastha"], "Netrapani")
+        self.assertEqual(say_ex["by_planet"]["Sun"]["sub_state"], "Vicheshta")
+
+        # 6. Ch. 45 v.4/v.6 Baladi/Jagradadi yields & Dishant integration checks
+        self.assertIn("baladi_yield_bphs45_v4", self.chart_dishant.avasthas["Sun"])
+        self.assertIn("jagradadi_yield_bphs45_v6", self.chart_dishant.avasthas["Sun"])
+        self.assertIn("by_planet", self.chart_dishant.sayanadi_avasthas_bphs45)
+        self.assertEqual(len(self.chart_dishant.sayanadi_avasthas_bphs45["by_planet"]), 9)
+        self.assertIsInstance(self.chart_dishant.lajjitadi_house_warnings_bphs45, list)
 
 
 if __name__ == "__main__":
