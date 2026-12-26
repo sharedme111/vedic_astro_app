@@ -130,6 +130,7 @@ from .bv_raman_htj1 import (
     evaluate_education_vehicles_progeny_raman1,
     evaluate_medical_ayurveda_raman1,
 )
+from .predictions import build_all_tab_predictions
 from .bv_raman_htj2 import (
     compute_dosha_units_raman2,
     evaluate_marriage_timing_raman2,
@@ -151,7 +152,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.23.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.24.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -696,6 +697,74 @@ class VedicHoroscope:
     def get_sudarshana_svg(self, size: int = 360, theme: str = "celestial") -> str:
         return render_sudarshana_svg(self.asc_sign, self.planets, size=size, theme=theme)
 
+    def get_book_predictions(self, transit_dict: dict = None, varshaphal_dict: dict = None, match_res: dict = None) -> dict:
+        """Compute full book-backed predictions for every tab across all 7 audited classics."""
+        return build_all_tab_predictions(self, transit_dict=transit_dict, varshaphal_dict=varshaphal_dict, match_res=match_res)
+
+    def predictions_text_report(self, tab: str = "all", transit_dict: dict = None, varshaphal_dict: dict = None) -> str:
+        """Plain-text full book-backed predictions report (for CLI --predictions)."""
+        p = self.get_book_predictions(transit_dict=transit_dict, varshaphal_dict=varshaphal_dict)
+        tb = (tab or "all").strip().lower()
+        lines = ["=" * 78, f"  FULL CLASSICAL BOOK PREDICTIONS — {self.name.upper()} [tab={tb}]", "=" * 78]
+        if tb in ("all", "overview"):
+            ov = p["overview"]
+            lines += [
+                "", "[TAB 1 — OVERVIEW: LAGNA, MOON, SUN, NAKSHATRA & 9 PLANETS]",
+                f"  Lagna ({ov['lagna_sign']}) Mental   : {ov['lagna_mental']}",
+                f"  Lagna Physical        : {ov['lagna_physical']}",
+                f"  Lagna General         : {ov['lagna_general']}",
+                f"  {ov['moon_sign_prediction']}",
+                f"  {ov['sun_sign_prediction']}",
+                f"  Janma Nakshatra       : {ov['janma_nakshatra_prediction']}",
+                f"  Rising Drekkana       : {ov['rising_drekkana_prediction']}",
+            ]
+            for x in ov["planetary_house_predictions"]:
+                lines.append(f"  * {x['planet']:<8} in H{x['house']:>2} ({x['sign']}, {x['dignity']}): {x['prediction']}")
+        if tb in ("all", "vargas"):
+            vg = p["vargas"]
+            lines += ["", "[TAB 3 — 16+4 DIVISIONAL CHARTS]", f"  {vg['vargottama_prediction']}", f"  {vg['brihat_jataka_ch21_dignity_summary']}"]
+            for x in vg["by_varga"]:
+                lines.append(f"  * {x['varga']:<4} [{x['tone']}]: {x['prediction']}")
+        if tb in ("all", "strength"):
+            st = p["strength"]
+            lines += ["", "[TAB 4 — SHADBALA, BHAVA BALA & AVASTHAS]", f"  {st['headline_prediction']}", f"  {st['planetary_rays_prediction']}"]
+            for x in st["by_planet"]:
+                lines.append(f"  * {x['planet']:<8}: {x['prediction']}")
+        if tb in ("all", "ashtaka"):
+            av = p["ashtaka"]
+            lines += ["", "[TAB 5 — ASHTAKAVARGA]", f"  {av['house_power_prediction']}", f"  {av['life_stages_prediction']}", f"  {av['prosperity_and_ages_prediction']}", f"  {av['vastu_prediction']}"]
+        if tb in ("all", "dasas"):
+            da = p["dasas"]
+            lines += ["", "[TAB 6 — DASAS]", f"  {da['running_5level_prediction']}", f"  {da['kalachakra_prediction']}"]
+            for m in da["mahadasa_predictions"]:
+                lines.append(f"  * {m['lord']:<8} ({m['span']}): {m['prediction']}")
+        if tb in ("all", "yogas"):
+            yg = p["yogas"]
+            lines += ["", "[TAB 7 — EXTENDED BOOK YOGAS & TIMING]", f"  {yg['timing_principle']}"]
+            for y in yg["additional_book_yogas"]:
+                lines.append(f"  * [{y['source']}] {y['name']} ({y['timing']}): {y['effect']}")
+        if tb in ("all", "special"):
+            sp = p["special"]
+            lines += ["", "[TAB 8 — SPECIAL POINTS & ARUDHAS]", f"  {sp['atmakaraka_karakamsa_prediction']}", f"  {sp['arudha_upapada_prediction']}", f"  {sp['special_lagnas_prediction']}"]
+        if tb in ("all", "houses"):
+            lines += ["", "[TAB 9 — COMPLETE 12-HOUSE BOOK PREDICTIONS]"]
+            for hb in p["houses"]["by_house"]:
+                lines.append(f"  House {hb['house']:>2} ({hb['bhava_name']} — {hb['prosperity_verdict']}): {hb['lord_in_house_bphs24']} | {hb['special_book_insight']} [Activators: {', '.join(hb['timing_activators'])}]")
+        if tb in ("all", "transits") and p["transits"].get("gochara_predictions"):
+            lines += ["", "[TAB 10 — GOCHARA TRANSITS & SADE SATI]", f"  {p['transits']['sade_sati_guidance']}"]
+            for x in p["transits"]["gochara_predictions"]:
+                lines.append(f"  * {x['planet']:<8} H{x['house_from_moon']:>2}(Mo) [{x['verdict']}]: {x['prediction']}")
+        if tb in ("all", "varshaphal") and p["varshaphal"]:
+            vp = p["varshaphal"]
+            lines += ["", f"[TAB 11 — VARSHAPHAL {vp['year']}]", f"  {vp['muntha_prediction']}", f"  {vp['year_lord_prediction']}", f"  {vp['tajaka_yoga_summary']}"]
+        if tb in ("all", "compat"):
+            lines += ["", "[TAB 12 — MARRIAGE & COMPATIBILITY]", f"  {p['compat']['natal_marriage_forecast']}"]
+        if tb in ("all", "remedies"):
+            re_p = p["remedies"]
+            lines += ["", "[TAB 13 — REMEDIES & SPIRITUAL PATH]", f"  {re_p['spiritual_path_prediction']}", f"  {re_p['fasting_and_gem_prediction']}", f"  {re_p['shanti_outcome']}"]
+        lines.append("=" * 78)
+        return "\n".join(lines)
+
     def get_transits(self, transit_dt: datetime.datetime = None) -> dict:
         return compute_transits(
             self.asc_sign, self.planets, self.ashtakavarga,
@@ -902,6 +971,7 @@ class VedicHoroscope:
             "interpretations": self.interpretations,
             "bhava_lord_effects": self.bhava_lord_effects,
             "remedies": self.remedies,
+            "book_predictions": self.get_book_predictions(),
         })
 
     def to_json(self, indent: int = 2) -> str:

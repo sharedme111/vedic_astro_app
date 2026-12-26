@@ -206,9 +206,13 @@ def compute_longevity_and_marakas(
         own_signs = PLANET_OWN_SIGNS.get(p, [])
         d9_s = varga_sign(plon, 9)
         d3_s = varga_sign(plon, 3)
-        if PLANET_EXALTATION[p][0] == ps or ps in own_signs:
+        # BPHS Ch. 43 v.19 & Brihat Jataka Ch. 7 v.11:
+        # Exalted OR non-debilitated Retrograde (Vakra) -> x3; Own Rasi / Own D-9 / Own D-3 / Vargottama -> x2
+        is_debil = (PLANET_DEBILITATION[p][0] == ps)
+        is_retro = bool(planets[p].get("retrograde", False))
+        if PLANET_EXALTATION[p][0] == ps or (is_retro and not is_debil):
             raw_y *= 3.0
-        elif d9_s in own_signs or d3_s in own_signs or d9_s == ps:
+        elif ps in own_signs or d9_s in own_signs or d3_s in own_signs or d9_s == ps:
             raw_y *= 2.0
 
         c_losses = []

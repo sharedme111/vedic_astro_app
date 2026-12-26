@@ -36,6 +36,7 @@ from vedic_astro.ephemeris import parse_birth_datetime
 from vedic_astro.vargas import SHODASHAVARGA_KEYS
 from vedic_astro.web_assets import build_css, build_js
 from vedic_astro.web_classical import build_classical_library_tab_html
+from vedic_astro.web_predictions import render_tab_predictions
 from vedic_astro.web_sections import (
     build_strengths_extras_html, build_advanced_dasas_html,
     build_transits_tab_html, build_varshaphal_tab_html,
@@ -895,6 +896,8 @@ def render_html_report(
     candid_data = build_candid_astrologer_report(d, transit_dict=tr_data)
     candid_tab_html = build_candid_tab_html(candid_data, _guide_banner("candid"), _tip)
     classical_tab_html = build_classical_library_tab_html(d, _guide_banner("classical"), _tip)
+    _all_preds = chart.get_book_predictions(transit_dict=tr_data, varshaphal_dict=vp_data, match_res=match_res)
+    pred_panels = render_tab_predictions(_all_preds)
 
     # Companion Key Challenges & Cautions strip for Overview (zero sugarcoating!)
     caution_pills_list = []
@@ -968,21 +971,24 @@ def render_html_report(
         f'<thead><tr><th>Planet</th><th>Longitude</th><th>House</th><th>{_tip("Nakshatra", "nakshatra")}</th><th>{_tip("Dignity", "dignity")}</th><th>{_tip("Baladi", "baladi")}</th><th>{_tip("Deeptadi", "deeptadi")}</th><th>{_tip("D-60 Deity", "d60")}</th><th>Flags</th></tr></thead>'
         f'<tbody>{"".join(planet_rows)}</tbody></table></div>'
         f'<div class="yogas-strip"><b style="font-size:12px;color:var(--ok-ink);margin-right:6px">Key Benefic Yogas:</b> {top_yogas_pills}</div>{cautions_strip_html}'
-        '</div></div>'
+        '</div>'
+        f'{pred_panels["overview"]}</div>'
         f'<div id="t-vargas" class="tab-pane"><div class="card">{_guide_banner("vargas")}'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">'
         '<h3 style="margin:0">Complete Shodashavarga (16 Divisional Charts — BPHS Ch. 6)</h3>'
         '<input type="search" placeholder="Filter by code, name, or topic (e.g. D-10, career, marriage)..." oninput="filterVargas(this.value)" style="max-width:340px">'
-        f'</div><div class="varga-grid">{"".join(varga_cards)}</div></div></div>'
+        f'</div><div class="varga-grid">{"".join(varga_cards)}</div></div>'
+        f'{pred_panels["vargas"]}</div>'
         f'<div id="t-strength" class="tab-pane"><div class="card">{_guide_banner("strength")}'
         '<h3>Shadbala (Six-Fold Strength in Virupas &amp; Rupas) &amp; Vimsopaka Bala</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>{_tip("Sthana", "sthana")}</th><th>{_tip("Dig", "dig")}</th><th>{_tip("Kala", "kala")}</th><th>{_tip("Chesta", "chesta")}</th><th>{_tip("Naisargika", "naisargika")}</th><th>{_tip("Drig", "drig")}</th><th>Total Rupas</th><th>Strength Ratio</th><th>{_tip("Vimsopaka", "vimsopaka")}</th></tr></thead>'
-        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div>{strengths_extras_html}</div>'
+        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div>{strengths_extras_html}{pred_panels["strength"]}</div>'
         f'<div id="t-ashtaka" class="tab-pane"><div class="card">{_guide_banner("ashtakavarga")}'
         f'<h3>{_tip("Sarvashtakavarga by House", "sav")} (SAV Total = {d["ashtakavarga"]["sav_total"]})</h3>'
         f'<div class="sav-chips">{sav_house_chips}</div>'
         f'<h3>{_tip("Bhinna Ashtakavarga (BAV)", "bav")}, SAV by Sign &amp; {_tip("Sodhya Pinda", "sodhya_pinda")}</h3><div style="overflow-x:auto"><table>'
-        f'<thead><tr><th>Planet</th>{av_hdr}<th>Total</th><th>Sodhya Pinda</th></tr></thead><tbody>{"".join(av_rows)}</tbody></table></div></div></div>'
+        f'<thead><tr><th>Planet</th>{av_hdr}<th>Total</th><th>Sodhya Pinda</th></tr></thead><tbody>{"".join(av_rows)}</tbody></table></div></div>'
+        f'{pred_panels["ashtaka"]}</div>'
         f'<div id="t-dasas" class="tab-pane"><div class="card">{_guide_banner("dasas")}'
         f'<div class="dasa-banner"><h3 style="margin-bottom:4px">Running Period Analysis</h3><p style="margin:0;font-size:13.5px">{_esc(d["interpretations"]["dasa_reading"])}</p></div>'
         f'<div class="sec-bar"><h3 style="margin:0">{_tip("Vimshottari Mahadasa & Antardasa (120 Years)", "vimshottari")}</h3>'
@@ -996,7 +1002,7 @@ def render_html_report(
         f'<p class="muted" style="margin-top:0;font-size:12.5px">{_esc(asht_note)} &bull; Running: <b>{_esc(run_ash_label)}</b></p>'
         f'<table><thead><tr><th>Mahadasa Lord</th><th>Duration</th><th>Start</th><th>End</th></tr></thead><tbody>{asht_rows}</tbody></table></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Yogini Dasa (36-Year Cycle)", "yogini")}</h3><table><thead><tr><th>Yogini</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{yogini_rows}</tbody></table></div>'
-        f'<div class="card"><h3>{_tip("Chara Dasa", "chara_dasa")} ({_esc(d["chara_dasa"]["direction"])})</h3><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{chara_rows}</tbody></table></div></div>{adv_dasas_html}</div>'
+        f'<div class="card"><h3>{_tip("Chara Dasa", "chara_dasa")} ({_esc(d["chara_dasa"]["direction"])})</h3><table><thead><tr><th>Sign</th><th>Lord</th><th>Yrs</th><th>Start</th><th>End</th></tr></thead><tbody>{chara_rows}</tbody></table></div></div>{adv_dasas_html}{pred_panels["dasas"]}</div>'
         f'<div id="t-yogas" class="tab-pane"><div class="card">{_guide_banner("yogas")}'
         f'<div class="sec-bar"><h3 style="margin:0">Classical Yogas &amp; Doshas Detected ({len(d["yogas"])})</h3>'
         '<div class="toolbar">'
@@ -1005,22 +1011,24 @@ def render_html_report(
         '<button type="button" class="btn-sm yoga-filter-btn" onclick="setYogaNat(this,\'Challenging\')">Challenging</button>'
         '<button type="button" class="btn-sm yoga-filter-btn" onclick="setYogaNat(this,\'Mixed\')">Mixed</button>'
         '<input id="yogaSearch" type="search" placeholder="Filter yogas..." oninput="filterYogas()" style="width:170px;padding:5px 9px;font-size:12px">'
-        f'</div></div>{"".join(yoga_cards)}</div></div>'
+        f'</div></div>{"".join(yoga_cards)}</div>'
+        f'{pred_panels["yogas"]}</div>'
         f'<div id="t-special" class="tab-pane"><div class="card">{_guide_banner("special")}<h3>{_tip("Chara Karakas (8-Karaka Parasari Scheme)", "karaka")}</h3><div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Karaka</th><th>Planet</th><th>Sign</th><th>Advancement</th><th>Signification</th></tr></thead><tbody>{karaka_rows}</tbody></table></div></div>'
         f'<div class="two-col"><div class="card"><h3>{_tip("Arudha Padas (AL, UL, A2-A11)", "arudha")}</h3><table><thead><tr><th>Pada</th><th>Source</th><th>Lord</th><th>Sign</th><th>House</th></tr></thead><tbody>{arudha_rows}</tbody></table></div>'
         f'<div class="card"><h3>Special Lagnas</h3><table><thead><tr><th>Point</th><th>Sign</th><th>Longitude</th></tr></thead><tbody>{sl_rows}</tbody></table>'
-        f'<h3 style="margin-top:18px">Upagrahas &amp; Kalavelas (Gulika / Mandi)</h3><table><thead><tr><th>Point</th><th>Sign</th><th>Longitude</th></tr></thead><tbody>{up_rows}</tbody></table></div></div></div>'
+        f'<h3 style="margin-top:18px">Upagrahas &amp; Kalavelas (Gulika / Mandi)</h3><table><thead><tr><th>Point</th><th>Sign</th><th>Longitude</th></tr></thead><tbody>{up_rows}</tbody></table></div></div>{pred_panels["special"]}</div>'
         f'<div id="t-interp" class="tab-pane"><div class="card">{_guide_banner("interp")}<h3>Ascendant, Functional Nature &amp; Longevity</h3>'
         f'<p style="margin-top:0"><b>{_esc(d["interpretations"]["ascendant_profile"])}</b></p>'
         f'<p style="font-size:13.5px"><b>Functional Benefics:</b> {_esc(", ".join(func["benefics"])) or "None"} &bull; <b>Yogakaraka:</b> {_esc(", ".join(func["yogakaraka"])) or "None"} &bull; <b>Functional Malefics:</b> {_esc(", ".join(func["malefics"])) or "None"} &bull; <b>{_tip("Marakas", "maraka")}:</b> {_esc(", ".join(d["longevity"]["marakas"]["all_marakas"]))}</p>'
         f'<p style="font-size:13.5px;margin-bottom:4px"><b>Synthesized Longevity:</b> {_esc(lon_sy.get("compartment", lon_tp["compartment"]))} ({_esc(lon_sy.get("range", lon_tp["range"]))}) &bull; <b>Three-Pairs:</b> {_esc(lon_tp["compartment"])} &bull; <b>{_tip("Pindayurdaya", "pindayurdaya")}:</b> {d["longevity"]["pindayurdaya_estimate"]["total_years"]} yrs &bull; <b>Amsayurdaya:</b> {d["longevity"]["amsayurdaya_estimate"]["total_years"]} yrs &bull; <b>Naisargayurdaya:</b> {d["longevity"]["naisargayurdaya_estimate"]["total_years"]} yrs</p>'
         f'<p class="muted" style="font-size:12px;margin:0">Primary Method: <b>{_esc(lon_sy.get("primary_method", "Pindayurdaya"))}</b> &mdash; {_esc(lon_sy.get("explanation", ""))}</p></div>'
-        f'<div class="card"><h3>Systematic 12-House Judgment</h3><div class="two-col">{house_cards}</div></div></div>'
-        f'<div id="t-candid" class="tab-pane">{candid_tab_html}</div>'
-        f'<div id="t-transits" class="tab-pane">{transits_tab_html}</div>'
-        f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}</div>'
-        f'<div id="t-compat" class="tab-pane">{compat_tab_html}</div>'
-        f'<div id="t-remedies" class="tab-pane">{remedies_tab_html}</div>'
+        f'<div class="card"><h3>Systematic 12-House Judgment</h3><div class="two-col">{house_cards}</div></div>'
+        f'{pred_panels["houses"]}</div>'
+        f'<div id="t-candid" class="tab-pane">{candid_tab_html}{pred_panels["candid"]}</div>'
+        f'<div id="t-transits" class="tab-pane">{transits_tab_html}{pred_panels["transits"]}</div>'
+        f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}{pred_panels["varshaphal"]}</div>'
+        f'<div id="t-compat" class="tab-pane">{compat_tab_html}{pred_panels["compat"]}</div>'
+        f'<div id="t-remedies" class="tab-pane">{remedies_tab_html}{pred_panels["remedies"]}</div>'
         f'<div id="t-classical" class="tab-pane">{classical_tab_html}</div>'
         '<div id="t-guide" class="tab-pane">'
         '<div class="card"><h3>How to Read Vedic Charts in 30 Seconds</h3>'
@@ -1051,6 +1059,7 @@ def render_html_report(
         '<tr><td><b>Sankhya Nabhasa Yogas</b></td><td>Unanimous 4-classic rule (BPHS Ch. 35, Brihat Jataka Ch. 12, Saravali, Jataka Parijata)</td><td>Flags when earlier Asraya/Dala Nabhasa Yogas supersede Sankhya Yogas.</td></tr>'
         '<tr><td><b>Kalachakra Revati Group</b></td><td>BPHS Vol. 2 Ch. 46 + Phaladeepika Ch. 22 vs. PVR Table 45 print typo</td><td><b>Revati = Savya-1 (Aswini group)</b>; Uttarabhadrapada = Savya-2 (Bharani group).</td></tr>'
         '</tbody></table></div></div>'
+        f'{pred_panels["guide"]}'
         '</div>'
         '</div>'
         f'<footer class="app-footer"><div><b>Vedic Astrology (Jyotish) Workstation v{__version__}</b> &bull; Classical Sources: BPHS Vols. 1&ndash;2, Phaladeepika, Brihat Jataka, P.V.R. Narasimha Rao &amp; B.V. Raman</div>'

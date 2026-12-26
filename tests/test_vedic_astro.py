@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.23.0")
+        self.assertEqual(__version__, "2.24.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.23.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.24.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.23.0")
+                self.assertEqual(health["version"], "2.24.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.23.0", body)
+                self.assertIn("v2.24.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.23.0", body)
+                self.assertIn("v2.24.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.23.0", body)
+                self.assertIn("v2.24.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2987,6 +2987,94 @@ class TestVedicAstroApp(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         self.assertIn("VEDIC HOROSCOPE REPORT", cli_run.stdout)
+
+
+
+    # --- v2.24.0 Expert Audit 5 Fixes + Full 15-Tab Book Predictions Tests ---
+
+    def test_v2240_expert_audit_5_fixes_compatibility_longevity_and_yogas(self):
+        from vedic_astro.compatibility import compute_ashtakoota_match
+        from vedic_astro.yogas import check_kuja_dosha, detect_all_yogas
+
+        # Fix 1: Uncancelled Nadi Dosha (0/8) MUST override score 28/36 and never stamp plain 'Excellent Match'
+        m_same = compute_ashtakoota_match(self.chart_dishant, self.chart_dishant)
+        self.assertTrue(m_same["uncancelled_nadi_dosha"])
+        self.assertIn("Uncancelled Nadi Dosha", m_same["verdict"])
+        self.assertNotIn("Excellent Match", m_same["verdict"])
+
+        # Fix 2: Amsayurdaya trebles non-debilitated retrograde Jupiter (0.35375 * 3 = 1.06y instead of 0.71y!)
+        #        while still halving debilitated Saturn (< 5.0y per BPHS Ch. 43)
+        amsa_bp = self.chart_dishant.longevity["amsayurdaya_estimate"]["by_planet"]
+        self.assertAlmostEqual(amsa_bp["Jupiter"], 1.06, places=2)
+        self.assertLess(amsa_bp["Saturn"], 5.0)
+
+        # Fix 3: check_kuja_dosha() honors Venus-reference Kuja Dosha when Lagna & Moon are clean
+        pl_v = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_v["Mars"]["sign_index"] = 5    # Virgo: H6 from Aries(0) Lagna, H5 from Taurus(1) Moon, H4 from Gemini(2) Venus!
+        pl_v["Moon"]["sign_index"] = 1    # Taurus
+        pl_v["Venus"]["sign_index"] = 2   # Gemini
+        pl_v["Jupiter"]["sign_index"] = 3 # Cancer (does not aspect Virgo H6 from Aries)
+        kd_v = check_kuja_dosha(0, pl_v)
+        self.assertTrue(kd_v["from_venus"])
+        self.assertFalse(kd_v["from_lagna"] or kd_v["from_moon"])
+        self.assertEqual(kd_v["verdict"], "Mild (Venus-Reference Kuja Dosha)")
+
+        # Fix 4: Pancha Mahapurusha flags Combustion Caveat when planet is combust in Sun
+        pl_cm = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_cm["Mercury"]["sign_index"] = 5; pl_cm["Mercury"]["longitude"] = 160.0  # Virgo H1 (own/exalt Kendra!)
+        pl_cm["Sun"]["sign_index"] = 5;     pl_cm["Sun"]["longitude"] = 163.0      # 3° away -> Combust!
+        y_cm = detect_all_yogas(5, pl_cm)
+        bh = [y for y in y_cm if y["name"] == "Bhadra Yoga"]
+        self.assertTrue(bh and "Combustion Caveat" in bh[0]["description"] and bh[0]["nature"] == "Neutral", bh)
+
+        # Fix 5: Vipareeta Raja Yoga includes classical Clean vs. Caveat analysis
+        vry_d = [y for y in self.chart_dishant.yogas if y["name"] == "Sarala Vipareeta Raja Yoga"]
+        self.assertTrue(vry_d and "Clean Vipareeta" in vry_d[0]["description"], vry_d)
+        # Force L8 Venus conjoined with Kendra lord Mercury -> Caveat!
+        pl_vr = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_vr["Mercury"]["sign_index"] = 6  # Libra (with L8 Venus in H8 for Pisces Lagna)
+        y_vr = detect_all_yogas(11, pl_vr)
+        vry_c = [y for y in y_vr if y["name"] == "Sarala Vipareeta Raja Yoga"]
+        self.assertTrue(vry_c and "Vipareeta Caveat" in vry_c[0]["description"] and "Mercury" in vry_c[0]["description"], vry_c)
+
+    def test_v2240_full_book_predictions_rendered_on_every_single_tab_and_cli(self):
+        import os, subprocess, sys
+        from web_app import render_html_report
+
+        html_out = render_html_report(self.chart_dishant, embed_form=False)
+        expected_tokens = [
+            "Full Chart Overview Predictions (B.V. Raman, Brihat Jataka &amp; Phaladeepika)",
+            "Unfiltered Cross-Book Risk, Health &amp; Karmic Predictions",
+            "Complete Divisional Chart Predictions (All 16 Shodashavarga + 4 PVR Extended Vargas)",
+            "Planetary Strength, Bhava Bala &amp; Avastha Predictions",
+            "Ashtakavarga Life-Stage, Prosperity, Timing &amp; Vastu Predictions",
+            "Complete Life-Chapter Dasa Predictions",
+            "Extended 7-Book Yoga Predictions &amp; Dasa Activation Windows",
+            "Chara Karaka, Arudha, Special Lagna &amp; Upagraha Predictions",
+            "Complete 12-House Book-Backed Life Predictions (All 7 Classics Synthesized)",
+            "Full Gochara Transit &amp; Sade Sati Predictions",
+            "Annual Predictions (Tajaka Neelakanthi &amp; PVR Ch. 28–30)",
+            "Marriage Timing, Relationship &amp; Compatibility Predictions",
+            "Spiritual, Remedial &amp; Karmic Upliftment Guidance",
+            "Plain-English Summary of Dishant",
+            "How Classical Predictions Work (Balancing Contradictions &amp; Timing Rules)",
+        ]
+        for tok in expected_tokens:
+            self.assertIn(tok, html_out, f"Missing prediction panel: {tok}")
+
+        d = self.chart_dishant.to_dict()
+        self.assertIn("book_predictions", d)
+        self.assertEqual(len(d["book_predictions"]["overview"]["planetary_house_predictions"]), 9)
+        self.assertEqual(len(d["book_predictions"]["vargas"]["by_varga"]), 20)
+        self.assertEqual(len(d["book_predictions"]["houses"]["by_house"]), 12)
+
+        cli_run = subprocess.run(
+            [sys.executable, "cli.py", "--default", "--predictions", "overview"],
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("FULL CLASSICAL BOOK PREDICTIONS", cli_run.stdout)
+        self.assertIn("[TAB 1 — OVERVIEW:", cli_run.stdout)
 
 
 if __name__ == "__main__":

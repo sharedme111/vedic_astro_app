@@ -219,6 +219,9 @@ def compute_ashtakoota_match(chart_a, chart_b) -> dict:
             nadi_canc.append("Same Nakshatra with different Padas reduces Nadi Dosha")
 
     total = round(varna_pts + vashya_pts + tara_pts + yoni_pts + maitri_pts + gana_pts + bhakoot_pts + nadi_pts, 1)
+    uncancelled_nadi = bool(same_nadi and not nadi_canc)
+    uncancelled_bhakoot = bool(bhakoot_dosha_pair and not bhakoot_canc)
+
     if total >= 28:
         verdict = "Excellent Match (Uttama)"
     elif total >= 24:
@@ -228,11 +231,18 @@ def compute_ashtakoota_match(chart_a, chart_b) -> dict:
     else:
         verdict = "Challenging Match (Below 18/36 — Detailed Chart Check Advised)"
 
-    # Mutual Kuja Dosha comparison
+    # Classical Dosha Override (B.V. Raman Muhurtha / Muhurta Chintamani):
+    # Uncancelled Nadi Dosha (0/8) or Bhakoot Dosha (0/7) must NEVER be stamped 'Excellent' without an explicit override warning!
+    if uncancelled_nadi:
+        verdict = f"Caution — Uncancelled Nadi Dosha (0/8) Overrides Score ({total}/36 — Horoscope & Medical Review Required)"
+    elif uncancelled_bhakoot and total >= 18:
+        verdict += " — Caution: Uncancelled Bhakoot Dosha (0/7 — Detailed Chart Check Advised)"
+
+    # Mutual Kuja Dosha comparison (match exact check_kuja_dosha verdict 'Present' without Cancelled/Mild)
     ka = chart_a.kuja_dosha["verdict"]
     kb = chart_b.kuja_dosha["verdict"]
-    a_has = ("Active" in ka)
-    b_has = ("Active" in kb)
+    a_has = (ka == "Present") or ("Active" in ka)
+    b_has = (kb == "Present") or ("Active" in kb)
     if (not a_has) and (not b_has):
         kuja_sync = "Harmonious (Neither chart has active uncancelled Kuja Dosha)"
     elif a_has and b_has:
@@ -267,6 +277,8 @@ def compute_ashtakoota_match(chart_a, chart_b) -> dict:
         "max_score": 36,
         "verdict": verdict,
         "kootas": kootas,
+        "uncancelled_nadi_dosha": uncancelled_nadi,
+        "uncancelled_bhakoot_dosha": uncancelled_bhakoot,
         "kuja_dosha_match": kuja_sync,
         "navamsa_synastry": d9_note,
         "raman_dosha_comparison": _raman_dosha_compare(chart_a, chart_b),

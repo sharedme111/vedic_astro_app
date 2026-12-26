@@ -48,6 +48,7 @@ def main():
     parser.add_argument("--guide", action="store_true", help="Print a plain-English 4-step beginner walkthrough before the report")
     parser.add_argument("--candid", action="store_true", help="Print the unfiltered, zero-sugarcoating classical astrologer audit")
     parser.add_argument("--classical", nargs="?", const="all", default=None, choices=["all", "bphs", "pvr", "phaladeepika", "brihat_jataka", "raman"], help="Print the detailed 7-book classical library report (all or specific book)")
+    parser.add_argument("--predictions", nargs="?", const="all", default=None, choices=["all", "overview", "vargas", "strength", "ashtaka", "dasas", "yogas", "special", "houses", "transits", "varshaphal", "compat", "remedies"], help="Print full book-backed predictions for all or a specific tab")
     parser.add_argument("--json", dest="json_out", help="Export full horoscope JSON to file")
     parser.add_argument("--html", dest="html_out", help="Export standalone HTML report with SVG charts to file")
     parser.add_argument("--list-cities", nargs="?", const="", metavar="QUERY", help="List built-in WORLD_CITIES (optionally filtered by QUERY)")
@@ -168,6 +169,11 @@ def main():
         print(f"\n--- GOCHARA TRANSITS ({tr['date']}) | {tr['sade_sati_status']} ---")
         for row in tr['planets']:
             print(f"  {row['planet']:<8} {row['formatted']:<15} H{row['house_from_moon']:>2}(Mo) BAV={str(row['bav_bindus']):>4} Kaksha={row['kaksha_lord']:<9} -> {row['verdict']}")
+    if args.predictions:
+        _tr_p = chart.get_transits()
+        _vp_p = chart.get_varshaphal(args.varshaphal if args.varshaphal is not None else datetime.date.today().year)
+        print()
+        print(chart.predictions_text_report(args.predictions, transit_dict=_tr_p, varshaphal_dict=_vp_p))
     if args.classical:
         print()
         print(chart.classical_text_report(args.classical))

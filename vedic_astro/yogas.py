@@ -8,7 +8,7 @@ from .constants import (
     SIGNS, SIGN_LORDS, PLANETS_7, PLANETS_9,
     PLANET_EXALTATION, PLANET_DEBILITATION, PLANET_OWN_SIGNS,
 )
-from .strengths import graha_drishti_houses, planet_dignity
+from .strengths import graha_drishti_houses, planet_dignity, check_combustion
 
 
 def _houses_map(asc_sign: int, planets: dict) -> dict:
@@ -59,7 +59,16 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
     ]
     for yname, p, desc in mahapurusha:
         if h[p] in (1, 4, 7, 10) and (s[p] in PLANET_OWN_SIGNS[p] or PLANET_EXALTATION[p][0] == s[p]):
-            add(yname, "Pancha Mahapurusha", [p], f"{p} in Kendra (House {h[p]}) in own/exalted sign ({SIGNS[s[p]]}). {desc}.")
+            comb_info = check_combustion(p, planets)
+            if comb_info.get("combust"):
+                add(
+                    yname, "Pancha Mahapurusha", [p],
+                    f"{p} in Kendra (House {h[p]}) in own/exalted sign ({SIGNS[s[p]]}). {desc} "
+                    f"[Combustion Caveat (Phaladeepika Ch. 6 & B.V. Raman): {p} is combust within {comb_info.get('distance_from_sun', 0.0):.1f}° of the Sun — full outer Mahapurusha delivery is weakened/internalized.]",
+                    nature="Neutral",
+                )
+            else:
+                add(yname, "Pancha Mahapurusha", [p], f"{p} in Kendra (House {h[p]}) in own/exalted sign ({SIGNS[s[p]]}). {desc}.")
 
     # 2. GAJAKESARI YOGA (Phaladeepika Ch. 6 v.4)
     jup_from_moon = ((s["Jupiter"] - moon_s) % 12) + 1
@@ -173,17 +182,35 @@ def detect_all_yogas(asc_sign: int, planets: dict, vargas: dict = None, gender: 
                     add(f"Dhana Yoga (H{h1_n}-H{h2_n})", "Wealth Yoga", [p1, p2],
                         f"House {h1_n} lord ({p1}) and House {h2_n} lord ({p2}) linked by {assoc}. Strong financial accumulation potential.")
 
-    # 9. VIPAREETA RAJA YOGAS (Harsha, Sarala, Vimala - Phaladeepika Ch. 6)
+    # 9. VIPAREETA RAJA YOGAS (Harsha, Sarala, Vimala - Phaladeepika Ch. 6, B.V. Raman & PVR Ch. 11)
     l6, l8, l12 = house_lords[6], house_lords[8], house_lords[12]
+    l1_p = house_lords[1]
+    l1_weak = (h[l1_p] in (6, 8, 12)) or (PLANET_DEBILITATION[l1_p][0] == s[l1_p])
+    kt_lords_set = {house_lords[hn] for hn in (1, 4, 5, 7, 9, 10)}
+
+    def _vry_caveat(dusth_lord: str) -> str:
+        conj_kt = sorted(
+            p for p in kt_lords_set
+            if p != dusth_lord and s[p] == s[dusth_lord]
+        )
+        notes = []
+        if conj_kt:
+            notes.append(f"conjoined Kendra/Trikona lord(s) {', '.join(conj_kt)}")
+        if l1_weak:
+            notes.append(f"Lagna lord {l1_p} is weak/in Dusthana (H{h[l1_p]})")
+        if notes:
+            return f" [Vipareeta Caveat (B.V. Raman & PVR Ch. 11): {'; '.join(notes)} — rise comes through turbulence/mixed effort rather than effortless Vipareeta.]"
+        return " [Clean Vipareeta: free of Kendra/Trikona conjunction with supportive Lagna lord.]"
+
     if h[l6] in (6, 8, 12):
         add("Harsha Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l6],
-            f"6th lord {l6} placed in Dusthana (House {h[l6]}). Triumph over enemies, resilience, and gains through adversity.")
+            f"6th lord {l6} placed in Dusthana (House {h[l6]}). Triumph over enemies, resilience, and gains through adversity." + _vry_caveat(l6))
     if h[l8] in (6, 8, 12):
         add("Sarala Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l8],
-            f"8th lord {l8} placed in Dusthana (House {h[l8]}). Fearlessness, longevity, learning, and unexpected breakthroughs.")
+            f"8th lord {l8} placed in Dusthana (House {h[l8]}). Fearlessness, longevity, learning, and unexpected breakthroughs." + _vry_caveat(l8))
     if h[l12] in (6, 8, 12):
         add("Vimala Vipareeta Raja Yoga", "Vipareeta Raja Yoga", [l12],
-            f"12th lord {l12} placed in Dusthana (House {h[l12]}). Independence, frugal wisdom, and noble character.")
+            f"12th lord {l12} placed in Dusthana (House {h[l12]}). Independence, frugal wisdom, and noble character." + _vry_caveat(l12))
 
     # 10. NEECHABHANGA RAJA YOGA (Cancellation of Debilitation - Phaladeepika Ch. 7 v.26-29)
     for p in PLANETS_7:
@@ -448,7 +475,7 @@ def check_kuja_dosha(asc_sign: int, planets: dict) -> dict:
     from_moon = h_moon in dosha_houses
     from_venus = h_ven in dosha_houses
 
-    present = from_lagna or from_moon
+    present = from_lagna or from_moon or from_venus
     exceptions = []
     ms = planets["Mars"]["sign_index"]
     if ms in (0, 7, 9):
@@ -476,6 +503,8 @@ def check_kuja_dosha(asc_sign: int, planets: dict) -> dict:
         verdict = "No Kuja Dosha"
     elif exceptions:
         verdict = "Present but Cancelled / Mild"
+    elif from_venus and not (from_lagna or from_moon):
+        verdict = "Mild (Venus-Reference Kuja Dosha)"
     else:
         verdict = "Present"
 
