@@ -37,6 +37,7 @@ from vedic_astro.vargas import SHODASHAVARGA_KEYS
 from vedic_astro.web_assets import build_css, build_js
 from vedic_astro.web_classical import build_classical_library_tab_html
 from vedic_astro.web_predictions import render_tab_predictions
+from vedic_astro.web_analytics import build_research_analytics_tab_html, render_power_quadrant_svg
 from vedic_astro.web_sections import (
     build_strengths_extras_html, build_advanced_dasas_html,
     build_transits_tab_html, build_varshaphal_tab_html,
@@ -898,6 +899,12 @@ def render_html_report(
     classical_tab_html = build_classical_library_tab_html(d, _guide_banner("classical"), _tip)
     _all_preds = chart.get_book_predictions(transit_dict=tr_data, varshaphal_dict=vp_data, match_res=match_res)
     pred_panels = render_tab_predictions(_all_preds)
+    research_tab_html = build_research_analytics_tab_html(d, _guide_banner("research"), theme=active_theme)
+    power_quad_card_html = (
+        '<div class="card"><h3>&#127919; 2D Planetary Power Quadrant (Horsepower vs. Harmony)</h3>'
+        '<p class="muted" style="margin-top:0;font-size:12.5px">Plots the 2 empirically independent strength factors: <b>Shadbala Ratio</b> (engine power) vs. <b>Composite Dignity</b> (Subhanka + Vimsopaka + Pradeepta).</p>'
+        f'<div style="text-align:center">{render_power_quadrant_svg(d["data_science_analytics"]["power_quadrant"], theme=active_theme)}</div></div>'
+    )
 
     # Companion Key Challenges & Cautions strip for Overview (zero sugarcoating!)
     caution_pills_list = []
@@ -962,10 +969,15 @@ def render_html_report(
         '<button type="button" class="tab-btn" data-tab="t-varshaphal" onclick="openTab(event,\'t-varshaphal\')">&#9728; Varshaphal (Annual)</button>'
         '<button type="button" class="tab-btn" data-tab="t-compat" onclick="openTab(event,\'t-compat\')">&#9825; Compatibility</button>'
         '<button type="button" class="tab-btn" data-tab="t-remedies" onclick="openTab(event,\'t-remedies\')">&#9784; Remedies &amp; Muhurta</button>'
+        '<button type="button" class="tab-btn" data-tab="t-research" onclick="openTab(event,\'t-research\')">&#128202; Research &amp; Analytics</button>'
         '<button type="button" class="tab-btn" data-tab="t-classical" onclick="openTab(event,\'t-classical\')">&#128218; Classical Library (7 Books)</button>'
         '<button type="button" class="tab-btn guide-tab" data-tab="t-guide" onclick="openTab(event,\'t-guide\')">&#128214; Learn &amp; Glossary</button>'
         '</div>'
         f'<div id="t-overview" class="tab-pane active"><div class="card">{_guide_banner("overview")}'
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px">'
+        '<button type="button" class="btn-outline" style="padding:6px 12px;font-size:12px" onclick="activateTab(\'t-classical\',true)">&#10024; Read Plain-English 7-Book Summary &rarr;</button>'
+        '<button type="button" class="btn-outline" style="padding:6px 12px;font-size:12px" onclick="activateTab(\'t-research\',true)">&#128202; View 0&ndash;100 Scores, Power Quadrant &amp; Timing &rarr;</button>'
+        '</div>'
         f'<div class="charts-grid"><div class="chart-box">{svg_d1}<div class="muted" style="font-size:11.5px;margin-top:4px">D-1 Rasi &bull; Overall Life &amp; Body</div></div><div class="chart-box">{svg_d9}<div class="muted" style="font-size:11.5px;margin-top:4px">D-9 Navamsa &bull; Marriage, Dharma &amp; Inner Strength</div></div><div class="chart-box">{svg_d10}<div class="muted" style="font-size:11.5px;margin-top:4px">D-10 Dasamsa &bull; Career, Authority &amp; Status</div></div></div><div class="zoom-hint" style="text-align:right;margin:-12px 0 10px">Tip: Click any SVG chart to open full-size inspector &bull; Alt+&larr;/&rarr; switches tabs</div>'
         '<h3>Planetary Positions (Sidereal / Nirayana)</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>Longitude</th><th>House</th><th>{_tip("Nakshatra", "nakshatra")}</th><th>{_tip("Dignity", "dignity")}</th><th>{_tip("Baladi", "baladi")}</th><th>{_tip("Deeptadi", "deeptadi")}</th><th>{_tip("D-60 Deity", "d60")}</th><th>Flags</th></tr></thead>'
@@ -982,7 +994,7 @@ def render_html_report(
         f'<div id="t-strength" class="tab-pane"><div class="card">{_guide_banner("strength")}'
         '<h3>Shadbala (Six-Fold Strength in Virupas &amp; Rupas) &amp; Vimsopaka Bala</h3><div style="overflow-x:auto"><table>'
         f'<thead><tr><th>Planet</th><th>{_tip("Sthana", "sthana")}</th><th>{_tip("Dig", "dig")}</th><th>{_tip("Kala", "kala")}</th><th>{_tip("Chesta", "chesta")}</th><th>{_tip("Naisargika", "naisargika")}</th><th>{_tip("Drig", "drig")}</th><th>Total Rupas</th><th>Strength Ratio</th><th>{_tip("Vimsopaka", "vimsopaka")}</th></tr></thead>'
-        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div>{strengths_extras_html}{pred_panels["strength"]}</div>'
+        f'<tbody>{"".join(shadbala_rows)}</tbody></table></div></div>{strengths_extras_html}{power_quad_card_html}{pred_panels["strength"]}</div>'
         f'<div id="t-ashtaka" class="tab-pane"><div class="card">{_guide_banner("ashtakavarga")}'
         f'<h3>{_tip("Sarvashtakavarga by House", "sav")} (SAV Total = {d["ashtakavarga"]["sav_total"]})</h3>'
         f'<div class="sav-chips">{sav_house_chips}</div>'
@@ -1029,6 +1041,7 @@ def render_html_report(
         f'<div id="t-varshaphal" class="tab-pane">{varshaphal_tab_html}{pred_panels["varshaphal"]}</div>'
         f'<div id="t-compat" class="tab-pane">{compat_tab_html}{pred_panels["compat"]}</div>'
         f'<div id="t-remedies" class="tab-pane">{remedies_tab_html}{pred_panels["remedies"]}</div>'
+        f'<div id="t-research" class="tab-pane">{research_tab_html}</div>'
         f'<div id="t-classical" class="tab-pane">{classical_tab_html}</div>'
         '<div id="t-guide" class="tab-pane">'
         '<div class="card"><h3>How to Read Vedic Charts in 30 Seconds</h3>'

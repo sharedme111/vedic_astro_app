@@ -232,6 +232,19 @@ TAB_GUIDES = {
             "Scroll to the bottom for the complete BPHS Ch. 3–4 & Phaladeepika Ch. 1–2, 14 Reference Tables for all 12 Signs and 9 Planets.",
         ],
     },
+    "research": {
+        "title": "Tier-1 Research & Data-Science Analytics (Monte Carlo Calibrated)",
+        "summary": (
+            "Combines four high-signal orthogonal research tools — H.R. Seshadri Iyer's Yogi/Zero-Rasi system, "
+            "C.S. Patel's Pushkara Navamsas & 64th Navamsa, K.N. Rao's Double-Transit Marriage Scanner, and "
+            "Monte Carlo population percentiles, Yoga rarity badges & the 2D Planetary Power Quadrant."
+        ),
+        "bullets": [
+            "Start with the 4 Calibrated Multi-Book Ensemble Indices (0–100) and the 2D Planetary Power Quadrant to see your chart's true pillars in 10 seconds.",
+            "Use Seshadri Iyer's Dagdha (Zero) Rasis to see why a strong planet might stall unless retrograde, and Pushkara Navamsas to spot nourished planets.",
+            "Use K.N. Rao's Marriage Window Scanner to spot years where Saturn+Jupiter Double Transit, Vivah Saham, Vimshottari, and Chara Dasa converge.",
+        ],
+    },
     "classical": {
         "title": "Complete 7-Book Classical Library (All 207 Audited Chapters)",
         "summary": (

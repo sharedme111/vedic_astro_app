@@ -131,6 +131,10 @@ from .bv_raman_htj1 import (
     evaluate_medical_ayurveda_raman1,
 )
 from .predictions import build_all_tab_predictions
+from .tier1_research import (
+    compute_seshadri_iyer_yogi_zero_rasi, compute_pushkara_and_64th_navamsa_patel,
+    compute_kn_rao_marriage_timing, compute_data_science_analytics,
+)
 from .bv_raman_htj2 import (
     compute_dosha_units_raman2,
     evaluate_marriage_timing_raman2,
@@ -152,7 +156,7 @@ from .charts import render_south_indian_ascii, render_north_indian_svg, render_s
 
 class VedicHoroscope:
     """
-    Complete Vedic Astrology (Jyotish) Engine (v2.24.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
+    Complete Vedic Astrology (Jyotish) Engine (v2.25.0) with swisseph-wasm (^1.1.0) bridge & built-in fallback.
     """
 
     def __init__(
@@ -686,6 +690,17 @@ class VedicHoroscope:
 
     # --- Dynamic / On-Demand Computations ---
 
+        # Tier-1 Research & Data-Science Analytics (v2.25.0)
+        _run_md_lord = self.vimshottari_5level["mahadasa"]["lord"]
+        self.seshadri_iyer_yogi = compute_seshadri_iyer_yogi_zero_rasi(
+            self.planets, self.asc_sign, self.panchanga, running_md_lord=_run_md_lord,
+        )
+        self.pushkara_patel = compute_pushkara_and_64th_navamsa_patel(
+            self.ascendant["longitude"], self.planets,
+        )
+        self.kn_rao_marriage_timing = compute_kn_rao_marriage_timing(self)
+        self.data_science_analytics = compute_data_science_analytics(self)
+
     def get_svg_chart(self, varga_key: str = "D-1", style: str = "north", size: int = 360, theme: str = "celestial") -> str:
         vc = self.vargas[varga_key]
         retro = {p: self.planets[p]["retrograde"] for p in PLANETS_9}
@@ -762,6 +777,44 @@ class VedicHoroscope:
         if tb in ("all", "remedies"):
             re_p = p["remedies"]
             lines += ["", "[TAB 13 — REMEDIES & SPIRITUAL PATH]", f"  {re_p['spiritual_path_prediction']}", f"  {re_p['fasting_and_gem_prediction']}", f"  {re_p['shanti_outcome']}"]
+        lines.append("=" * 78)
+        return "\n".join(lines)
+
+    def research_text_report(self) -> str:
+        """Plain-text report of Tier-1 Research (Seshadri Iyer, C.S. Patel, K.N. Rao) & Data-Science Analytics."""
+        ds = self.data_science_analytics
+        se = self.seshadri_iyer_yogi
+        pu = self.pushkara_patel
+        kn = self.kn_rao_marriage_timing
+        lines = [
+            "=" * 78,
+            f"  TIER-1 RESEARCH & DATA-SCIENCE ANALYTICS REPORT — {self.name.upper()}",
+            "=" * 78,
+            "",
+            "[1] CALIBRATED MULTI-BOOK ENSEMBLE INDICES (0–100) & PERCENTILES",
+        ]
+        for e in ds["ensemble_indices"]:
+            lines.append(f"  * {e['domain']:<30s}: {e['score']:5.1f}/100 ({e['band']})")
+        lines.append("  Population Percentiles: " + " | ".join(f"{v['label']}={v['value']} ({v['percentile']:.0f}%ile)" for v in ds["percentiles"].values()))
+        lines += ["", "[2] 2D PLANETARY POWER QUADRANT (HORSEPOWER vs. HARMONY)"]
+        for q in ds["power_quadrant"]:
+            lines.append(f"  * {q['planet']:<8s}: Shadbala={q['shadbala_rupas']:.2f}R ({q['horsepower_ratio']:.2f}x, {q['shadbala_percentile']:.0f}%ile) | Harmony={q['harmony_score']:.1f}/100 -> {q['quadrant']}")
+        lines += [
+            "",
+            "[3] H.R. SESHADRI IYER: YOGI, AVAYOGI & DAGDHA (ZERO) RASIS",
+            f"  Yogi={se['yogi_planet']} ({se['yogi_point_formatted']}, {se['yogi_nakshatra']}) | Dup Yogi={se['duplicate_yogi']} | Avayogi={se['avayogi_planet']} ({se['avayogi_nakshatra']})",
+            f"  Zero (Dagdha) Rasis (Tithi #{se['tithi_in_paksha']}): {', '.join(se['zero_rasis']) or 'None'} | Zero-Strained Planets: {', '.join(se['zero_afflicted_planets']) or 'None'}",
+            "",
+            "[4] C.S. PATEL: PUSHKARA NAVAMSAS, BHAGAS & 64TH NAVAMSA",
+            f"  Active Pushkara Navamsas ({pu['active_pushkara_count']}): " + (", ".join(f"{x['body']}({x['sign']}->{x['navamsa_sign']})" for x in pu["pushkara_navamsa_hits"] if not x["dusthana_cancelled"]) or "None"),
+            f"  Pushkara Bhaga Hits (±1°): " + (", ".join(f"{x['body']}({x['degree']}° {x['sign']})" for x in pu["pushkara_bhaga_hits"]) or "None"),
+            f"  64th Navamsa -> Lagna: {pu['navamsa_64th']['from_lagna']['rasi_sign']} D-9 {pu['navamsa_64th']['from_lagna']['navamsa_sign']} ({pu['navamsa_64th']['from_lagna']['navamsa_lord']}) | Moon: {pu['navamsa_64th']['from_moon']['rasi_sign']} D-9 {pu['navamsa_64th']['from_moon']['navamsa_sign']} ({pu['navamsa_64th']['from_moon']['navamsa_lord']}) | Sun: {pu['navamsa_64th']['from_sun']['rasi_sign']} D-9 {pu['navamsa_64th']['from_sun']['navamsa_sign']} ({pu['navamsa_64th']['from_sun']['navamsa_lord']})",
+            "",
+            "[5] K.N. RAO DOUBLE-TRANSIT MARRIAGE TIMING SCANNER",
+            f"  Vivah Saham: {kn['vivah_saham']['formatted']} ({kn['vivah_saham']['formula']}) | DK(7): {kn['darakaraka_7scheme']['planet']} ({kn['darakaraka_7scheme']['rasi']} / D-9 {kn['darakaraka_7scheme']['d9_sign']}) | Peak Years: {', '.join(str(y) for y in kn['peak_years']) or 'None in default span'}",
+        ]
+        for w in [x for x in kn["windows"] if x["score_out_of_6"] >= 4][:6]:
+            lines.append(f"  * {w['year']} (Age {w['age']:>2}): {w['vimshottari']:<15s} | Chara={w['chara_md']:<11s} | {w['score_out_of_6']}/6 [{w['tier']}] ({', '.join(w['parameters_met'])})")
         lines.append("=" * 78)
         return "\n".join(lines)
 
@@ -971,6 +1024,10 @@ class VedicHoroscope:
             "interpretations": self.interpretations,
             "bhava_lord_effects": self.bhava_lord_effects,
             "remedies": self.remedies,
+            "seshadri_iyer_yogi": self.seshadri_iyer_yogi,
+            "pushkara_patel": self.pushkara_patel,
+            "kn_rao_marriage_timing": self.kn_rao_marriage_timing,
+            "data_science_analytics": self.data_science_analytics,
             "book_predictions": self.get_book_predictions(),
         })
 

@@ -556,7 +556,7 @@ class TestVedicAstroApp(unittest.TestCase):
 
     def test_v150_guidance_module_and_personalized_walkthrough(self):
         from vedic_astro import GLOSSARY, TAB_GUIDES, HOUSE_QUICK_GUIDE, TOOLTIPS, __version__
-        self.assertEqual(__version__, "2.24.0")
+        self.assertEqual(__version__, "2.25.0")
         self.assertGreaterEqual(len(GLOSSARY), 40)
         self.assertEqual(len(HOUSE_QUICK_GUIDE), 12)
         self.assertGreaterEqual(len(TOOLTIPS), 25)
@@ -626,10 +626,10 @@ class TestVedicAstroApp(unittest.TestCase):
             self.assertTrue(web_app._port_is_listening("127.0.0.1", port))
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as resp:
                 self.assertEqual(resp.status, 200)
-                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.24.0")
+                self.assertEqual(resp.headers.get("X-Vedic-App-Version"), "2.25.0")
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["app"], "vedic_astro")
-                self.assertEqual(health["version"], "2.24.0")
+                self.assertEqual(health["version"], "2.25.0")
                 self.assertEqual(health["default_theme"], "celestial")
                 self.assertTrue(health["supports_shutdown"])
 
@@ -852,7 +852,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 self.assertIn("Varshaphal (Annual)", body)
                 self.assertIn("Remedies &amp; Muhurta", body)
                 self.assertIn("Sudarshana", body)
-                self.assertIn("v2.24.0", body)
+                self.assertIn("v2.25.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -954,7 +954,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn("Unfiltered Audit", body)
                 self.assertIn("6-Pillar Unfiltered Life Diagnosis", body)
-                self.assertIn("v2.24.0", body)
+                self.assertIn("v2.25.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -1152,7 +1152,7 @@ class TestVedicAstroApp(unittest.TestCase):
                 body = r.read().decode("utf-8")
                 self.assertIn('name="ephemeris"', body)
                 self.assertIn("swisseph-wasm", body)
-                self.assertIn("v2.24.0", body)
+                self.assertIn("v2.25.0", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -2893,7 +2893,7 @@ class TestVedicAstroApp(unittest.TestCase):
         # 1. Verify EVERY SINGLE key in engine.to_dict() is actively referenced across Web UI builders!
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         ui_code = ""
-        for rel in ("web_app.py", "vedic_astro/web_sections.py", "vedic_astro/web_classical.py"):
+        for rel in ("web_app.py", "vedic_astro/web_sections.py", "vedic_astro/web_classical.py", "vedic_astro/web_predictions.py", "vedic_astro/web_analytics.py"):
             with open(os.path.join(base_dir, rel), encoding="utf-8") as f:
                 ui_code += "\n" + f.read()
         d = self.chart_dishant.to_dict()
@@ -3075,6 +3075,78 @@ class TestVedicAstroApp(unittest.TestCase):
         )
         self.assertIn("FULL CLASSICAL BOOK PREDICTIONS", cli_run.stdout)
         self.assertIn("[TAB 1 — OVERVIEW:", cli_run.stdout)
+
+
+
+    # --- v2.25.0 Tier-1 Research (Seshadri Iyer, C.S. Patel, K.N. Rao) & Data-Science Analytics Tests ---
+
+    def test_v2250_seshadri_iyer_patel_pushkara_kn_rao_and_data_science_analytics(self):
+        import os, subprocess, sys
+        from vedic_astro.tier1_research import (
+            compute_seshadri_iyer_yogi_zero_rasi, compute_pushkara_and_64th_navamsa_patel,
+        )
+        from web_app import render_html_report
+
+        # 1. Verify H.R. Seshadri Iyer exact Appendix 1 Chart 11 (Sun=Sc 28°00', Moon=Aq 6°55', Shashti Tithi 6)
+        pl_11 = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_11["Sun"]["longitude"] = 7 * 30.0 + 28.0; pl_11["Sun"]["sign_index"] = 7
+        pl_11["Moon"]["longitude"] = 10 * 30.0 + 6.0 + 55.0 / 60.0; pl_11["Moon"]["sign_index"] = 10
+        panch_11 = {"tithi": {"number": 6}}
+        se_11 = compute_seshadri_iyer_yogi_zero_rasi(pl_11, 8, panch_11, running_md_lord="Rahu")
+        self.assertEqual(se_11["yogi_planet"], "Sun")
+        self.assertEqual(se_11["avayogi_planet"], "Saturn")
+        self.assertEqual(se_11["duplicate_yogi"], "Saturn")
+        self.assertEqual(se_11["zero_rasis"], ["Aries", "Leo"])
+
+        # 2. Verify C.S. Patel Pushkara Navamsa + Vargottama-Pushkara + Dusthana Cancellation + 64th Navamsa
+        #    Test Taurus 14°00' (5th Navamsa = Taurus -> Vargottama-Pushkara + Pushkara Bhaga 14°!)
+        #    And Leo Lagna with Mercury in Taurus 7°00' (3rd Navamsa = Pisces = H8 Dusthana from Leo -> Muted!)
+        pl_pu = {p: dict(v) for p, v in self.chart_dishant.planets.items()}
+        pl_pu["Jupiter"]["longitude"] = 30.0 + 14.0  # Taurus 14° (Vargottama-Pushkara + Bhaga 14°!)
+        pl_pu["Mercury"]["longitude"] = 30.0 + 7.0   # Taurus 7° (3rd Navamsa = Pisces = H8 from Leo Lagna -> Dusthana cancelled!)
+        pu = compute_pushkara_and_64th_navamsa_patel(4 * 30.0 + 5.0, pl_pu)  # Leo Lagna 5°
+        self.assertTrue(pu["by_body"]["Jupiter"]["vargottama_pushkara"])
+        self.assertTrue(pu["by_body"]["Jupiter"]["in_pushkara_bhaga"])
+        self.assertFalse(pu["by_body"]["Jupiter"]["dusthana_cancelled"])
+        self.assertTrue(pu["by_body"]["Mercury"]["in_pushkara_navamsa"])
+        self.assertTrue(pu["by_body"]["Mercury"]["dusthana_cancelled"])
+        # Verify 64th Navamsa from Aries 8°30' (C.S. Patel textbook example: 3rd Navamsa of Scorpio = Virgo Navamsa!)
+        pl_pu["Moon"]["longitude"] = 8.5
+        pu2 = compute_pushkara_and_64th_navamsa_patel(8.5, pl_pu)
+        self.assertEqual(pu2["navamsa_64th"]["from_moon"]["rasi_sign"], "Scorpio")
+        self.assertEqual(pu2["navamsa_64th"]["from_moon"]["navamsa_sign"], "Virgo")
+
+        # 3. Verify K.N. Rao Double-Transit Marriage Timing & Data-Science Analytics on Dishant
+        kn = self.chart_dishant.kn_rao_marriage_timing
+        self.assertIn("vivah_saham", kn)
+        self.assertEqual(len(kn["windows"]), 16)
+        ds = self.chart_dishant.data_science_analytics
+        self.assertEqual(len(ds["ensemble_indices"]), 4)
+        self.assertEqual(len(ds["power_quadrant"]), 7)
+        for ei in ds["ensemble_indices"]:
+            self.assertTrue(15.0 <= ei["score"] <= 98.0)
+
+        # 4. Verify Web UI renders Tab 16 (#t-research), Power Quadrant SVG, inline Rarity badges & shortcuts + CLI --research
+        html_ui = render_html_report(self.chart_dishant, embed_form=False)
+        for tok in (
+            'data-tab="t-research"',
+            'id="t-research"',
+            '2D Planetary Power Quadrant (Horsepower vs. Harmony)',
+            'H.R. Seshadri Iyer: Yogi, Avayogi &amp; Dagdha (Zero) Rasis',
+            'C.S. Patel: 24 Pushkara Navamsas, Pushkara Bhagas &amp; 64th Navamsa',
+            'K.N. Rao Double-Transit Marriage Timing Window Scanner',
+            'Monte Carlo Yoga Rarity &amp; Salience Audit',
+            'Read Plain-English 7-Book Summary',
+        ):
+            self.assertIn(tok, html_ui, f"Missing v2.25.0 UI token: {tok}")
+
+        cli_run = subprocess.run(
+            [sys.executable, "cli.py", "--default", "--research"],
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("TIER-1 RESEARCH & DATA-SCIENCE ANALYTICS REPORT", cli_run.stdout)
+        self.assertIn("H.R. SESHADRI IYER", cli_run.stdout)
 
 
 if __name__ == "__main__":
